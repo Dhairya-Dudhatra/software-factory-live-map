@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="robots" content="noindex, nofollow">
   <title>Orbital Studio · StackGen</title>
-  <link rel="icon" href="data:,">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="stylesheet" href="./styles.css">
   <link rel="stylesheet" href="./factory-flow.css">
 </head>
@@ -28,14 +28,19 @@
     </nav>
   </header>
 
-  
   <div id="studioCanvasWrap"></div>
   <div id="labelLayer"></div>
   <div id="arcTooltip" class="arc-tooltip" role="tooltip" hidden></div>
-  <div class="bottom-strip-wrap">
-    <div id="handoffPill" class="handoff-pill"></div>
-  </div>
 
+  <div class="bottom-handoff-dock">
+    <div id="handoffTray" class="handoff-tray" role="dialog" aria-label="Software Factory Handoffs" hidden></div>
+    <button id="handoffTrigger" type="button" class="handoff-trigger" aria-expanded="false" aria-controls="handoffTray">
+      <span class="handoff-trigger-dot" aria-hidden="true"></span>
+      <span class="handoff-trigger-label">Handoffs</span>
+      <span class="handoff-trigger-count">8</span>
+      <span class="handoff-trigger-caret" aria-hidden="true">⌃</span>
+    </button>
+  </div>
 
   <aside id="inspectorCard" class="inspector-card" aria-label="Station Inspector">
     <div class="insp-head">

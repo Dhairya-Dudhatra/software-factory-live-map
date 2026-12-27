@@ -1,113 +1,276 @@
 import { handoffsBetween, handoffById } from "./factory-flow-data.js";
+import { OFFICE_CAST } from "./office-cast.js";
 import * as THREE from "https://esm.sh/three@0.170.0";
 import { OrbitControls } from "https://esm.sh/three@0.170.0/examples/jsm/controls/OrbitControls.js";
+import { EffectComposer } from "https://esm.sh/three@0.170.0/examples/jsm/postprocessing/EffectComposer.js";
+import { RenderPass } from "https://esm.sh/three@0.170.0/examples/jsm/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "https://esm.sh/three@0.170.0/examples/jsm/postprocessing/UnrealBloomPass.js";
+import { OutputPass } from "https://esm.sh/three@0.170.0/examples/jsm/postprocessing/OutputPass.js";
 
-function createOakTexture() {
+/* ============================================================================
+ * Procedural Studio Textures (Zero UV Seams, Museum-Grade Material Fidelity)
+ * ========================================================================== */
+
+function createStudioBackdropTexture() {
   const c = document.createElement("canvas");
-  c.width = 512;
-  c.height = 512;
+  c.width = 1024;
+  c.height = 1024;
   const ctx = c.getContext("2d");
-  const grad = ctx.createLinearGradient(0, 0, 512, 512);
-  grad.addColorStop(0, "#9b6f47");
-  grad.addColorStop(0.5, "#ad7e53");
-  grad.addColorStop(1, "#8d633d");
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 512, 512);
-  for (let i = 0; i < 160; i++) {
-    const y = (i / 160) * 512;
-    ctx.strokeStyle = i % 2 === 0 ? "rgba(62, 39, 20, 0.14)" : "rgba(232, 198, 155, 0.09)";
-    ctx.lineWidth = 1 + (i % 3);
+  const g = ctx.createRadialGradient(512, 430, 40, 512, 512, 680);
+  g.addColorStop(0.0, "#564c44");
+  g.addColorStop(0.32, "#423a34");
+  g.addColorStop(0.68, "#2c2622");
+  g.addColorStop(1.0, "#1c1816");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 1024, 1024);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createStudioPMREM(renderer) {
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  pmrem.compileEquirectangularShader();
+
+  const envScene = new THREE.Scene();
+  envScene.background = new THREE.Color(0x28221e);
+
+  const topBox = new THREE.Mesh(
+    new THREE.PlaneGeometry(18, 18),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(0xfff4e4).multiplyScalar(2.3), side: THREE.DoubleSide })
+  );
+  topBox.position.set(0, 9, 1);
+  topBox.rotation.x = Math.PI / 2;
+  envScene.add(topBox);
+
+  const rimRight = new THREE.Mesh(
+    new THREE.PlaneGeometry(12, 7),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffd79e).multiplyScalar(1.85), side: THREE.DoubleSide })
+  );
+  rimRight.position.set(10, 4, -7);
+  rimRight.lookAt(0, 1, 0);
+  envScene.add(rimRight);
+
+  const fillLeft = new THREE.Mesh(
+    new THREE.PlaneGeometry(12, 8),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(0xf0e7dc).multiplyScalar(1.3), side: THREE.DoubleSide })
+  );
+  fillLeft.position.set(-10, 3.5, 6);
+  fillLeft.lookAt(0, 1, 0);
+  envScene.add(fillLeft);
+
+  const coolAccent = new THREE.Mesh(
+    new THREE.PlaneGeometry(10, 3),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(0xbce7f5).multiplyScalar(0.7), side: THREE.DoubleSide })
+  );
+  coolAccent.position.set(0, 2, 11);
+  coolAccent.lookAt(0, 1, 0);
+  envScene.add(coolAccent);
+
+  const floorBounce = new THREE.Mesh(
+    new THREE.PlaneGeometry(24, 24),
+    new THREE.MeshBasicMaterial({ color: 0x352c26, side: THREE.DoubleSide })
+  );
+  floorBounce.position.set(0, -6, 0);
+  floorBounce.rotation.x = -Math.PI / 2;
+  envScene.add(floorBounce);
+
+  const envRT = pmrem.fromScene(envScene, 0.045);
+  pmrem.dispose();
+  return envRT.texture;
+}
+
+function createPolarWalnutTexture() {
+  const size = 1024;
+  const cx = size / 2;
+  const cy = size / 2;
+  const c = document.createElement("canvas");
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext("2d");
+
+  const baseGrad = ctx.createRadialGradient(cx, cy, size * 0.30, cx, cy, size * 0.51);
+  baseGrad.addColorStop(0.0, "#8f6540");
+  baseGrad.addColorStop(0.35, "#a6774d");
+  baseGrad.addColorStop(0.72, "#976942");
+  baseGrad.addColorStop(1.0, "#7c5433");
+  ctx.fillStyle = baseGrad;
+  ctx.fillRect(0, 0, size, size);
+
+  const steps = 180;
+  for (let i = 0; i < 150; i++) {
+    const t = i / 150;
+    const rBase = size * (0.31 + t * 0.195);
+    const dark = i % 3 === 0;
+    const highlight = i % 5 === 0;
+    ctx.strokeStyle = dark
+      ? `rgba(54, 32, 16, ${(0.11 + (i % 4) * 0.03).toFixed(3)})`
+      : highlight
+        ? "rgba(232, 195, 148, 0.085)"
+        : "rgba(74, 46, 24, 0.065)";
+    ctx.lineWidth = dark ? 1.6 : 1.1;
+
+    const a2 = 1.6 + (i % 5) * 0.45;
+    const a3 = 1.1 + (i % 3) * 0.4;
+    const a5 = 0.65;
+    const p2 = i * 0.37;
+    const p3 = i * 0.23;
+    const p5 = i * 0.19;
+
     ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.bezierCurveTo(170, y + Math.sin(i * 0.4) * 5, 340, y - Math.cos(i * 0.3) * 5, 512, y);
+    for (let s = 0; s <= steps; s++) {
+      const ang = (s / steps) * Math.PI * 2;
+      const r =
+        rBase +
+        Math.sin(ang * 2 + p2) * a2 +
+        Math.cos(ang * 3 + p3) * a3 +
+        Math.sin(ang * 5 + p5) * a5;
+      const x = cx + Math.cos(ang) * r;
+      const y = cy + Math.sin(ang) * r;
+      if (s === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
     ctx.stroke();
   }
+
+  for (let i = 0; i < 420; i++) {
+    const ang = (i * 2.39996) % (Math.PI * 2);
+    const r = size * (0.33 + (((i * 73) % 1000) / 1000) * 0.165);
+    const arcLen = 0.025 + ((i * 19) % 10) * 0.005;
+    ctx.strokeStyle = i % 2 === 0 ? "rgba(44, 26, 12, 0.08)" : "rgba(235, 200, 155, 0.05)";
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, ang, ang + arcLen);
+    ctx.stroke();
+  }
+
   const tex = new THREE.CanvasTexture(c);
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(0.16, 0.16);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}
+
+function createSeamlessRimWalnutTexture() {
+  const w = 1024;
+  const h = 128;
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext("2d");
+
+  const grad = ctx.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0.0, "#a8794f");
+  grad.addColorStop(0.45, "#946740");
+  grad.addColorStop(1.0, "#754f2f");
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
+
+  for (let i = 0; i < 54; i++) {
+    const yBase = (i / 54) * h;
+    const isDark = i % 3 === 0;
+    ctx.strokeStyle = isDark ? "rgba(48, 28, 13, 0.15)" : "rgba(228, 190, 144, 0.07)";
+    ctx.lineWidth = isDark ? 1.5 : 1.0;
+    const p1 = i * 0.51;
+    const p2 = i * 0.29;
+    ctx.beginPath();
+    for (let x = 0; x <= w; x += 8) {
+      const t = (x / w) * Math.PI * 2;
+      const y = yBase + Math.sin(t * 2 + p1) * 2.1 + Math.cos(t * 5 + p2) * 0.9;
+      if (x === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
   return tex;
 }
 
 function createLgtmTexture() {
   const c = document.createElement("canvas");
-  c.width = 512;
-  c.height = 220;
+  c.width = 1024;
+  c.height = 440;
   const ctx = c.getContext("2d");
-  ctx.clearRect(0, 0, 512, 220);
+  ctx.clearRect(0, 0, 1024, 440);
 
-  // Translucent emerald glass card
-  ctx.fillStyle = "rgba(38, 118, 78, 0.38)";
-  ctx.strokeStyle = "rgba(134, 239, 172, 0.85)";
-  ctx.lineWidth = 5;
+  const glassGrad = ctx.createLinearGradient(32, 32, 992, 408);
+  glassGrad.addColorStop(0.0, "rgba(38, 118, 82, 0.34)");
+  glassGrad.addColorStop(0.45, "rgba(18, 72, 49, 0.22)");
+  glassGrad.addColorStop(1.0, "rgba(42, 134, 92, 0.32)");
+
+  ctx.save();
   ctx.beginPath();
-  ctx.roundRect(14, 14, 484, 192, 22);
+  ctx.roundRect(30, 30, 964, 380, 40);
+  ctx.fillStyle = glassGrad;
   ctx.fill();
+
+  ctx.clip();
+  ctx.fillStyle = "rgba(167, 243, 208, 0.04)";
+  for (let y = 34; y < 408; y += 8) {
+    ctx.fillRect(30, y, 964, 2);
+  }
+  const sheen = ctx.createLinearGradient(120, 0, 420, 440);
+  sheen.addColorStop(0, "rgba(255, 255, 255, 0)");
+  sheen.addColorStop(0.5, "rgba(209, 250, 229, 0.11)");
+  sheen.addColorStop(1, "rgba(255, 255, 255, 0)");
+  ctx.fillStyle = sheen;
+  ctx.fillRect(30, 30, 964, 380);
+  ctx.restore();
+
+  ctx.save();
+  ctx.shadowColor = "rgba(110, 231, 183, 0.85)";
+  ctx.shadowBlur = 22;
+  ctx.strokeStyle = "rgba(150, 245, 202, 0.92)";
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.roundRect(30, 30, 964, 380, 40);
+  ctx.stroke();
+  ctx.restore();
+
+  ctx.save();
+  ctx.shadowColor = "rgba(167, 243, 208, 0.7)";
+  ctx.shadowBlur = 14;
+  ctx.strokeStyle = "rgba(236, 253, 245, 0.96)";
+  ctx.lineWidth = 11;
+  ctx.beginPath();
+  ctx.arc(228, 220, 80, 0, Math.PI * 2);
   ctx.stroke();
 
-  // Checkmark circle
-  ctx.strokeStyle = "#ecfdf5";
-  ctx.lineWidth = 8;
   ctx.beginPath();
-  ctx.arc(116, 110, 44, 0, Math.PI * 2);
-  ctx.stroke();
-
-  ctx.beginPath();
-  ctx.moveTo(95, 111);
-  ctx.lineTo(110, 127);
-  ctx.lineTo(140, 93);
+  ctx.moveTo(190, 222);
+  ctx.lineTo(217, 250);
+  ctx.lineTo(270, 190);
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
   ctx.stroke();
 
-  // LGTM text
-  ctx.fillStyle = "#ecfdf5";
-  ctx.font = "600 84px Inter, -apple-system, sans-serif";
+  ctx.fillStyle = "rgba(238, 254, 246, 0.96)";
+  ctx.font = "500 156px Inter, -apple-system, BlinkMacSystemFont, sans-serif";
   ctx.textBaseline = "middle";
-  ctx.fillText("LGTM", 190, 114);
+  ctx.fillText("LGTM", 362, 228);
+  ctx.restore();
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
   return tex;
 }
 
-function createTerminalTexture() {
-  const c = document.createElement("canvas");
-  c.width = 512;
-  c.height = 256;
-  const ctx = c.getContext("2d");
-  const g = ctx.createLinearGradient(0, 0, 0, 256);
-  g.addColorStop(0, "rgba(72, 210, 235, 0.34)");
-  g.addColorStop(1, "rgba(125, 240, 255, 0.62)");
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, 512, 256);
-
-  ctx.strokeStyle = "rgba(190, 250, 255, 0.8)";
-  ctx.lineWidth = 4;
-  ctx.strokeRect(4, 4, 504, 248);
-
-  const widths = [180, 120, 220, 95, 160, 200, 130];
-  widths.forEach((w, idx) => {
-    ctx.fillStyle = idx % 2 === 0 ? "rgba(220, 252, 255, 0.72)" : "rgba(125, 240, 255, 0.55)";
-    ctx.fillRect(36, 36 + idx * 28, w, 9);
-    ctx.fillRect(290, 36 + idx * 28, 70 + ((idx * 37) % 110), 9);
-  });
-
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-function createGlowSpriteTexture(hexColor) {
+function createGlowSpriteTexture(innerHex, midHex) {
   const c = document.createElement("canvas");
   c.width = 128;
   c.height = 128;
   const ctx = c.getContext("2d");
-  const g = ctx.createRadialGradient(64, 64, 2, 64, 64, 60);
-  g.addColorStop(0, "#ffffff");
-  g.addColorStop(0.28, hexColor);
-  g.addColorStop(0.65, hexColor + "44");
-  g.addColorStop(1, "rgba(0,0,0,0)");
+  const g = ctx.createRadialGradient(64, 64, 1, 64, 64, 62);
+  g.addColorStop(0.0, "#ffffff");
+  g.addColorStop(0.18, innerHex);
+  g.addColorStop(0.48, midHex);
+  g.addColorStop(1.0, "rgba(0,0,0,0)");
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, 128, 128);
   const tex = new THREE.CanvasTexture(c);
@@ -115,925 +278,1458 @@ function createGlowSpriteTexture(hexColor) {
   return tex;
 }
 
-function createStudioEnvironment(renderer) {
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  const envScene = new THREE.Scene();
-  envScene.background = new THREE.Color(0x231f1d);
-
-  const panelGeo = new THREE.PlaneGeometry(14, 8);
-  const warmMat = new THREE.MeshBasicMaterial({ color: 0xffdfba, side: THREE.DoubleSide });
-  const coolMat = new THREE.MeshBasicMaterial({ color: 0x8ad8f0, side: THREE.DoubleSide });
-  const amberMat = new THREE.MeshBasicMaterial({ color: 0xf4b468, side: THREE.DoubleSide });
-
-  const p1 = new THREE.Mesh(panelGeo, warmMat);
-  p1.position.set(-8, 9, 8);
-  p1.lookAt(0, 0, 0);
-  envScene.add(p1);
-
-  const p2 = new THREE.Mesh(panelGeo, amberMat);
-  p2.position.set(10, 5, -6);
-  p2.lookAt(0, 0, 0);
-  envScene.add(p2);
-
-  const p3 = new THREE.Mesh(panelGeo, coolMat);
-  p3.position.set(0, -6, 10);
-  p3.lookAt(0, 0, 0);
-  envScene.add(p3);
-
-  const rt = pmrem.fromScene(envScene, 0.04);
-  pmrem.dispose();
-  return rt.texture;
+function createContactShadowTexture() {
+  const c = document.createElement("canvas");
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext("2d");
+  const g = ctx.createRadialGradient(128, 128, 10, 128, 128, 122);
+  g.addColorStop(0, "rgba(10, 8, 7, 0.65)");
+  g.addColorStop(0.55, "rgba(10, 8, 7, 0.30)");
+  g.addColorStop(1, "rgba(10, 8, 7, 0)");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 256, 256);
+  return new THREE.CanvasTexture(c);
 }
 
+function createPolarRingCapGeometry(innerR, outerR, segments = 128, flipDown = false) {
+  const geom = new THREE.RingGeometry(innerR, outerR, segments, 1);
+  geom.rotateX(flipDown ? Math.PI / 2 : -Math.PI / 2);
+  const pos = geom.attributes.position;
+  const uv = geom.attributes.uv;
+  const invSpan = 1 / (outerR * 2.04);
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const z = pos.getZ(i);
+    uv.setXY(i, 0.5 + x * invSpan, 0.5 + z * invSpan);
+  }
+  uv.needsUpdate = true;
+  return geom;
+}
+
+/* ============================================================================
+ * Main 3D Orbital Studio Class (with Sculpted Office Portrait Medallions)
+ * ========================================================================== */
+
 export class OrbitalStudio3D {
-  constructor(container, labelLayer, onSelect) {
+  constructor(container, labelLayer, { onSelect } = {}) {
     this.container = container;
     this.labelLayer = labelLayer;
-    this.onSelect = onSelect;
-    this.clock = new THREE.Clock();
-    this.pickables = [];
-    this.labelAnchors = [];
-    this.arcs = [];
-    this.arcHits = [];
-    this.orbs = [];
-    this.duckBots = [];
-    this.cloudGroup = new THREE.Group();
-    this.arcGroup = new THREE.Group();
-    this.defaultCamPos = new THREE.Vector3(0.35, 3.35, 11.3);
-    this.defaultTarget = new THREE.Vector3(0.2, 0.72, 0);
-    this.targetCamDist = 10.6;
-    this.feed = null;
+    this.onSelect = onSelect || (() => {});
 
-    this._initRenderer();
-    this._initLights();
+    this.stations = new Map();
+    this.medallions = [];
+    this.cloudEntries = [];
+    this.dockingMedallions = [];
+    this.arcs = [];
+    this.pickables = [];
+    this.focusedHandoffId = null;
+
+    this.clock = new THREE.Clock();
+    this.raycaster = new THREE.Raycaster();
+    this.pointer = new THREE.Vector2(-9, -9);
+    this.downPos = { x: 0, y: 0 };
+    this.texLoader = new THREE.TextureLoader();
+
+    // Generous, museum-balanced framing so zero labels or geometry clip
+    this.defaultCamPos = new THREE.Vector3(0.0, 4.35, 13.05);
+    this.defaultTarget = new THREE.Vector3(0.0, 0.96, 0.0);
+    this.camAnim = null;
+
+    this.lgtmGroup = null;
+    this.elPitLight = null;
+
+    this._initScene();
     this._buildMaterials();
     this._buildArchitecture();
-    this._buildCoreBots();
-    this.scene.add(this.cloudGroup);
-    this.scene.add(this.arcGroup);
+    this._buildCoreCast();
+    this._buildCoreArcs();
     this._bindEvents();
     this._animate();
   }
 
-  _initRenderer() {
-    this.scene = new THREE.Scene();
+  _initScene() {
     const w = this.container.clientWidth || window.innerWidth;
     const h = this.container.clientHeight || window.innerHeight;
+
+    this.scene = new THREE.Scene();
+    this.scene.background = createStudioBackdropTexture();
+
     this.camera = new THREE.PerspectiveCamera(34, w / h, 0.1, 100);
     this.camera.position.copy(this.defaultCamPos);
 
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
+    this.renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      alpha: false,
+      powerPreference: "high-performance",
+    });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.setSize(w, h);
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.04;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.18;
     this.container.appendChild(this.renderer.domElement);
 
-    this.scene.environment = createStudioEnvironment(this.renderer);
+    this.scene.environment = createStudioPMREM(this.renderer);
+    if ("environmentIntensity" in this.scene) {
+      this.scene.environmentIntensity = 1.0;
+    }
+
+    this.composer = null;
+    try {
+      this.composer = new EffectComposer(this.renderer);
+      this.composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      this.composer.setSize(w, h);
+      this.composer.addPass(new RenderPass(this.scene, this.camera));
+      this.bloomPass = new UnrealBloomPass(new THREE.Vector2(w, h), 0.28, 0.55, 0.85);
+      this.composer.addPass(this.bloomPass);
+      this.composer.addPass(new OutputPass());
+    } catch {
+      this.composer = null;
+    }
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
-    this.controls.target.copy(this.defaultTarget);
     this.controls.enableDamping = true;
-    this.controls.dampingFactor = 0.06;
-    this.controls.minDistance = 6.2;
-    this.controls.maxDistance = 18;
-    this.controls.minPolarAngle = 0.38;
-    this.controls.maxPolarAngle = 1.38;
+    this.controls.dampingFactor = 0.055;
     this.controls.enablePan = false;
+    this.controls.minDistance = 6.4;
+    this.controls.maxDistance = 19.5;
+    this.controls.minPolarAngle = 0.24;
+    this.controls.maxPolarAngle = Math.PI * 0.47;
+    this.controls.target.copy(this.defaultTarget);
+    this.controls.addEventListener("start", () => {
+      this.camAnim = null;
+    });
     this.controls.update();
 
-    this.raycaster = new THREE.Raycaster();
-    this.pointer = new THREE.Vector2();
-  }
-
-  _initLights() {
-    const hemi = new THREE.HemisphereLight(0xfff1dc, 0x1c1917, 0.65);
+    const hemi = new THREE.HemisphereLight(0xfff1dc, 0x261f1b, 0.78);
     this.scene.add(hemi);
 
-    const key = new THREE.DirectionalLight(0xfff3e0, 2.2);
-    key.position.set(-6, 11, 7);
-    key.castShadow = true;
-    key.shadow.mapSize.set(1024, 1024);
-    key.shadow.camera.near = 2;
-    key.shadow.camera.far = 28;
-    key.shadow.camera.left = -8;
-    key.shadow.camera.right = 8;
-    key.shadow.camera.top = 8;
-    key.shadow.camera.bottom = -8;
-    key.shadow.bias = -0.0005;
-    this.scene.add(key);
+    const keyLight = new THREE.DirectionalLight(0xfff1df, 1.9);
+    keyLight.position.set(5.5, 11.5, 7.5);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(2048, 2048);
+    keyLight.shadow.camera.near = 2;
+    keyLight.shadow.camera.far = 28;
+    keyLight.shadow.camera.left = -7;
+    keyLight.shadow.camera.right = 7;
+    keyLight.shadow.camera.top = 7;
+    keyLight.shadow.camera.bottom = -7;
+    keyLight.shadow.bias = -0.0004;
+    this.scene.add(keyLight);
 
-    const rim = new THREE.DirectionalLight(0xf6b96e, 1.35);
-    rim.position.set(8, 6, -6);
-    this.scene.add(rim);
+    const warmRim = new THREE.DirectionalLight(0xffcf8b, 0.92);
+    warmRim.position.set(-7.5, 6.2, -7.0);
+    this.scene.add(warmRim);
 
-    const cyanFill = new THREE.PointLight(0x52e5ff, 3.2, 6.5, 1.6);
-    cyanFill.position.set(0, 0.65, 0.55);
-    this.scene.add(cyanFill);
+    const coolFill = new THREE.DirectionalLight(0xd7ecff, 0.42);
+    coolFill.position.set(-5.0, 3.0, 8.0);
+    this.scene.add(coolFill);
 
-    const greenFill = new THREE.PointLight(0x4ade80, 2.0, 5.0, 1.8);
-    greenFill.position.set(3.45, 2.15, 0.2);
-    this.scene.add(greenFill);
+    const pitSpot = new THREE.PointLight(0xffe6c2, 1.1, 7.5, 1.8);
+    pitSpot.position.set(0.0, 2.05, 0.75);
+    this.scene.add(pitSpot);
   }
 
   _buildMaterials() {
-    const oakTex = createOakTexture();
-    this.matOak = new THREE.MeshStandardMaterial({
-      map: oakTex,
-      roughness: 0.42,
-      metalness: 0.08,
-    });
-    this.matBrass = new THREE.MeshStandardMaterial({
-      color: 0xd9a861,
-      roughness: 0.26,
-      metalness: 0.88,
-    });
-    this.matBronze = new THREE.MeshStandardMaterial({
-      color: 0xc29350,
-      roughness: 0.3,
-      metalness: 0.84,
-    });
-    this.matObsidian = new THREE.MeshStandardMaterial({
-      color: 0x22201f,
-      roughness: 0.72,
-      metalness: 0.16,
-    });
-    this.matObsidianDark = new THREE.MeshStandardMaterial({
-      color: 0x161413,
-      roughness: 0.65,
-      metalness: 0.2,
-    });
-    this.matPorcelain = new THREE.MeshStandardMaterial({
-      color: 0xf4f1eb,
-      roughness: 0.18,
-      metalness: 0.12,
-    });
-    this.matSteel = new THREE.MeshStandardMaterial({
-      color: 0x9aa3ab,
-      roughness: 0.28,
-      metalness: 0.85,
-    });
-    this.matGlass = new THREE.MeshPhysicalMaterial({
-      color: 0xcce2e6,
-      roughness: 0.16,
-      metalness: 0.05,
-      transparent: true,
-      opacity: 0.34,
-      transmission: 0.35,
-    });
-    this.matAmberLed = new THREE.MeshBasicMaterial({ color: 0xffd28a });
-    this.glowGoldTex = createGlowSpriteTexture("#ffd27d");
-    this.glowCyanTex = createGlowSpriteTexture("#67e8f9");
-    this.glowGreenTex = createGlowSpriteTexture("#4ade80");
-    this.glowRedTex = createGlowSpriteTexture("#fb7185");
+    this.mat = {
+      polarWalnut: new THREE.MeshStandardMaterial({
+        map: createPolarWalnutTexture(),
+        roughness: 0.44,
+        metalness: 0.04,
+      }),
+      rimWalnut: new THREE.MeshStandardMaterial({
+        map: createSeamlessRimWalnutTexture(),
+        roughness: 0.46,
+        metalness: 0.04,
+      }),
+      brass: new THREE.MeshStandardMaterial({
+        color: 0xd9af6c,
+        roughness: 0.24,
+        metalness: 0.88,
+      }),
+      antiqueGold: new THREE.MeshStandardMaterial({
+        color: 0xcfa45e,
+        roughness: 0.26,
+        metalness: 0.9,
+      }),
+      obsidian: new THREE.MeshStandardMaterial({
+        color: 0x121110,
+        roughness: 0.8,
+        metalness: 0.12,
+      }),
+      obsidianStep: new THREE.MeshStandardMaterial({
+        color: 0x191716,
+        roughness: 0.7,
+        metalness: 0.16,
+      }),
+      bowlSlate: new THREE.MeshStandardMaterial({
+        color: 0x12100f,
+        roughness: 0.62,
+        metalness: 0.2,
+      }),
+      gunmetal: new THREE.MeshStandardMaterial({
+        color: 0x353331,
+        roughness: 0.34,
+        metalness: 0.82,
+      }),
+      smokedGlass: new THREE.MeshPhysicalMaterial({
+        color: 0x45525a,
+        roughness: 0.12,
+        metalness: 0.06,
+        transmission: 0.52,
+        thickness: 0.28,
+        ior: 1.48,
+        transparent: true,
+        opacity: 0.76,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.08,
+      }),
+      clearGlass: new THREE.MeshPhysicalMaterial({
+        color: 0xc8d4db,
+        roughness: 0.08,
+        metalness: 0.04,
+        transmission: 0.62,
+        thickness: 0.15,
+        transparent: true,
+        opacity: 0.36,
+        clearcoat: 1.0,
+      }),
+      goldGlow: new THREE.MeshStandardMaterial({
+        color: 0xfff3d4,
+        emissive: 0xffc864,
+        emissiveIntensity: 1.7,
+        roughness: 0.2,
+      }),
+      cyanRingGlow: new THREE.MeshStandardMaterial({
+        color: 0xc8f9ff,
+        emissive: 0x56ecff,
+        emissiveIntensity: 1.45,
+        roughness: 0.18,
+      }),
+      emeraldRingGlow: new THREE.MeshStandardMaterial({
+        color: 0xbefae0,
+        emissive: 0x2fd68c,
+        emissiveIntensity: 1.45,
+        roughness: 0.18,
+      }),
+      padGoldRing: new THREE.MeshStandardMaterial({
+        color: 0xf7d89a,
+        emissive: 0xe6ad52,
+        emissiveIntensity: 0.9,
+        roughness: 0.25,
+      }),
+    };
+
+    this.goldSpriteTex = createGlowSpriteTexture("#ffe29e", "rgba(255, 198, 92, 0.45)");
   }
 
   _buildArchitecture() {
-    this.studioGroup = new THREE.Group();
-    this.scene.add(this.studioGroup);
+    this.root = new THREE.Group();
+    this.scene.add(this.root);
 
-    // 1. Sunken Central Obsidian Command Pit (Lower Tier)
-    const lowerOuter = new THREE.Mesh(new THREE.CylinderGeometry(3.55, 3.25, 0.28, 72), this.matObsidian);
-    lowerOuter.position.y = -0.14;
-    lowerOuter.receiveShadow = true;
-    this.studioGroup.add(lowerOuter);
+    /* ---- 1. Central Sunken Obsidian Command Pit & Hemispherical Bowl ---- */
+    const outerDeckR = 3.68;
+    const pitOuterR = 2.68;
+    const pitInnerR = 2.28;
+    const pitFloorY = -0.60;
 
-    // Underside sculpted dome cap
-    const underDome = new THREE.Mesh(
-      new THREE.SphereGeometry(3.25, 64, 24, 0, Math.PI * 2, Math.PI * 0.5, Math.PI * 0.32),
-      this.matObsidianDark
+    const bowlPts = [
+      new THREE.Vector2(0.0, -1.66),
+      new THREE.Vector2(0.95, -1.60),
+      new THREE.Vector2(1.95, -1.36),
+      new THREE.Vector2(2.85, -0.96),
+      new THREE.Vector2(3.42, -0.46),
+      new THREE.Vector2(3.66, -0.08),
+      new THREE.Vector2(outerDeckR, 0.0),
+    ];
+    const bowl = new THREE.Mesh(new THREE.LatheGeometry(bowlPts, 112), this.mat.bowlSlate);
+    bowl.receiveShadow = true;
+    this.root.add(bowl);
+
+    const bowlBrassBand = new THREE.Mesh(
+      new THREE.TorusGeometry(3.26, 0.022, 16, 128),
+      this.mat.brass
     );
-    underDome.scale.y = 0.42;
-    underDome.position.y = -0.26;
-    this.studioGroup.add(underDome);
+    bowlBrassBand.rotation.x = Math.PI / 2;
+    bowlBrassBand.position.y = -0.62;
+    this.root.add(bowlBrassBand);
 
-    // Recessed inner obsidian bowl rings
-    const innerStep = new THREE.Mesh(new THREE.RingGeometry(1.75, 2.5, 64), this.matObsidianDark);
-    innerStep.rotation.x = -Math.PI / 2;
-    innerStep.position.y = 0.015;
-    this.studioGroup.add(innerStep);
+    const outerDeckTop = new THREE.Mesh(
+      new THREE.RingGeometry(pitOuterR, outerDeckR, 112),
+      this.mat.obsidian
+    );
+    outerDeckTop.rotation.x = -Math.PI / 2;
+    outerDeckTop.position.y = 0.005;
+    outerDeckTop.receiveShadow = true;
+    this.root.add(outerDeckTop);
 
-    const pitCenter = new THREE.Mesh(new THREE.CylinderGeometry(1.75, 1.55, 0.14, 56), this.matObsidian);
-    pitCenter.position.y = -0.05;
-    pitCenter.receiveShadow = true;
-    this.studioGroup.add(pitCenter);
+    const outerRimBrass = new THREE.Mesh(
+      new THREE.TorusGeometry(outerDeckR, 0.026, 16, 128),
+      this.mat.brass
+    );
+    outerRimBrass.rotation.x = Math.PI / 2;
+    outerRimBrass.position.y = 0.0;
+    this.root.add(outerRimBrass);
 
-    // Subtle warm brass & LED trim on lower tier
-    const lowerBrass = new THREE.Mesh(new THREE.TorusGeometry(3.55, 0.025, 16, 96), this.matBrass);
-    lowerBrass.rotation.x = Math.PI / 2;
-    lowerBrass.position.y = -0.02;
-    this.studioGroup.add(lowerBrass);
+    const stepTop = new THREE.Mesh(
+      new THREE.RingGeometry(pitInnerR, pitOuterR, 96),
+      this.mat.obsidianStep
+    );
+    stepTop.rotation.x = -Math.PI / 2;
+    stepTop.position.y = -0.18;
+    stepTop.receiveShadow = true;
+    this.root.add(stepTop);
 
-    const pitLed = new THREE.Mesh(new THREE.TorusGeometry(2.5, 0.018, 12, 96), this.matAmberLed);
-    pitLed.rotation.x = Math.PI / 2;
-    pitLed.position.y = 0.02;
-    this.studioGroup.add(pitLed);
+    const outerStepWallMat = this.mat.obsidianStep.clone();
+    outerStepWallMat.side = THREE.BackSide;
+    const outerStepWall = new THREE.Mesh(
+      new THREE.CylinderGeometry(pitOuterR, pitOuterR, 0.185, 96, 1, true),
+      outerStepWallMat
+    );
+    outerStepWall.position.y = -0.09;
+    this.root.add(outerStepWall);
 
-    // 2. Elevated Warm-Oak Mezzanine Ring (Upper Tier)
-    const mezShape = new THREE.Shape();
-    mezShape.absarc(0, 0, 3.05, 0, Math.PI * 2, false);
-    const mezHole = new THREE.Path();
-    mezHole.absarc(0, 0, 2.22, 0, Math.PI * 2, true);
-    mezShape.holes.push(mezHole);
+    const innerPitWallMat = this.mat.obsidian.clone();
+    innerPitWallMat.side = THREE.BackSide;
+    const innerPitWall = new THREE.Mesh(
+      new THREE.CylinderGeometry(pitInnerR, pitInnerR * 0.94, 0.43, 96, 1, true),
+      innerPitWallMat
+    );
+    innerPitWall.position.y = -0.39;
+    this.root.add(innerPitWall);
 
-    const mezGeo = new THREE.ExtrudeGeometry(mezShape, {
-      depth: 0.24,
+    const pitFloor = new THREE.Mesh(
+      new THREE.CircleGeometry(pitInnerR * 0.94, 84),
+      this.mat.obsidian
+    );
+    pitFloor.rotation.x = -Math.PI / 2;
+    pitFloor.position.y = pitFloorY;
+    pitFloor.receiveShadow = true;
+    this.root.add(pitFloor);
+
+    const pitOuterBrass = new THREE.Mesh(
+      new THREE.TorusGeometry(pitOuterR, 0.014, 12, 112),
+      this.mat.brass
+    );
+    pitOuterBrass.rotation.x = Math.PI / 2;
+    pitOuterBrass.position.y = 0.008;
+    this.root.add(pitOuterBrass);
+
+    const pitInnerBrass = new THREE.Mesh(
+      new THREE.TorusGeometry(pitInnerR, 0.012, 12, 96),
+      this.mat.brass
+    );
+    pitInnerBrass.rotation.x = Math.PI / 2;
+    pitInnerBrass.position.y = -0.178;
+    this.root.add(pitInnerBrass);
+
+    const shadowDisc = new THREE.Mesh(
+      new THREE.PlaneGeometry(9.6, 9.6),
+      new THREE.MeshBasicMaterial({
+        map: createContactShadowTexture(),
+        transparent: true,
+        depthWrite: false,
+      })
+    );
+    shadowDisc.rotation.x = -Math.PI / 2;
+    shadowDisc.position.y = -1.78;
+    this.root.add(shadowDisc);
+
+    /* ---- 2. Elevated Seamless Walnut Mezzanine Ring ---- */
+    const ringY = 2.44;
+    const ringH = 0.25;
+    const ringOuterR = 3.44;
+    const ringInnerR = 2.56;
+
+    const ringGroup = new THREE.Group();
+    ringGroup.position.y = ringY;
+    this.root.add(ringGroup);
+
+    const ringTop = new THREE.Mesh(
+      createPolarRingCapGeometry(ringInnerR, ringOuterR, 128, false),
+      this.mat.polarWalnut
+    );
+    ringTop.position.y = ringH / 2;
+    ringTop.receiveShadow = true;
+    ringTop.castShadow = true;
+    ringGroup.add(ringTop);
+
+    const ringBottom = new THREE.Mesh(
+      createPolarRingCapGeometry(ringInnerR, ringOuterR, 128, true),
+      this.mat.polarWalnut
+    );
+    ringBottom.position.y = -ringH / 2;
+    ringGroup.add(ringBottom);
+
+    const ringOuterRim = new THREE.Mesh(
+      new THREE.CylinderGeometry(ringOuterR, ringOuterR, ringH, 128, 1, true),
+      this.mat.rimWalnut
+    );
+    ringOuterRim.castShadow = true;
+    ringOuterRim.receiveShadow = true;
+    ringGroup.add(ringOuterRim);
+
+    const innerRimMat = this.mat.rimWalnut.clone();
+    innerRimMat.side = THREE.BackSide;
+    const ringInnerRim = new THREE.Mesh(
+      new THREE.CylinderGeometry(ringInnerR, ringInnerR, ringH, 128, 1, true),
+      innerRimMat
+    );
+    ringGroup.add(ringInnerRim);
+
+    [
+      [ringOuterR + 0.008, ringH / 2 - 0.008, 0.022],
+      [ringOuterR + 0.008, -ringH / 2 + 0.008, 0.026],
+      [ringInnerR - 0.008, ringH / 2 - 0.008, 0.018],
+      [ringInnerR - 0.008, -ringH / 2 + 0.008, 0.022],
+    ].forEach(([r, y, tube]) => {
+      const trim = new THREE.Mesh(new THREE.TorusGeometry(r, tube, 16, 128), this.mat.brass);
+      trim.rotation.x = Math.PI / 2;
+      trim.position.y = y;
+      ringGroup.add(trim);
+    });
+
+    // Curved Smoked-Glass Executive Shelf inset into back-left arc (David Wallace)
+    const shelfShape = new THREE.Shape();
+    const sStart = -2.42;
+    const sEnd = -1.56;
+    const sIn = 2.02;
+    const sOut = 3.24;
+    shelfShape.absarc(0, 0, sOut, sStart, sEnd, false);
+    shelfShape.absarc(0, 0, sIn, sEnd, sStart, true);
+    shelfShape.closePath();
+
+    const shelfGeo = new THREE.ExtrudeGeometry(shelfShape, {
+      depth: 0.055,
       bevelEnabled: true,
-      bevelThickness: 0.03,
-      bevelSize: 0.03,
+      bevelThickness: 0.012,
+      bevelSize: 0.012,
       bevelSegments: 3,
-      curveSegments: 72,
+      curveSegments: 48,
     });
-    mezGeo.rotateX(Math.PI / 2);
-    const mezzanine = new THREE.Mesh(mezGeo, this.matOak);
-    mezzanine.position.y = 1.62;
-    mezzanine.castShadow = true;
-    mezzanine.receiveShadow = true;
-    this.studioGroup.add(mezzanine);
+    shelfGeo.rotateX(Math.PI / 2);
+    const cosShelf = new THREE.Mesh(shelfGeo, this.mat.smokedGlass);
+    cosShelf.position.y = ringH / 2 + 0.055;
+    ringGroup.add(cosShelf);
 
-    // Brushed brass inner & outer trim rings on mezzanine
-    const mezOuterBrass = new THREE.Mesh(new THREE.TorusGeometry(3.08, 0.026, 16, 96), this.matBrass);
-    mezOuterBrass.rotation.x = Math.PI / 2;
-    mezOuterBrass.position.y = 1.5;
-    this.studioGroup.add(mezOuterBrass);
+    const shelfArc = new THREE.Mesh(
+      new THREE.TorusGeometry(sIn, 0.012, 10, 48, sEnd - sStart),
+      this.mat.brass
+    );
+    shelfArc.rotation.x = Math.PI / 2;
+    shelfArc.rotation.z = sStart;
+    shelfArc.position.y = ringH / 2 + 0.022;
+    ringGroup.add(shelfArc);
 
-    const mezInnerBrass = new THREE.Mesh(new THREE.TorusGeometry(2.2, 0.022, 16, 96), this.matBrass);
-    mezInnerBrass.rotation.x = Math.PI / 2;
-    mezInnerBrass.position.y = 1.5;
-    this.studioGroup.add(mezInnerBrass);
+    /* ---- 3. Four Architectural Glass-and-Brass Piers + Curved Inner Guardrail ---- */
+    const pierH = ringY - ringH / 2;
+    const pierAngles = [-2.42, -0.78, 0.72, 2.38];
+    pierAngles.forEach((ang) => {
+      const px = Math.cos(ang) * 3.04;
+      const pz = Math.sin(ang) * 3.04;
+      const pier = new THREE.Group();
+      pier.position.set(px, 0, pz);
+      pier.rotation.y = -ang;
 
-    // Slender glass & brass support columns
-    const colAngles = [Math.PI * 0.28, Math.PI * 0.85, Math.PI * 1.18, Math.PI * 1.78];
-    colAngles.forEach((ang) => {
-      const r = 2.7;
-      const x = Math.cos(ang) * r;
-      const z = Math.sin(ang) * r;
-      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1.48, 20), this.matGlass);
-      col.position.set(x, 0.72, z);
-      this.studioGroup.add(col);
+      const glassCol = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.085, 0.095, pierH - 0.14, 24),
+        this.mat.clearGlass
+      );
+      glassCol.position.y = pierH / 2;
+      pier.add(glassCol);
 
-      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.05, 20), this.matBrass);
-      cap.position.set(x, 0.03, z);
-      this.studioGroup.add(cap);
+      [-0.072, 0.072].forEach((offset) => {
+        const rod = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.016, 0.016, pierH - 0.04, 14),
+          this.mat.brass
+        );
+        rod.position.set(0, pierH / 2, offset);
+        pier.add(rod);
+      });
 
-      const topCap = cap.clone();
-      topCap.position.y = 1.38;
-      this.studioGroup.add(topCap);
+      const baseShoe = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.13, 0.15, 0.09, 24),
+        this.mat.brass
+      );
+      baseShoe.position.y = 0.045;
+      pier.add(baseShoe);
+
+      const topCap = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.13, 0.11, 0.08, 24),
+        this.mat.brass
+      );
+      topCap.position.y = pierH - 0.04;
+      pier.add(topCap);
+
+      this.root.add(pier);
     });
 
-    // Subtle curved brass back handrail inside the pit
-    const rail = new THREE.Mesh(
-      new THREE.TorusGeometry(2.65, 0.015, 10, 64, Math.PI * 1.1),
-      this.matBrass
+    const railR = 2.86;
+    const railH = 0.84;
+    const railArcLen = Math.PI * 0.92;
+    const railStart = -Math.PI * 0.96;
+
+    const glassPanelMat = this.mat.clearGlass.clone();
+    glassPanelMat.side = THREE.DoubleSide;
+    glassPanelMat.opacity = 0.22;
+    const guardGlass = new THREE.Mesh(
+      new THREE.CylinderGeometry(railR, railR, railH - 0.12, 64, 1, true, Math.PI * 0.54, railArcLen),
+      glassPanelMat
     );
-    rail.rotation.x = Math.PI / 2;
-    rail.rotation.z = Math.PI * 0.95;
-    rail.position.y = 0.55;
-    this.studioGroup.add(rail);
+    guardGlass.position.y = railH / 2 + 0.02;
+    this.root.add(guardGlass);
 
-    // 3. Cantilevered Frosted-Glass Balcony (Right Side for PR Reviewer)
-    const balconyGroup = new THREE.Group();
-    balconyGroup.position.set(3.45, 1.16, 0.2);
-    this.studioGroup.add(balconyGroup);
+    [railH, railH * 0.52, 0.06].forEach((ry, idx) => {
+      const rail = new THREE.Mesh(
+        new THREE.TorusGeometry(railR, idx === 0 ? 0.02 : 0.012, 12, 80, railArcLen),
+        this.mat.brass
+      );
+      rail.rotation.x = Math.PI / 2;
+      rail.rotation.z = railStart;
+      rail.position.y = ry;
+      this.root.add(rail);
+    });
 
-    const balconyDisc = new THREE.Mesh(new THREE.CylinderGeometry(1.18, 1.12, 0.1, 48), this.matGlass);
-    balconyDisc.receiveShadow = true;
-    balconyGroup.add(balconyDisc);
-
-    const balconyRim = new THREE.Mesh(new THREE.TorusGeometry(1.18, 0.028, 14, 64), this.matSteel);
-    balconyRim.rotation.x = Math.PI / 2;
-    balconyRim.position.y = 0.02;
-    balconyGroup.add(balconyRim);
-
-    const balconyRail = new THREE.Mesh(new THREE.TorusGeometry(1.15, 0.016, 10, 48, Math.PI * 1.35), this.matSteel);
-    balconyRail.rotation.x = Math.PI / 2;
-    balconyRail.rotation.z = -Math.PI * 0.68;
-    balconyRail.position.y = 0.28;
-    balconyGroup.add(balconyRail);
-
-    // Cantilever connector arm into mezzanine
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.12, 0.72), this.matObsidian);
-    arm.position.set(-0.92, 0.02, 0);
-    balconyGroup.add(arm);
-
-    // 4. Subtle Outer Orbital Halo Ring (Always present, completes the sculpture at 0 cloud agents)
-    const haloRing = new THREE.Mesh(
-      new THREE.TorusGeometry(4.65, 0.012, 10, 128),
-      new THREE.MeshBasicMaterial({ color: 0xe2b676, transparent: true, opacity: 0.28 })
-    );
-    haloRing.rotation.x = Math.PI / 2;
-    haloRing.position.y = 0.12;
-    this.studioGroup.add(haloRing);
-    this.outerHalo = haloRing;
-
-    // Tiny orbital tick dots around halo
-    const tickGeo = new THREE.SphereGeometry(0.032, 10, 10);
-    const tickMat = new THREE.MeshBasicMaterial({ color: 0xffd28a, transparent: true, opacity: 0.55 });
-    for (let i = 0; i < 16; i++) {
-      const a = (i / 16) * Math.PI * 2;
-      const dot = new THREE.Mesh(tickGeo, tickMat);
-      dot.position.set(Math.cos(a) * 4.65, 0.12, Math.sin(a) * 4.65);
-      this.studioGroup.add(dot);
+    for (let i = 0; i <= 10; i++) {
+      const a = railStart + (i / 10) * railArcLen;
+      const post = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.011, 0.011, railH, 10),
+        this.mat.brass
+      );
+      post.position.set(Math.cos(a) * railR, railH / 2, Math.sin(a) * railR);
+      this.root.add(post);
     }
-  }
 
-  _registerPickable(meshOrGroup, meta) {
-    meshOrGroup.traverse((child) => {
-      if (child.isMesh) {
-        child.userData.pickMeta = meta;
-        this.pickables.push(child);
-      }
-    });
-  }
+    /* ---- 4. Cantilevered Smoked-Glass PR Reviewer Balcony (Right Side) ---- */
+    const balGroup = new THREE.Group();
+    balGroup.position.set(3.46, 2.00, 0.34);
+    this.root.add(balGroup);
 
-  _buildCoreBots() {
-    // A. Chief of Staff (Upper-left mezzanine)
-    const cosPos = new THREE.Vector3(-1.35, 1.65, -2.1);
-    const cosGroup = new THREE.Group();
-    cosGroup.position.copy(cosPos);
-    this.studioGroup.add(cosGroup);
-
-    // Strategy pad underneath
-    const cosPad = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.62, 0.06, 36), this.matGlass);
-    cosPad.position.y = 0.03;
-    cosGroup.add(cosPad);
-
-    const cosBody = new THREE.Group();
-    cosGroup.add(cosBody);
-    this.cosBody = cosBody;
-
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 0.12, 32), this.matPorcelain);
-    base.position.y = 0.12;
-    cosBody.add(base);
-
-    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.38, 36, 28), this.matPorcelain);
-    dome.position.y = 0.52;
-    dome.castShadow = true;
-    cosBody.add(dome);
-
-    const eqBand = new THREE.Mesh(new THREE.TorusGeometry(0.38, 0.025, 14, 48), this.matBrass);
-    eqBand.rotation.x = Math.PI / 2;
-    eqBand.position.y = 0.48;
-    cosBody.add(eqBand);
-
-    // Ear pods
-    [-0.38, 0.38].forEach((ex) => {
-      const ear = new THREE.Mesh(new THREE.SphereGeometry(0.075, 18, 18), this.matBrass);
-      ear.position.set(ex, 0.52, 0);
-      cosBody.add(ear);
-    });
-
-    // Gold antenna + orb
-    const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.018, 0.24, 12), this.matBrass);
-    ant.position.y = 0.99;
-    cosBody.add(ant);
-    const antOrb = new THREE.Mesh(new THREE.SphereGeometry(0.048, 16, 16), this.matAmberLed);
-    antOrb.position.y = 1.13;
-    cosBody.add(antOrb);
-
-    this.cosAnchor = new THREE.Vector3(cosPos.x, cosPos.y + 1.45, cosPos.z);
-    this._registerPickable(cosGroup, { type: "bot", id: "2639a317" });
-
-    // B. Engineering Lead (Sunken central obsidian pit)
-    const leadPos = new THREE.Vector3(0.38, 0.02, -0.35);
-    const leadGroup = new THREE.Group();
-    leadGroup.position.copy(leadPos);
-    this.studioGroup.add(leadGroup);
-
-    // Torso
-    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.16, 0.52, 24), this.matSteel);
-    torso.position.y = 0.55;
-    torso.castShadow = true;
-    leadGroup.add(torso);
-
-    // Head with glowing cyan visor eyes
-    const headGroup = new THREE.Group();
-    headGroup.position.set(0, 0.98, 0.04);
-    leadGroup.add(headGroup);
-    this.leadHead = headGroup;
-
-    const headBox = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.3, 0.32), this.matSteel);
-    headBox.castShadow = true;
-    headGroup.add(headBox);
-
-    const visor = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.18), new THREE.MeshBasicMaterial({ color: 0x09131c }));
-    visor.position.set(0, 0, 0.165);
-    headGroup.add(visor);
-
-    const eyeMat = new THREE.MeshBasicMaterial({ color: 0x67e8f9 });
-    [-0.08, 0.08].forEach((ex) => {
-      const eye = new THREE.Mesh(new THREE.CircleGeometry(0.035, 16), eyeMat);
-      eye.position.set(ex, 0.01, 0.17);
-      headGroup.add(eye);
-    });
-
-    // Articulated typing arms
-    this.leadArmL = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.38, 8, 16), this.matSteel);
-    this.leadArmL.position.set(-0.26, 0.56, 0.28);
-    this.leadArmL.rotation.x = 1.05;
-    this.leadArmL.rotation.z = -0.22;
-    leadGroup.add(this.leadArmL);
-
-    this.leadArmR = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.38, 8, 16), this.matSteel);
-    this.leadArmR.position.set(0.26, 0.56, 0.28);
-    this.leadArmR.rotation.x = 1.05;
-    this.leadArmR.rotation.z = 0.22;
-    leadGroup.add(this.leadArmR);
-
-    // Translucent cyan glowing terminal desk
-    const deskBase = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.07, 0.62), this.matObsidianDark);
-    deskBase.position.set(-0.35, 0.34, 0.62);
-    deskBase.rotation.y = 0.24;
-    leadGroup.add(deskBase);
-
-    const termTex = createTerminalTexture();
-    const screenMat = new THREE.MeshBasicMaterial({
-      map: termTex,
-      transparent: true,
-      opacity: 0.88,
-      side: THREE.DoubleSide,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-    const screen = new THREE.Mesh(new THREE.PlaneGeometry(1.22, 0.62), screenMat);
-    screen.position.set(-0.38, 0.68, 0.78);
-    screen.rotation.y = 0.24;
-    screen.rotation.x = -0.28;
-    leadGroup.add(screen);
-
-    this.leadAnchor = new THREE.Vector3(leadPos.x, leadPos.y + 1.32, leadPos.z);
-    this._registerPickable(leadGroup, { type: "bot", id: "7f85b4f3" });
-
-    // C. PR Reviewer (Right cantilevered frosted-glass balcony)
-    const revPos = new THREE.Vector3(3.45, 1.24, 0.2);
-    const revGroup = new THREE.Group();
-    revGroup.position.copy(revPos);
-    this.studioGroup.add(revGroup);
-
-    const revBody = new THREE.Group();
-    revGroup.add(revBody);
-    this.revBody = revBody;
-
-    const revPed = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 0.14, 28), this.matSteel);
-    revPed.position.y = 0.07;
-    revBody.add(revPed);
-
-    const revSphere = new THREE.Mesh(new THREE.SphereGeometry(0.32, 32, 24), this.matPorcelain);
-    revSphere.position.y = 0.42;
-    revSphere.castShadow = true;
-    revBody.add(revSphere);
-
-    // Glowing emerald monocle lens
-    const lensRing = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.03, 14, 32), this.matSteel);
-    lensRing.position.set(-0.18, 0.44, 0.24);
-    lensRing.rotation.y = -0.58;
-    revBody.add(lensRing);
-
-    const lensGlow = new THREE.Mesh(
-      new THREE.CircleGeometry(0.125, 24),
-      new THREE.MeshBasicMaterial({ color: 0x4ade80 })
+    const balR = 1.26;
+    const balDeck = new THREE.Mesh(
+      new THREE.CylinderGeometry(balR, balR * 0.96, 0.11, 64),
+      this.mat.smokedGlass
     );
-    lensGlow.position.set(-0.185, 0.44, 0.246);
-    lensGlow.rotation.y = -0.58;
-    revBody.add(lensGlow);
+    balDeck.receiveShadow = true;
+    balGroup.add(balDeck);
 
-    // Floating translucent green ✓ LGTM holographic sign
+    const balBrassTop = new THREE.Mesh(
+      new THREE.TorusGeometry(balR, 0.02, 14, 72),
+      this.mat.brass
+    );
+    balBrassTop.rotation.x = Math.PI / 2;
+    balBrassTop.position.y = 0.045;
+    balGroup.add(balBrassTop);
+
+    const balBrassBot = new THREE.Mesh(
+      new THREE.TorusGeometry(balR * 0.96, 0.024, 14, 72),
+      this.mat.gunmetal
+    );
+    balBrassBot.rotation.x = Math.PI / 2;
+    balBrassBot.position.y = -0.055;
+    balGroup.add(balBrassBot);
+
+    const bracket = new THREE.Mesh(
+      new THREE.BoxGeometry(1.1, 0.14, 0.72),
+      this.mat.gunmetal
+    );
+    bracket.position.set(-0.92, -0.04, -0.14);
+    balGroup.add(bracket);
+
+    const balRailStart = -Math.PI * 0.58;
+    const balRailArc = Math.PI * 1.24;
+    const balRailH = 0.44;
+
+    const balGlassMat = this.mat.clearGlass.clone();
+    balGlassMat.side = THREE.DoubleSide;
+    balGlassMat.opacity = 0.26;
+    const balGlass = new THREE.Mesh(
+      new THREE.CylinderGeometry(balR - 0.02, balR - 0.02, balRailH - 0.04, 56, 1, true, -Math.PI * 0.08, balRailArc),
+      balGlassMat
+    );
+    balGlass.position.y = balRailH / 2 + 0.04;
+    balGroup.add(balGlass);
+
+    [balRailH + 0.04, balRailH * 0.54 + 0.04].forEach((ry, idx) => {
+      const rMesh = new THREE.Mesh(
+        new THREE.TorusGeometry(balR - 0.015, idx === 0 ? 0.018 : 0.012, 12, 64, balRailArc),
+        idx === 0 ? this.mat.brass : this.mat.gunmetal
+      );
+      rMesh.rotation.x = Math.PI / 2;
+      rMesh.rotation.z = balRailStart;
+      rMesh.position.y = ry;
+      balGroup.add(rMesh);
+    });
+
+    for (let i = 0; i <= 6; i++) {
+      const a = balRailStart + (i / 6) * balRailArc;
+      const post = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.01, 0.01, balRailH, 10),
+        this.mat.brass
+      );
+      post.position.set(Math.cos(a) * (balR - 0.02), balRailH / 2 + 0.04, Math.sin(a) * (balR - 0.02));
+      balGroup.add(post);
+    }
+
+    /* ---- 5. Subtle Outer Orbital Halo Ring & Standby Docking Medallions ---- */
+    this.orbitHalo = new THREE.Mesh(
+      new THREE.TorusGeometry(4.95, 0.008, 8, 160),
+      new THREE.MeshBasicMaterial({
+        color: 0xd9af6c,
+        transparent: true,
+        opacity: 0.24,
+      })
+    );
+    this.orbitHalo.rotation.x = Math.PI / 2;
+    this.orbitHalo.position.y = 0.08;
+    this.root.add(this.orbitHalo);
+
+    this.dockingGroup = new THREE.Group();
+    this.root.add(this.dockingGroup);
+    const dormantAngles = [0.68, 2.28, 3.06, -0.08];
+    dormantAngles.forEach((ang) => {
+      const dg = new THREE.Group();
+      dg.position.set(Math.cos(ang) * 4.95, 0.08, Math.sin(ang) * 4.95);
+
+      const disc = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.24, 0.28, 0.04, 32),
+        this.mat.obsidianStep
+      );
+      dg.add(disc);
+
+      const rim = new THREE.Mesh(
+        new THREE.TorusGeometry(0.26, 0.012, 10, 36),
+        this.mat.brass
+      );
+      rim.rotation.x = Math.PI / 2;
+      rim.position.y = 0.015;
+      dg.add(rim);
+
+      const dot = new THREE.Mesh(
+        new THREE.SphereGeometry(0.032, 14, 14),
+        this.mat.goldGlow
+      );
+      dot.position.y = 0.032;
+      dg.add(dot);
+
+      this.dockingGroup.add(dg);
+      this.dockingMedallions.push(dg);
+    });
+  }
+
+  /* ============================================================================
+   * Sculpted Brushed-Brass & Obsidian 3D Portrait Medallion Factory
+   * ========================================================================== */
+
+  _createPortraitMedallion({ avatarUrl, radius, rimMat, pedestalRadius, stemHeight, floatY = 0, phase = 0 }) {
+    const group = new THREE.Group();
+
+    // Tiered obsidian & brushed-brass pedestal base
+    const base = new THREE.Mesh(
+      new THREE.CylinderGeometry(pedestalRadius * 0.88, pedestalRadius, 0.09, 44),
+      this.mat.obsidianStep
+    );
+    base.position.y = 0.045;
+    base.castShadow = true;
+    base.receiveShadow = true;
+    group.add(base);
+
+    const baseRim = new THREE.Mesh(
+      new THREE.TorusGeometry(pedestalRadius * 0.94, 0.018, 12, 48),
+      this.mat.brass
+    );
+    baseRim.rotation.x = Math.PI / 2;
+    baseRim.position.y = 0.088;
+    group.add(baseRim);
+
+    if (stemHeight > 0.05) {
+      const stem = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.045, 0.07, stemHeight, 20),
+        this.mat.gunmetal
+      );
+      stem.position.y = 0.09 + stemHeight / 2;
+      group.add(stem);
+    }
+
+    // Floating, camera-facing sculpted portrait medallion assembly
+    const frameY = 0.09 + stemHeight + radius + floatY;
+    const medallion = new THREE.Group();
+    medallion.position.y = frameY;
+    group.add(medallion);
+
+    // Sculpted circular brushed-brass & gunmetal backing casing
+    const backing = new THREE.Mesh(
+      new THREE.CylinderGeometry(radius + 0.036, radius + 0.036, 0.068, 64),
+      this.mat.gunmetal
+    );
+    backing.rotation.x = Math.PI / 2;
+    backing.position.z = -0.022;
+    backing.castShadow = true;
+    medallion.add(backing);
+
+    // Outer beveled brushed-brass bezel ring
+    const outerBezel = new THREE.Mesh(
+      new THREE.TorusGeometry(radius + 0.034, 0.026, 18, 72),
+      this.mat.brass
+    );
+    outerBezel.position.z = 0.01;
+    medallion.add(outerBezel);
+
+    // Luminous inner accent halo ring (gold / cyan / emerald)
+    const accentRing = new THREE.Mesh(
+      new THREE.TorusGeometry(radius + 0.004, 0.011, 14, 72),
+      rimMat
+    );
+    accentRing.position.z = 0.024;
+    medallion.add(accentRing);
+
+    // Ultra-real circular portrait texture (SRGB, crisp anisotropy, zero hard square box)
+    const tex = this.texLoader.load(avatarUrl);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 8;
+
+    const faceMat = new THREE.MeshBasicMaterial({
+      map: tex,
+      transparent: true,
+      toneMapped: false, // preserve crisp photographic skin tones & portrait clarity!
+    });
+    const faceDisc = new THREE.Mesh(new THREE.CircleGeometry(radius, 64), faceMat);
+    faceDisc.position.z = 0.022;
+    medallion.add(faceDisc);
+
+    // Back side dark-brass engraved plate when orbiting behind the studio
+    const backDisc = new THREE.Mesh(new THREE.CircleGeometry(radius * 0.94, 48), this.mat.obsidian);
+    backDisc.rotation.y = Math.PI;
+    backDisc.position.z = -0.058;
+    medallion.add(backDisc);
+
+    this.medallions.push({ mesh: medallion, baseY: frameY, phase });
+    return { group, medallion, topY: frameY + radius };
+  }
+
+  /* ============================================================================
+   * Core Cast Stations (David Wallace, Michael Scott, Creed Bratton)
+   * ========================================================================== */
+
+  _buildCoreCast() {
+    // 1. Chief of Staff -> David Wallace (Upper Walnut Executive Glass Shelf)
+    const cosCast = OFFICE_CAST["2639a317"];
+    const cosPos = new THREE.Vector3(-1.38, 2.61, -2.26);
+    const cos = this._createPortraitMedallion({
+      avatarUrl: cosCast.avatar,
+      radius: 0.54,
+      rimMat: this.mat.goldGlow,
+      pedestalRadius: 0.44,
+      stemHeight: 0.14,
+      floatY: 0.04,
+      phase: 0.2,
+    });
+    cos.group.position.copy(cosPos);
+    this.root.add(cos.group);
+    this._registerStation(
+      "2639a317",
+      "bot",
+      cosCast.character,
+      cosCast.botRole,
+      cosCast.quotes[0],
+      cos.group,
+      cosPos.clone().add(new THREE.Vector3(0, cos.topY + 0.26, 0)),
+      cosCast.accent
+    );
+
+    // 2. Engineering Lead -> Michael Scott (Hero Centerpiece in Sunken Obsidian Pit!)
+    const elCast = OFFICE_CAST["7f85b4f3"];
+    const elPos = new THREE.Vector3(0.0, -0.60, 0.02);
+    const el = this._createPortraitMedallion({
+      avatarUrl: elCast.avatar,
+      radius: 0.78,
+      rimMat: this.mat.cyanRingGlow,
+      pedestalRadius: 0.62,
+      stemHeight: 0.24,
+      floatY: 0.06,
+      phase: 1.4,
+    });
+    el.group.position.copy(elPos);
+    this.root.add(el.group);
+
+    // Real cyan PointLight casting soft holographic reflections onto the sunken obsidian pit floor
+    const cyanLight = new THREE.PointLight(0x5aeaff, 2.6, 5.4, 1.7);
+    cyanLight.position.set(0, 1.05, 0.55);
+    el.group.add(cyanLight);
+    this.elPitLight = cyanLight;
+
+    this._registerStation(
+      "7f85b4f3",
+      "bot",
+      elCast.character,
+      elCast.botRole,
+      elCast.quotes[0],
+      el.group,
+      new THREE.Vector3(0, elPos.y + el.topY + 0.24, 0.05),
+      elCast.accent
+    );
+
+    // 3. PR Reviewer -> Creed Bratton (Cantilevered Right Frosted-Glass Balcony + LGTM Hologram)
+    const prrCast = OFFICE_CAST["b108bc00"];
+    const prrPos = new THREE.Vector3(3.48, 2.08, 0.34);
+    const prr = this._createPortraitMedallion({
+      avatarUrl: prrCast.avatar,
+      radius: 0.52,
+      rimMat: this.mat.emeraldRingGlow,
+      pedestalRadius: 0.42,
+      stemHeight: 0.14,
+      floatY: 0.04,
+      phase: 2.5,
+    });
+    prr.group.position.copy(prrPos);
+    this.root.add(prr.group);
+
+    const emLight = new THREE.PointLight(0x34d399, 1.35, 3.4, 2);
+    emLight.position.set(0, 0.85, 0.5);
+    prr.group.add(emLight);
+
+    // Floating translucent frosted emerald-glass LGTM hologram cleanly above Creed
+    const lgtmGroup = new THREE.Group();
+    lgtmGroup.position.set(0.08, prr.topY + 0.54, -0.18);
+    lgtmGroup.rotation.y = -0.22;
+    prr.group.add(lgtmGroup);
+    this.lgtmGroup = lgtmGroup;
+
     const lgtmTex = createLgtmTexture();
-    const lgtmSign = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.52, 0.65),
+    const lgtmCard = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.48, 0.635),
       new THREE.MeshBasicMaterial({
         map: lgtmTex,
         transparent: true,
-        side: THREE.DoubleSide,
         depthWrite: false,
+        side: THREE.DoubleSide,
       })
     );
-    lgtmSign.position.set(0.05, 1.24, -0.08);
-    lgtmSign.rotation.y = -0.22;
-    revGroup.add(lgtmSign);
-    this.lgtmSign = lgtmSign;
+    lgtmGroup.add(lgtmCard);
 
-    this.revAnchor = new THREE.Vector3(revPos.x, revPos.y + 1.82, revPos.z);
-    this._registerPickable(revGroup, { type: "bot", id: "b108bc00" });
+    const lgtmAura = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.56, 0.70),
+      new THREE.MeshBasicMaterial({
+        map: lgtmTex,
+        transparent: true,
+        opacity: 0.24,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      })
+    );
+    lgtmAura.position.z = -0.02;
+    lgtmGroup.add(lgtmAura);
 
-    // Key 3D positions for handoff arcs
-    this.posCos = new THREE.Vector3(cosPos.x + 0.35, cosPos.y + 0.12, cosPos.z + 0.4);
-    this.posLead = new THREE.Vector3(leadPos.x - 0.1, leadPos.y + 0.45, leadPos.z + 0.3);
-    this.posRev = new THREE.Vector3(revPos.x - 0.45, revPos.y + 0.25, revPos.z);
+    this._registerStation(
+      "b108bc00",
+      "bot",
+      prrCast.character,
+      prrCast.officeTitle,
+      prrCast.quotes[0],
+      prr.group,
+      prrPos.clone().add(new THREE.Vector3(0.08, prr.topY + 1.06, 0)),
+      prrCast.accent
+    );
   }
 
-  _createDuckBot(status) {
-    const g = new THREE.Group();
-    const mat = status === "error"
-      ? new THREE.MeshStandardMaterial({ color: 0xe07a7a, roughness: 0.3, metalness: 0.72 })
-      : this.matBronze;
+  /* ============================================================================
+   * Floating Orbital Pads for Dwight Schrute Cloud Agents
+   * ========================================================================== */
 
-    // Rounded duck body
-    const body = new THREE.Mesh(new THREE.SphereGeometry(0.24, 24, 18), mat);
-    body.scale.set(1.05, 0.85, 1.22);
-    body.position.y = 0.22;
-    body.castShadow = true;
-    g.add(body);
+  _createDwightOrbitalPad(idx) {
+    const cloudCast = OFFICE_CAST.cloud;
+    const group = new THREE.Group();
 
-    // Duck head
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.18, 24, 18), mat);
-    head.position.set(0, 0.47, 0.08);
-    head.castShadow = true;
-    g.add(head);
+    // Floating beveled obsidian-and-brass orbital saucer pad
+    const underSaucer = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.66, 0.34, 0.14, 44),
+      this.mat.bowlSlate
+    );
+    underSaucer.position.y = -0.07;
+    group.add(underSaucer);
 
-    // Cute metallic beak
-    const beak = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.14, 16), this.matBrass);
-    beak.rotation.x = Math.PI / 2;
-    beak.scale.set(1.2, 1, 0.65);
-    beak.position.set(0, 0.44, 0.26);
-    g.add(beak);
+    const padTop = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.68, 0.68, 0.055, 44),
+      this.mat.obsidian
+    );
+    padTop.position.y = 0.025;
+    padTop.receiveShadow = true;
+    group.add(padTop);
 
-    // Glowing eyes
-    const eyeColor = status === "error" ? 0xfb7185 : status === "pr_open" ? 0x4ade80 : 0x67e8f9;
-    const eyeMat = new THREE.MeshBasicMaterial({ color: eyeColor });
-    [-0.065, 0.065].forEach((ex) => {
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.024, 10, 10), eyeMat);
-      eye.position.set(ex, 0.5, 0.22);
-      g.add(eye);
+    const outerBrass = new THREE.Mesh(
+      new THREE.TorusGeometry(0.69, 0.022, 14, 52),
+      this.mat.brass
+    );
+    outerBrass.rotation.x = Math.PI / 2;
+    outerBrass.position.y = 0.03;
+    group.add(outerBrass);
+
+    const glowHalo = new THREE.Mesh(
+      new THREE.TorusGeometry(0.56, 0.009, 10, 48),
+      this.mat.padGoldRing
+    );
+    glowHalo.rotation.x = Math.PI / 2;
+    glowHalo.position.y = 0.058;
+    group.add(glowHalo);
+
+    // Sculpted Dwight Schrute portrait medallion mounted on the orbital pad
+    const med = this._createPortraitMedallion({
+      avatarUrl: cloudCast.avatar,
+      radius: 0.44,
+      rimMat: this.mat.padGoldRing,
+      pedestalRadius: 0.32,
+      stemHeight: 0.08,
+      floatY: 0.04,
+      phase: idx * 1.2 + 0.6,
     });
+    med.group.position.y = 0.04;
+    group.add(med.group);
 
-    // Little side wings
-    [-0.22, 0.22].forEach((wx) => {
-      const wing = new THREE.Mesh(new THREE.SphereGeometry(0.09, 14, 12), this.matBrass);
-      wing.scale.set(0.45, 0.85, 1.35);
-      wing.position.set(wx, 0.24, -0.02);
-      g.add(wing);
-    });
-
-    // Error siren light on top if errored
-    if (status === "error") {
-      const siren = new THREE.Mesh(new THREE.SphereGeometry(0.055, 14, 14), new THREE.MeshBasicMaterial({ color: 0xfb7185 }));
-      siren.position.set(0, 0.69, 0.06);
-      g.add(siren);
-      g.userData.siren = siren;
-    }
-
-    return g;
+    return { group, medallion: med.medallion, topY: 0.04 + med.topY };
   }
 
-  _addArc(start, end, lift, colorHex, speed, glowTex, choices = [], subtle = false) {
-    const mid = start.clone().lerp(end, 0.5);
-    mid.y += lift;
-    const curve = new THREE.QuadraticBezierCurve3(start, mid, end);
-    const tubeGeo = new THREE.TubeGeometry(curve, 44, 0.015, 8, false);
-    const tubeMat = new THREE.MeshBasicMaterial({
-      color: colorHex,
+  /* ============================================================================
+   * Delicate Glowing Golden Handoff Filaments & Energy Orbs
+   * ========================================================================== */
+
+  _createArc(start, ctrl, end, { id, handoffIds = [], primaryHandoff = null, fromName = "", toName = "", orbCount = 2, speed = 0.24, isOuterLink = false } = {}) {
+    const curve = new THREE.QuadraticBezierCurve3(start.clone(), ctrl.clone(), end.clone());
+
+    const coreMat = new THREE.MeshStandardMaterial({
+      color: 0xffeec4,
+      emissive: 0xffc668,
+      emissiveIntensity: isOuterLink ? 0.85 : 1.45,
       transparent: true,
-      opacity: subtle ? 0.23 : 0.55,
+      opacity: isOuterLink ? 0.55 : 0.9,
+      roughness: 0.2,
+    });
+    const core = new THREE.Mesh(
+      new THREE.TubeGeometry(curve, 52, isOuterLink ? 0.010 : 0.015, 8, false),
+      coreMat
+    );
+    this.root.add(core);
+
+    const haloMat = new THREE.MeshBasicMaterial({
+      color: 0xffcc70,
+      transparent: true,
+      opacity: isOuterLink ? 0.12 : 0.22,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
-    const tube = new THREE.Mesh(tubeGeo, tubeMat);
-    this.arcGroup.add(tube);
-
-    const orb = new THREE.Sprite(
-      new THREE.SpriteMaterial({
-        map: glowTex,
-        transparent: true,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      })
+    const halo = new THREE.Mesh(
+      new THREE.TubeGeometry(curve, 44, isOuterLink ? 0.026 : 0.036, 8, false),
+      haloMat
     );
-    orb.scale.set(0.42, 0.42, 1);
-    this.arcGroup.add(orb);
+    this.root.add(halo);
 
-    const orbEntry = { curve, orb, speed, phase: Math.random() };
-    this.orbs.push(orbEntry);
-    if (subtle) orb.visible = false;
-    if (choices.length) {
-      const hit = new THREE.Mesh(
-        new THREE.TubeGeometry(curve, 44, 0.12, 8, false),
-        new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, colorWrite: false })
+    let hitMesh = null;
+    if (handoffIds.length > 0) {
+      hitMesh = new THREE.Mesh(
+        new THREE.TubeGeometry(curve, 28, 0.20, 8, false),
+        new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
       );
-      const arc = { tube, hit, curve, choices, baseOpacity: tubeMat.opacity, subtle };
-      hit.userData.arc = arc;
-      tube.raycast = () => {};
-      this.arcGroup.add(hit);
-      this.arcs.push(arc);
-      this.arcHits.push(hit);
+      hitMesh.userData = {
+        pickType: "handoff",
+        handoffId: primaryHandoff || handoffIds[0],
+        choices: handoffIds,
+        fromName,
+        toName,
+      };
+      this.root.add(hitMesh);
+      this.pickables.push(hitMesh);
     }
+
+    const orbs = [];
+    for (let i = 0; i < orbCount; i++) {
+      const orbGroup = new THREE.Group();
+      const sphere = new THREE.Mesh(
+        new THREE.SphereGeometry(isOuterLink ? 0.036 : 0.050, 14, 14),
+        this.mat.goldGlow
+      );
+      orbGroup.add(sphere);
+
+      const sprite = new THREE.Sprite(
+        new THREE.SpriteMaterial({
+          map: this.goldSpriteTex,
+          transparent: true,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          opacity: isOuterLink ? 0.62 : 0.88,
+        })
+      );
+      sprite.scale.set(isOuterLink ? 0.34 : 0.46, isOuterLink ? 0.34 : 0.46, 1);
+      orbGroup.add(sprite);
+
+      this.root.add(orbGroup);
+      orbs.push({ group: orbGroup, phase: i / Math.max(1, orbCount) });
+    }
+
+    const entry = {
+      id,
+      curve,
+      core,
+      halo,
+      hitMesh,
+      orbs,
+      speed,
+      baseSpeed: speed,
+      isOuterLink,
+      handoffIds,
+      primaryHandoff: primaryHandoff || handoffIds[0] || null,
+      fromName,
+      toName,
+      isCloudArc: false,
+    };
+    this.arcs.push(entry);
+    return entry;
   }
 
-  _pickArc(e) {
-    const rect = this.renderer.domElement.getBoundingClientRect();
-    this.pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-    this.pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
-    this.raycaster.setFromCamera(this.pointer, this.camera);
-    const hits = this.raycaster.intersectObjects(this.pickables, false);
-    if (hits.length && hits[0].object.userData.pickMeta) return { meta: hits[0].object.userData.pickMeta };
-    const arcHits = this.raycaster.intersectObjects(this.arcHits, false);
-    if (arcHits.length) return { arc: arcHits[0].object.userData.arc };
-    return {};
-  }
-
-  _highlightArc(arc) {
-    this.hoveredArc = arc || null;
-    for (const a of this.arcs) {
-      const active = a === this.hoveredArc;
-      a.tube.material.opacity = active ? 1 : a.baseOpacity;
-    }
-    this.renderer.domElement.style.cursor = arc ? "pointer" : "";
-    const tip = document.getElementById("arcTooltip");
-    if (tip) {
-      tip.hidden = !arc;
-      if (arc) {
-        const names = arc.choices.map((id) => handoffById[id].label);
-        tip.textContent = names.length > 2 ? names.slice(0, 2).join(" · ") + " · +" + (names.length - 2) : names.join(" · ");
+  _buildCoreArcs() {
+    const cosToEl = handoffsBetween("COS", "EL");
+    this._createArc(
+      new THREE.Vector3(-1.32, 2.78, -2.02),
+      new THREE.Vector3(-0.56, 1.96, -0.82),
+      new THREE.Vector3(-0.22, 0.88, 0.08),
+      {
+        id: "cos-el",
+        handoffIds: cosToEl.length ? cosToEl : ["intake_handoff", "demo_packet", "ac_verification_verdict"],
+        primaryHandoff: "intake_handoff",
+        fromName: "David Wallace (Chief of Staff)",
+        toName: "Michael Scott (Engineering Lead)",
+        orbCount: 2,
+        speed: 0.21,
       }
+    );
+
+    const elToPrr = handoffsBetween("EL", "PRR");
+    this._createArc(
+      new THREE.Vector3(0.55, 0.82, 0.18),
+      new THREE.Vector3(1.94, 1.72, 0.42),
+      new THREE.Vector3(3.16, 2.24, 0.34),
+      {
+        id: "el-prr",
+        handoffIds: elToPrr.length ? elToPrr : ["review_request", "review_result", "prebuild_test_plan_request"],
+        primaryHandoff: "review_request",
+        fromName: "Michael Scott (Engineering Lead)",
+        toName: "Creed Bratton (PR Reviewer)",
+        orbCount: 2,
+        speed: 0.24,
+      }
+    );
+  }
+
+  /* ============================================================================
+   * Stations, Micro-Labels, & Dynamic Cloud Agent Ring
+   * ========================================================================== */
+
+  _registerStation(id, type, name, roleSub, quoteObj, group, labelWorldPos, dotColor) {
+    group.traverse((obj) => {
+      if (obj.isMesh) {
+        obj.userData.pickType = type;
+        obj.userData.pickId = id;
+        obj.userData.quoteText = quoteObj?.text || "";
+        obj.userData.quoteEp = quoteObj?.episode || "";
+        obj.userData.charName = name;
+        this.pickables.push(obj);
+      }
+    });
+
+    const el = document.createElement("button");
+    el.type = "button";
+    el.className = "station-label";
+    el.dataset.id = id;
+    el.dataset.type = type;
+    el.title = quoteObj ? `"${quoteObj.text}" — ${quoteObj.episode}` : name;
+    el.innerHTML = `
+      <span class="st-dot" style="background:${dotColor};box-shadow:0 0 8px ${dotColor}"></span>
+      <span class="st-name">${this._esc(name)}</span>
+      <span class="st-status">· ${this._esc(roleSub)}</span>
+    `;
+    el.addEventListener("click", (e) => {
+      e.stopPropagation();
+      this.onSelect(type, id);
+    });
+    this.labelLayer.appendChild(el);
+
+    this.stations.set(id, { id, type, name, roleSub, group, labelWorldPos, el, status: "" });
+  }
+
+  _clearCloudAgents() {
+    const removedMeshes = new Set();
+    for (const c of this.cloudEntries) {
+      removedMeshes.add(c.medallion);
+      this.root.remove(c.group);
+      c.el.remove();
+      this.stations.delete(c.id);
     }
+    this.medallions = this.medallions.filter((m) => !removedMeshes.has(m.mesh));
+    this.cloudEntries = [];
+
+    this.arcs = this.arcs.filter((a) => {
+      if (!a.isCloudArc) return true;
+      this.root.remove(a.core);
+      this.root.remove(a.halo);
+      if (a.hitMesh) this.root.remove(a.hitMesh);
+      a.orbs.forEach((o) => this.root.remove(o.group));
+      return false;
+    });
+
+    this.pickables = this.pickables.filter((m) => m.parent !== null);
   }
 
   updateFromFeed(feed) {
-    this.feed = feed;
+    if (!feed) return;
 
-    // Clear previous cloud pads, arcs, and labels
-    while (this.cloudGroup.children.length) this.cloudGroup.remove(this.cloudGroup.children[0]);
-    while (this.arcGroup.children.length) this.arcGroup.remove(this.arcGroup.children[0]);
-    this.orbs = [];
-    this.arcs = [];
-    this.arcHits = [];
-    this.hoveredArc = null;
-    const arcTip = document.getElementById("arcTooltip");
-    if (arcTip) arcTip.hidden = true;
-    this.renderer.domElement.style.cursor = "";
-    this.duckBots = [];
-    this.labelAnchors = [];
-    this.pickables = this.pickables.filter((m) => m.userData.pickMeta?.type === "bot");
-
-    const bots = feed.bots || [];
-    const cloudAgents = feed.cloud_agents || [];
-
-    const cosBot = bots.find((b) => b.room === "ops");
-    const leadBot = bots.find((b) => b.room === "lead");
-    const revBot = bots.find((b) => b.room === "review");
-
-    // Core handoff arcs (always glowing gracefully!)
-    const cosSpeed = cosBot?.status === "active" ? 0.24 : 0.14;
-    const revSpeed = revBot?.status === "active" ? 0.22 : 0.13;
-    this._addArc(this.posCos, this.posLead, 0.95, 0xffd28a, cosSpeed, this.glowGoldTex, handoffsBetween("COS", "EL"));
-    this._addArc(this.posLead, this.posRev, 1.05, 0x86efac, revSpeed, this.glowGreenTex, handoffsBetween("EL", "PRR"));
-
-    // Core floating labels
-    if (cosBot) {
-      this.labelAnchors.push({
-        type: "bot",
-        id: cosBot.id,
-        name: cosBot.name,
-        state: cosBot.doing_now,
-        color: "#e2b676",
-        pos: this.cosAnchor,
-      });
-    }
-    if (leadBot) {
-      this.labelAnchors.push({
-        type: "bot",
-        id: leadBot.id,
-        name: leadBot.name,
-        state: leadBot.doing_now,
-        color: "#67e8f9",
-        pos: this.leadAnchor,
-      });
-    }
-    if (revBot) {
-      this.labelAnchors.push({
-        type: "bot",
-        id: revBot.id,
-        name: revBot.name,
-        state: revBot.doing_now,
-        color: "#4ade80",
-        pos: this.revAnchor,
-      });
+    for (const bot of feed.bots || []) {
+      const st = this.stations.get(bot.id);
+      if (st) {
+        st.status = bot.doing_now || "";
+        const statusEl = st.el.querySelector(".st-status");
+        if (statusEl) {
+          statusEl.textContent = st.status ? `· ${st.roleSub} · ${st.status}` : `· ${st.roleSub}`;
+        }
+      }
     }
 
-    // Dynamic Orbital Ring for Cloud Agents
-    if (cloudAgents.length === 0) {
-      // Subtle standby ambient arc to the orbital halo so 0-agent state feels calm & complete
-      this.targetCamDist = 10.6;
-      const haloPtL = new THREE.Vector3(-4.65, 0.12, 0.4);
-      const haloPtR = new THREE.Vector3(3.2, 0.12, 3.35);
-      this._addArc(this.posLead, haloPtL, 0.85, 0xe2b676, 0.11, this.glowGoldTex, ["build_brief", "build_complete", "scoped_fix"]);
-      this._addArc(haloPtR, this.posLead, 0.85, 0xe2b676, 0.09, this.glowGoldTex, ["build_complete", "build_brief", "scoped_fix"]);
-    } else {
-      const innerCount = Math.min(cloudAgents.length, 8);
-      const outerCount = Math.max(0, cloudAgents.length - 8);
-      this.targetCamDist = outerCount > 0 ? 12.8 : 10.8;
+    const activeCloud = (feed.cloud_agents || []).filter(
+      (c) => (c.status || "").toLowerCase() !== "finished"
+    );
 
-      if (outerCount > 0) {
-        const secondHalo = new THREE.Mesh(
-          new THREE.TorusGeometry(6.1, 0.012, 10, 128),
-          new THREE.MeshBasicMaterial({ color: 0xe2b676, transparent: true, opacity: 0.24 })
-        );
-        secondHalo.rotation.x = Math.PI / 2;
-        secondHalo.position.y = 0.06;
-        this.cloudGroup.add(secondHalo);
+    const sig = activeCloud.map((c) => `${c.id}:${c.doing_now}`).join("|");
+    if (sig === this._lastCloudSig) return;
+    this._lastCloudSig = sig;
+
+    this._clearCloudAgents();
+    this.dockingGroup.visible = activeCloud.length === 0;
+
+    if (activeCloud.length === 0) return;
+
+    const presetAngles = {
+      1: [2.28],
+      2: [2.32, 0.72],
+      3: [2.98, 2.18, 0.74],
+      4: [3.08, 2.28, 0.74, -0.06],
+    };
+
+    const padPositions = [];
+    const elCloudHandoffs = handoffsBetween("EL", "CA");
+    const cloudCast = OFFICE_CAST.cloud;
+
+    activeCloud.forEach((ca, idx) => {
+      const ringIdx = idx < 8 ? 0 : 1;
+      const inRingCount = ringIdx === 0 ? Math.min(8, activeCloud.length) : activeCloud.length - 8;
+      const inRingPos = ringIdx === 0 ? idx : idx - 8;
+      const radius = ringIdx === 0 ? 4.95 : 6.25;
+
+      let angle;
+      if (ringIdx === 0 && presetAngles[inRingCount]) {
+        angle = presetAngles[inRingCount][inRingPos];
+      } else {
+        angle = (inRingPos / Math.max(1, inRingCount)) * Math.PI * 2 + (ringIdx === 1 ? 0.35 : 0.45);
       }
 
-      cloudAgents.forEach((ca, idx) => {
-        const isOuter = idx >= 8;
-        const ringIdx = isOuter ? idx - 8 : idx;
-        const ringTotal = isOuter ? outerCount : innerCount;
-        const radius = isOuter ? 6.1 : 4.65;
-        const angle = (ringIdx / ringTotal) * Math.PI * 2 + (isOuter ? 0.35 : 0.62);
-        const x = Math.cos(angle) * radius;
-        const z = Math.sin(angle) * radius;
-        const y = isOuter ? 0.05 : 0.12;
+      const px = Math.cos(angle) * radius;
+      const pz = Math.sin(angle) * radius;
+      const py = ringIdx === 0 ? 0.14 : -0.10;
 
-        const padGroup = new THREE.Group();
-        padGroup.position.set(x, y, z);
-        this.cloudGroup.add(padGroup);
+      const { group, medallion, topY } = this._createDwightOrbitalPad(idx);
+      group.position.set(px, py, pz);
+      this.root.add(group);
 
-        const padDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.56, 0.14, 36), this.matObsidian);
-        padDisc.receiveShadow = true;
-        padGroup.add(padDisc);
+      const labelPos = new THREE.Vector3(px, py + topY + 0.24, pz);
+      const quoteObj = cloudCast.quotes[idx % cloudCast.quotes.length];
+      this._registerStation(
+        ca.id,
+        "cloud",
+        ca.title || "Dwight Schrute",
+        ca.doing_now || "Dwight · Cloud Agent",
+        quoteObj,
+        group,
+        labelPos,
+        cloudCast.accent
+      );
 
-        const ringColor = ca.status === "error" ? 0xfb7185 : ca.status === "pr_open" ? 0x4ade80 : 0x67e8f9;
-        const padRim = new THREE.Mesh(
-          new THREE.TorusGeometry(0.66, 0.022, 12, 48),
-          new THREE.MeshBasicMaterial({ color: ringColor })
-        );
-        padRim.rotation.x = Math.PI / 2;
-        padRim.position.y = 0.05;
-        padGroup.add(padRim);
-
-        const duck = this._createDuckBot(ca.status);
-        duck.position.y = 0.07;
-        duck.lookAt(0, 0.07, 0);
-        padGroup.add(duck);
-        this.duckBots.push({ mesh: duck, status: ca.status, phase: idx * 1.1 });
-
-        this._registerPickable(padGroup, { type: "cloud", id: ca.id });
-
-        const podVec = new THREE.Vector3(x, y + 0.3, z);
-        const glowTex = ca.status === "error" ? this.glowRedTex : ca.status === "pr_open" ? this.glowGreenTex : this.glowGoldTex;
-        this._addArc(this.posLead, podVec, 1.1, ringColor, ca.status === "running" ? 0.3 : 0.18, glowTex, ["build_brief", "build_complete", "scoped_fix"]);
-        if (ca.status === "pr_open") {
-          this._addArc(podVec, this.posLead, 1.65, 0x4ade80, 0.25, this.glowGreenTex, ["build_complete", "build_brief", "scoped_fix"], true);
-        }
-
-        this.labelAnchors.push({
-          type: "cloud",
+      const st = this.stations.get(ca.id);
+      if (st) {
+        this.cloudEntries.push({
           id: ca.id,
-          name: ca.title,
-          state: ca.doing_now,
-          color: ca.status === "error" ? "#fb7185" : ca.status === "pr_open" ? "#4ade80" : "#67e8f9",
-          pos: new THREE.Vector3(x, y + 0.98, z),
+          group,
+          medallion,
+          baseY: py,
+          phase: idx * 1.35,
+          el: st.el,
         });
+      }
+
+      padPositions.push(new THREE.Vector3(px, py + 0.22, pz));
+
+      const start = new THREE.Vector3(Math.cos(angle) * 0.85, 0.38, Math.sin(angle) * 0.85);
+      const end = new THREE.Vector3(px, py + 0.22, pz);
+      const mid = start.clone().lerp(end, 0.5);
+      mid.y += 1.02;
+
+      const arc = this._createArc(start, mid, end, {
+        id: `el-cloud-${idx}`,
+        handoffIds: elCloudHandoffs.length ? elCloudHandoffs : ["build_brief", "build_complete"],
+        primaryHandoff: idx % 2 === 0 ? "build_brief" : "build_complete",
+        fromName: "Michael Scott (Engineering Lead)",
+        toName: `Dwight Schrute (${ca.title || "Cloud Agent"})`,
+        orbCount: 1,
+        speed: 0.22 + (idx % 3) * 0.03,
+      });
+      arc.isCloudArc = true;
+    });
+
+    if (padPositions.length >= 2) {
+      const pairs =
+        padPositions.length === 4
+          ? [[0, 1], [2, 3]]
+          : padPositions.map((_, i) => [i, (i + 1) % padPositions.length]);
+      pairs.forEach(([a, b], idx) => {
+        const p1 = padPositions[a];
+        const p2 = padPositions[b];
+        const mid = p1.clone().lerp(p2, 0.5).multiplyScalar(1.06);
+        mid.y = Math.min(p1.y, p2.y) - 0.16;
+        const link = this._createArc(p1, mid, p2, {
+          id: `cloud-link-${idx}`,
+          handoffIds: [],
+          orbCount: 1,
+          speed: 0.15,
+          isOuterLink: true,
+        });
+        link.isCloudArc = true;
       });
     }
-
-    // Quiet supporting pathways; details remain hidden until selected.
-    this._addArc(new THREE.Vector3(-3.9, 0.65, -2.8), this.posCos, 0.65, 0xc9a27c, 0.08, this.glowGoldTex,
-      ["context_graph_sync", "context_review", "context_health"], true);
-    this._addArc(this.posCos, new THREE.Vector3(-4.2, 0.25, -1.25), 0.55, 0x67e8f9, 0.08, this.glowGoldTex,
-      ["verification_request", "verification_result"], true);
-    this._addArc(new THREE.Vector3(4.25, 0.12, -2.4), this.posLead, 0.65, 0xc9a27c, 0.08, this.glowGoldTex,
-      ["post_merge_check"], true);
-
-    this._rebuildLabelDom();
   }
 
-  _rebuildLabelDom() {
-    this.labelLayer.innerHTML = "";
-    this.labelEls = this.labelAnchors.map((item) => {
-      const el = document.createElement("div");
-      el.className = "station-tag";
-      el.innerHTML = `<span class="tag-dot" style="background:${item.color};box-shadow:0 0 8px ${item.color}"></span><span class="tag-name">${this._esc(item.name)}</span><span class="tag-sep">·</span><span class="tag-state">${this._esc(item.state)}</span>`;
-      el.addEventListener("click", (e) => {
-        e.stopPropagation();
-        this.onSelect(item.type, item.id);
-      });
-      this.labelLayer.appendChild(el);
-      return { el, pos: item.pos };
-    });
+  /* ============================================================================
+   * Camera Focus & Handoff Highlighting
+   * ========================================================================== */
+
+  _glideCamera(toPos, toTarget, durationMs = 720) {
+    this.camAnim = {
+      startTime: performance.now(),
+      duration: durationMs,
+      fromPos: this.camera.position.clone(),
+      toPos: toPos.clone(),
+      fromTarget: this.controls.target.clone(),
+      toTarget: toTarget.clone(),
+    };
   }
 
-  _esc(s) {
-    return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  focusHandoff(handoffId) {
+    this.focusedHandoffId = handoffId || null;
+    const h = handoffId ? handoffById[handoffId] : null;
+    if (!h) {
+      this._updateArcFocusVisuals();
+      return;
+    }
+
+    const pair = new Set([h.source, h.target]);
+    if (pair.has("COS") && pair.has("EL")) {
+      this._glideCamera(new THREE.Vector3(-2.6, 4.4, 10.6), new THREE.Vector3(-0.55, 1.55, -0.75));
+    } else if (pair.has("EL") && pair.has("PRR")) {
+      this._glideCamera(new THREE.Vector3(2.8, 4.1, 10.8), new THREE.Vector3(1.55, 1.45, 0.15));
+    } else if (pair.has("EL") && (pair.has("CA") || pair.has("MAIN"))) {
+      this._glideCamera(new THREE.Vector3(0.0, 4.85, 12.2), new THREE.Vector3(0.0, 0.65, 0.55));
+    } else {
+      this._glideCamera(this.defaultCamPos, this.defaultTarget);
+    }
+
+    this._updateArcFocusVisuals();
+  }
+
+  clearHandoffFocus() {
+    this.focusedHandoffId = null;
+    this._updateArcFocusVisuals();
+  }
+
+  _updateArcFocusVisuals() {
+    const activeId = this.focusedHandoffId;
+    for (const a of this.arcs) {
+      if (!activeId) {
+        a.core.material.emissiveIntensity = a.isOuterLink ? 0.85 : 1.45;
+        a.core.material.opacity = a.isOuterLink ? 0.55 : 0.9;
+        a.halo.material.opacity = a.isOuterLink ? 0.12 : 0.22;
+        a.speed = a.baseSpeed;
+        continue;
+      }
+      const match = a.handoffIds.includes(activeId);
+      if (match) {
+        a.core.material.emissiveIntensity = 2.6;
+        a.core.material.opacity = 1.0;
+        a.halo.material.opacity = 0.5;
+        a.speed = a.baseSpeed * 1.9;
+      } else {
+        a.core.material.emissiveIntensity = 0.35;
+        a.core.material.opacity = 0.22;
+        a.halo.material.opacity = 0.04;
+        a.speed = a.baseSpeed * 0.5;
+      }
+    }
   }
 
   resetView() {
-    this.camera.position.copy(this.defaultCamPos);
-    this.controls.target.copy(this.defaultTarget);
-    this.controls.update();
+    this.focusedHandoffId = null;
+    this._updateArcFocusVisuals();
+    this._glideCamera(this.defaultCamPos, this.defaultTarget, 680);
   }
+
+  /* ============================================================================
+   * Pointer Picking & Subtle Hover Quote/Handoff Tooltip
+   * ========================================================================== */
 
   _bindEvents() {
-    window.addEventListener("resize", () => {
-      const w = this.container.clientWidth || window.innerWidth;
-      const h = this.container.clientHeight || window.innerHeight;
-      this.camera.aspect = w / h;
-      this.camera.updateProjectionMatrix();
-      this.renderer.setSize(w, h);
+    const dom = this.renderer.domElement;
+    this.tooltipEl = document.getElementById("arcTooltip");
+
+    const updatePointer = (ev) => {
+      const rect = dom.getBoundingClientRect();
+      this.pointer.x = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
+      this.pointer.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
+    };
+
+    dom.addEventListener("pointerdown", (ev) => {
+      this.downPos = { x: ev.clientX, y: ev.clientY };
     });
 
-    let downX = 0;
-    let downY = 0;
-    this.renderer.domElement.addEventListener("pointerdown", (e) => {
-      downX = e.clientX;
-      downY = e.clientY;
-    });
-    this.renderer.domElement.addEventListener("pointermove", (e) => {
-      if (e.buttons) {
-        this._highlightArc(null);
-        return;
-      }
-      const picked = this._pickArc(e);
-      this._highlightArc(picked.arc || null);
-      if (picked.meta) this.renderer.domElement.style.cursor = "pointer";
-      const tip = document.getElementById("arcTooltip");
-      if (tip && picked.arc) {
-        tip.style.left = Math.min(window.innerWidth - 280, e.clientX + 14) + "px";
-        tip.style.top = Math.max(60, e.clientY - 36) + "px";
-      }
-    });
-    this.renderer.domElement.addEventListener("pointerleave", () => this._highlightArc(null));
-    this.renderer.domElement.addEventListener("pointerup", (e) => {
-      if (Math.hypot(e.clientX - downX, e.clientY - downY) > 6) return;
-      const picked = this._pickArc(e);
-      if (picked.meta) {
-        this.onSelect(picked.meta.type, picked.meta.id);
-      } else if (picked.arc) {
-        this.onSelect("handoff", picked.arc.choices[0], picked.arc.choices);
+    dom.addEventListener("pointermove", (ev) => {
+      updatePointer(ev);
+      this.raycaster.setFromCamera(this.pointer, this.camera);
+      const hits = this.raycaster.intersectObjects(this.pickables, false);
+      const hit = hits[0]?.object;
+
+      if (hit && hit.userData.pickType === "handoff") {
+        dom.style.cursor = "pointer";
+        if (this.tooltipEl) {
+          const h = handoffById[hit.userData.handoffId];
+          this.tooltipEl.textContent = `${hit.userData.fromName} ↔ ${hit.userData.toName} · ${h ? h.label : hit.userData.handoffId}`;
+          this.tooltipEl.hidden = false;
+          this.tooltipEl.style.left = `${Math.min(window.innerWidth - 320, ev.clientX + 14)}px`;
+          this.tooltipEl.style.top = `${Math.max(16, ev.clientY - 18)}px`;
+        }
+      } else if (hit && hit.userData.pickType && hit.userData.quoteText) {
+        dom.style.cursor = "pointer";
+        if (this.tooltipEl) {
+          this.tooltipEl.textContent = `"${hit.userData.quoteText}" — ${hit.userData.quoteEp}`;
+          this.tooltipEl.hidden = false;
+          this.tooltipEl.style.left = `${Math.min(window.innerWidth - 360, ev.clientX + 14)}px`;
+          this.tooltipEl.style.top = `${Math.max(16, ev.clientY - 18)}px`;
+        }
       } else {
-        this.onSelect(null, null);
+        dom.style.cursor = "grab";
+        if (this.tooltipEl) this.tooltipEl.hidden = true;
       }
     });
+
+    dom.addEventListener("pointerup", (ev) => {
+      const dist = Math.hypot(ev.clientX - this.downPos.x, ev.clientY - this.downPos.y);
+      if (dist > 6) return;
+      updatePointer(ev);
+      this.raycaster.setFromCamera(this.pointer, this.camera);
+      const hits = this.raycaster.intersectObjects(this.pickables, false);
+      const hit = hits[0]?.object;
+      if (!hit || !hit.userData.pickType) return;
+
+      if (hit.userData.pickType === "handoff") {
+        this.onSelect("handoff", hit.userData.handoffId, hit.userData.choices);
+      } else {
+        this.onSelect(hit.userData.pickType, hit.userData.pickId);
+      }
+    });
+
+    window.addEventListener("resize", () => this._onResize());
   }
+
+  _onResize() {
+    const w = this.container.clientWidth || window.innerWidth;
+    const h = this.container.clientHeight || window.innerHeight;
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    this.renderer.setSize(w, h);
+    if (this.composer) this.composer.setSize(w, h);
+  }
+
+  /* ============================================================================
+   * Animation Loop
+   * ========================================================================== */
 
   _animate() {
     requestAnimationFrame(() => this._animate());
     const t = this.clock.getElapsedTime();
 
-    // Gentle idle architectural hover
-    if (this.studioGroup) {
-      this.studioGroup.position.y = Math.sin(t * 0.7) * 0.045;
-    }
-    if (this.cosBody) {
-      this.cosBody.position.y = Math.sin(t * 1.9) * 0.04;
-      this.cosBody.rotation.y = Math.sin(t * 0.65) * 0.35;
-    }
-    if (this.leadArmL && this.leadArmR) {
-      this.leadArmL.rotation.x = 1.05 + Math.sin(t * 9.5) * 0.12;
-      this.leadArmR.rotation.x = 1.05 + Math.cos(t * 9.5) * 0.12;
-      this.leadHead.rotation.y = Math.sin(t * 1.1) * 0.12;
-    }
-    if (this.revBody && this.lgtmSign) {
-      this.revBody.rotation.y = Math.sin(t * 0.9) * 0.25;
-      this.lgtmSign.position.y = 1.24 + Math.sin(t * 1.6) * 0.035;
-    }
-    if (this.outerHalo) {
-      this.outerHalo.material.opacity = 0.22 + Math.sin(t * 1.4) * 0.08;
-    }
-
-    // Duck bot animations
-    for (const d of this.duckBots) {
-      if (d.status === "error") {
-        d.mesh.rotation.z = Math.sin(t * 12 + d.phase) * 0.12;
-        if (d.mesh.userData.siren) {
-          d.mesh.userData.siren.visible = Math.sin(t * 10) > 0;
-        }
-      } else {
-        d.mesh.position.y = 0.07 + Math.sin(t * 2.4 + d.phase) * 0.03;
-      }
-    }
-
-    // Animate luminous orbs along Bezier arcs
-    for (const o of this.orbs) {
-      const u = (t * o.speed + o.phase) % 1;
-      o.curve.getPoint(u, o.orb.position);
-      const pulse = 0.34 + Math.sin(t * 6 + o.phase * 10) * 0.06;
-      o.orb.scale.set(pulse, pulse, 1);
+    if (this.camAnim) {
+      const elapsed = performance.now() - this.camAnim.startTime;
+      const p = Math.min(1, elapsed / this.camAnim.duration);
+      const ease = 1 - Math.pow(1 - p, 3);
+      this.camera.position.lerpVectors(this.camAnim.fromPos, this.camAnim.toPos, ease);
+      this.controls.target.lerpVectors(this.camAnim.fromTarget, this.camAnim.toTarget, ease);
+      if (p >= 1) this.camAnim = null;
     }
 
     this.controls.update();
-    this.renderer.render(this.scene, this.camera);
 
-    // Project 3D anchors to 2D floating tags
-    if (this.labelEls) {
-      const w = this.container.clientWidth || window.innerWidth;
-      const h = this.container.clientHeight || window.innerHeight;
-      const tmp = new THREE.Vector3();
-      for (const item of this.labelEls) {
-        tmp.copy(item.pos);
-        tmp.y += this.studioGroup.position.y;
-        tmp.project(this.camera);
-        if (tmp.z > 1) {
-          item.el.style.opacity = "0";
-        } else {
-          const sx = (tmp.x * 0.5 + 0.5) * w;
-          const sy = (-tmp.y * 0.5 + 0.5) * h;
-          item.el.style.opacity = "1";
-          item.el.style.left = sx.toFixed(1) + "px";
-          item.el.style.top = sy.toFixed(1) + "px";
-        }
+    // Keep all portrait medallions smoothly facing the camera with gentle sculptural float
+    for (const m of this.medallions) {
+      m.mesh.position.y = m.baseY + Math.sin(t * 1.45 + m.phase) * 0.032;
+      m.mesh.lookAt(this.camera.position.x, m.mesh.getWorldPosition(new THREE.Vector3()).y, this.camera.position.z);
+    }
+
+    if (this.elPitLight) {
+      this.elPitLight.intensity = 2.45 + Math.sin(t * 2.8) * 0.25;
+    }
+    if (this.lgtmGroup) {
+      this.lgtmGroup.position.y = 1.88 + Math.sin(t * 1.35) * 0.038;
+    }
+
+    for (const c of this.cloudEntries) {
+      c.group.position.y = c.baseY + Math.sin(t * 1.5 + c.phase) * 0.048;
+    }
+
+    for (const a of this.arcs) {
+      for (const orb of a.orbs) {
+        const u = (orb.phase + t * a.speed) % 1;
+        a.curve.getPointAt(u, orb.group.position);
       }
     }
+
+    this._updateLabels();
+
+    if (this.composer) {
+      this.composer.render();
+    } else {
+      this.renderer.render(this.scene, this.camera);
+    }
+  }
+
+  _updateLabels() {
+    const w = this.container.clientWidth || window.innerWidth;
+    const h = this.container.clientHeight || window.innerHeight;
+    const v = new THREE.Vector3();
+
+    for (const st of this.stations.values()) {
+      v.copy(st.labelWorldPos).project(this.camera);
+      if (v.z > 1) {
+        st.el.style.opacity = "0";
+        st.el.style.pointerEvents = "none";
+        continue;
+      }
+      const x = (v.x * 0.5 + 0.5) * w;
+      const y = (-v.y * 0.5 + 0.5) * h;
+      st.el.style.transform = `translate(-50%, -50%) translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+      st.el.style.opacity = "1";
+      st.el.style.pointerEvents = "auto";
+    }
+  }
+
+  _esc(s) {
+    return String(s ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
   }
 }
