@@ -1,8 +1,22 @@
-import { OrbitalStudio3D } from "./studio3d.js?v=12";
-import { strip, handoffById, nodeById } from "./factory-flow-data.js";
-import { openHandoff, closeFactoryInspector, updateFactoryFeed } from "./factory-inspector.js";
-import { renderFactoryFlow } from "./factory-flow.js";
 import { getCastFor } from "./office-cast.js";
+
+let OrbitalStudio3D;
+let strip, handoffById, nodeById;
+let openHandoff, closeFactoryInspector, updateFactoryFeed;
+let renderFactoryFlow;
+
+if (document.body.dataset.page !== "list") {
+  const [studio, data, inspector, flow] = await Promise.all([
+    import("./studio3d.js?v=13"),
+    import("./factory-flow-data.js"),
+    import("./factory-inspector.js"),
+    import("./factory-flow.js"),
+  ]);
+  ({ OrbitalStudio3D } = studio);
+  ({ strip, handoffById, nodeById } = data);
+  ({ openHandoff, closeFactoryInspector, updateFactoryFeed } = inspector);
+  ({ renderFactoryFlow } = flow);
+}
 
 const FEED_URL = window.FEED_URL || "./status.json";
 const DISPLAY_TZ = window.DISPLAY_TZ || "America/Los_Angeles";
@@ -555,72 +569,6 @@ function openInspector(type, id, choices) {
   card.classList.add("open");
 }
 
-function renderListPage(feed) {
-  const root = document.getElementById("rosterRoot");
-  if (!root) return;
-  const botCards = (feed.bots || [])
-    .map((b) => {
-      const cast = getCastFor("bot", b.id);
-      const line = cast.quotes[0];
-      return `
-        <div class="roster-card" data-pick-type="bot" data-pick-id="${esc(b.id)}">
-          <div class="roster-cast-row">
-            <img class="roster-avatar" src="${esc(cast.avatar)}" alt="${esc(cast.character)}" style="--ring:${esc(cast.accent)}">
-            <div style="min-width:0;flex:1;">
-              <div class="roster-card-top">
-                <strong>${esc(cast.character)}</strong>
-                <span class="roster-badge">${esc(b.doing_now)}</span>
-              </div>
-              <div style="font-size:11.5px;color:var(--brass);margin-bottom:3px;">${esc(cast.officeTitle)} · ${esc(b.name)}</div>
-            </div>
-          </div>
-          <div class="roster-quote">“${esc(line)}”</div>
-        </div>
-      `;
-    })
-    .join("");
-
-  const cloudCards = (feed.cloud_agents || [])
-    .map((c, i) => {
-      const cast = getCastFor("cloud", c.id);
-      const line = cast.quotes[i % cast.quotes.length];
-      const hasPr = Boolean(c.pr_url);
-      const linkHref = hasPr ? c.pr_url : c.agent_url || "";
-      const linkLabel = hasPr ? "View PR ↗" : "Open Agent ↗";
-      const linkHtml = linkHref
-        ? `<div class="roster-actions"><a class="roster-link-pill ${hasPr ? "is-pr" : "is-agent"}" href="${esc(linkHref)}" target="_blank" rel="noopener noreferrer">${linkLabel}</a></div>`
-        : "";
-      return `
-        <div class="roster-card" data-pick-type="cloud" data-pick-id="${esc(c.id)}">
-          <div class="roster-cast-row">
-            <img class="roster-avatar" src="${esc(cast.avatar)}" alt="${esc(cast.character)}" style="--ring:${esc(cast.accent)}">
-            <div style="min-width:0;flex:1;">
-              <div class="roster-card-top">
-                <strong>${esc(c.title)}</strong>
-                <span class="roster-badge">${esc(c.doing_now)}</span>
-              </div>
-              <div style="font-size:11.5px;color:var(--brass);margin-bottom:3px;">${esc(cast.character)} · ${esc(cast.officeTitle)}</div>
-            </div>
-          </div>
-          <div class="roster-quote">“${esc(line)}”</div>
-          ${linkHtml}
-        </div>
-      `;
-    })
-    .join("");
-
-  root.innerHTML = `
-    <section class="sub-section">
-      <h2 class="sub-heading">Core Studio Cast (${feed.bots.length})</h2>
-      <div class="roster-grid">${botCards}</div>
-    </section>
-    <section class="sub-section">
-      <h2 class="sub-heading">Live Cloud Agents · Dwight Schrute (${feed.cloud_agents.length})</h2>
-      ${cloudCards ? `<div class="roster-grid">${cloudCards}</div>` : '<div class="empty-note">Orbital ring in standby — 0 active cloud agents right now.</div>'}
-    </section>
-  `;
-}
-
 function renderAll() {
   if (!currentFeed) return;
   updateFactoryFeed(currentFeed);
@@ -637,7 +585,6 @@ function renderAll() {
     renderSchedule();
   }
   if (page === "floor" && studio3d) studio3d.updateFromFeed(currentFeed);
-  else if (page === "list") renderListPage(currentFeed);
   else if (page === "constellation") renderFactoryFlow(currentFeed);
 }
 
@@ -738,8 +685,12 @@ function init() {
 
 // Start network-heavy scene and feed loading after the document finishes loading.
 // Requests started during the initial load can be canceled by the browser.
-function startAfterLoad() {
-  setTimeout(init, 0);
+if (document.body.dataset.page === "list") {
+  import("./roster.js?v=13");
+} else {
+  function startAfterLoad() {
+    setTimeout(init, 0);
+  }
+  if (document.readyState === "complete") startAfterLoad();
+  else window.addEventListener("load", startAfterLoad, { once: true });
 }
-if (document.readyState === "complete") startAfterLoad();
-else window.addEventListener("load", startAfterLoad, { once: true });
