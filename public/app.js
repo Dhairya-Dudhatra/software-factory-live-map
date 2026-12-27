@@ -263,6 +263,14 @@ function openInspector(type, id, choices) {
       </div>
     `;
   }
+  if (document.body.dataset.page === "list") {
+    bodyEl.querySelectorAll(".insp-cell").forEach((cell) => {
+      const label = cell.querySelector(".insp-lbl")?.textContent;
+      if (["Last Active", "24h Events", "Routines", "24h Activity Rhythm", "Updated"].includes(label || "")) {
+        cell.remove();
+      }
+    });
+  }
   card.dataset.openType = type;
   card.dataset.openId = id;
   card.classList.add("open");
@@ -285,7 +293,6 @@ function renderListPage(feed) {
                 <span class="roster-badge">${esc(b.doing_now)}</span>
               </div>
               <div style="font-size:11.5px;color:var(--brass);margin-bottom:3px;">${esc(cast.officeTitle)} · ${esc(b.name)}</div>
-              <div style="font-size:11px;color:var(--text-muted);font-family:var(--font-mono);">${b.messages_24h} events (24h) · ${b.routine_count} routines · ${esc(b.last_active_pt)}</div>
             </div>
           </div>
           <div class="roster-quote">“${esc(line)}”</div>
@@ -308,7 +315,6 @@ function renderListPage(feed) {
                 <span class="roster-badge">${esc(c.doing_now)}</span>
               </div>
               <div style="font-size:11.5px;color:var(--brass);margin-bottom:3px;">${esc(cast.character)} · ${esc(cast.officeTitle)}</div>
-              <div style="font-size:11px;color:var(--text-muted);font-family:var(--font-mono);">${esc(c.id)} · ${esc(c.last_active_pt)}</div>
             </div>
           </div>
           <div class="roster-quote">“${esc(line)}”</div>
@@ -366,16 +372,6 @@ function init() {
       });
       window.__studio3d = studio3d;
     }
-    const resetBtn = document.getElementById("resetViewBtn");
-    if (resetBtn && studio3d) {
-      resetBtn.addEventListener("click", () => {
-        setTrayOpen(false);
-        closeFactoryInspector();
-        document.getElementById("inspectorCard")?.classList.remove("open");
-        studio3d.resetView();
-      });
-    }
-
     document.addEventListener("factory:selection", (ev) => {
       if (!studio3d) return;
       const detail = ev.detail;

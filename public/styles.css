@@ -189,7 +189,7 @@ body.page-sub {
   font-size: 11px;
 }
 
-/* Top-Right Discreet Nav & Reset */
+/* Top-Right Discreet Nav */
 .nav-pill {
   display: inline-flex;
   align-items: center;
@@ -202,7 +202,7 @@ body.page-sub {
   border: 1px solid var(--border-glass);
   box-shadow: 0 10px 30px -14px rgba(0, 0, 0, 0.72);
 }
-.nav-link, .reset-btn {
+.nav-link {
   text-decoration: none;
   border: none;
   background: transparent;
@@ -215,7 +215,7 @@ body.page-sub {
   cursor: pointer;
   transition: var(--transition);
 }
-.nav-link:hover, .reset-btn:hover {
+.nav-link:hover {
   color: var(--text-primary);
   background: rgba(235, 206, 168, 0.09);
 }
@@ -539,7 +539,7 @@ body.page-sub {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  margin-bottom: 8px;
+  margin-bottom: 5px;
 }
 .roster-badge {
   font-family: var(--font-mono);
