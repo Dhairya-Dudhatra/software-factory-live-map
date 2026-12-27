@@ -282,6 +282,15 @@ def build_feed() -> dict[str, Any]:
         if isinstance(item.get("updated_at_ms"), int):
             ca_pt = format_pt(item["updated_at_ms"], tz, tz_abbr)
 
+        raw_pr_url = item.get("pr_url")
+        pr_url = raw_pr_url.strip() if isinstance(raw_pr_url, str) and re.fullmatch(r"https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/pull/[0-9]+", raw_pr_url.strip()) else None
+        raw_agent_url = item.get("agent_url")
+        if isinstance(raw_agent_url, str) and re.fullmatch(r"https://cursor\.com/agents/bc-[a-f0-9-]{6,40}", raw_agent_url.strip()):
+            agent_url = raw_agent_url.strip()
+        else:
+            full_id = str(item.get("full_id") or cid).strip().lower()
+            agent_url = f"https://cursor.com/agents/{full_id}" if re.fullmatch(r"bc-[a-f0-9-]{6,40}", full_id) else f"https://cursor.com/agents/{cid}"
+
         cloud_agents.append(
             {
                 "id": cid,
@@ -292,6 +301,8 @@ def build_feed() -> dict[str, Any]:
                 "doing_now": doing_now,
                 "owner_bot": "7f85b4f3",
                 "last_active_pt": ca_pt,
+                "pr_url": pr_url,
+                "agent_url": agent_url,
             }
         )
 

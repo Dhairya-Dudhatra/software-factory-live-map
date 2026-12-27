@@ -9,3 +9,5 @@ __pycache__/
 *.pyc
 .DS_Store
 .vercel/
+models-raw/
+tmp_pbr_raw/

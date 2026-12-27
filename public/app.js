@@ -36,15 +36,23 @@ function esc(str) {
     .replace(/"/g, "&quot;");
 }
 
-function formatPtClock(ms) {
+function formatLivePtClock() {
   try {
     return new Intl.DateTimeFormat("en-US", {
-      timeZone: DISPLAY_TZ,
+      timeZone: "America/Los_Angeles",
       hour: "numeric",
       minute: "2-digit",
-    }).format(new Date(ms));
+      timeZoneName: "short",
+    }).format(new Date());
   } catch {
     return "--";
+  }
+}
+
+function updateLiveClock() {
+  const timeEl = document.getElementById("timePill");
+  if (timeEl) {
+    timeEl.textContent = formatLivePtClock();
   }
 }
 
@@ -99,10 +107,7 @@ function renderTopPill(feed) {
   if (countEl) {
     countEl.textContent = `${s.core_bots} Core · ${s.total_cloud} Cloud`;
   }
-  const timeEl = document.getElementById("timePill");
-  if (timeEl) {
-    timeEl.textContent = `${formatPtClock(feed.generated_at_ms)} ${feed.tz_abbr}`;
-  }
+  updateLiveClock();
 }
 
 function setTrayOpen(open) {
@@ -305,6 +310,12 @@ function renderListPage(feed) {
     .map((c, i) => {
       const cast = getCastFor("cloud", c.id);
       const line = cast.quotes[i % cast.quotes.length];
+      const hasPr = Boolean(c.pr_url);
+      const linkHref = hasPr ? c.pr_url : c.agent_url || "";
+      const linkLabel = hasPr ? "View PR ↗" : "Open Agent ↗";
+      const linkHtml = linkHref
+        ? `<div class="roster-actions"><a class="roster-link-pill ${hasPr ? "is-pr" : "is-agent"}" href="${esc(linkHref)}" target="_blank" rel="noopener noreferrer">${linkLabel}</a></div>`
+        : "";
       return `
         <div class="roster-card" data-pick-type="cloud" data-pick-id="${esc(c.id)}">
           <div class="roster-cast-row">
@@ -318,6 +329,7 @@ function renderListPage(feed) {
             </div>
           </div>
           <div class="roster-quote">“${esc(line)}”</div>
+          ${linkHtml}
         </div>
       `;
     })
@@ -405,6 +417,7 @@ function init() {
   });
 
   document.getElementById("rosterRoot")?.addEventListener("click", (ev) => {
+    if (ev.target.closest("a")) return;
     const card = ev.target.closest("[data-pick-type]");
     if (!card) return;
     openInspector(card.dataset.pickType, card.dataset.pickId);
@@ -418,6 +431,8 @@ function init() {
     }
   });
 
+  updateLiveClock();
+  setInterval(updateLiveClock, 10000);
   renderHandoffDock();
   pollFeed();
   setInterval(pollFeed, POLL_MS);

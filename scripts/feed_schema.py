@@ -46,7 +46,12 @@ CLOUD_AGENT_KEYS = {
     "doing_now",
     "owner_bot",
     "last_active_pt",
+    "pr_url",
+    "agent_url",
 }
+
+PR_URL_RE = re.compile(r"^https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/pull/[0-9]+$")
+AGENT_URL_RE = re.compile(r"^https://cursor\.com/agents/bc-[a-f0-9-]{6,40}$")
 PROJECT_KEYS = {"id", "name", "status", "bot_ids"}
 TICKER_KEYS = {"id", "at_pt", "entity", "kind", "label"}
 STATS_KEYS = {
@@ -206,6 +211,12 @@ def validate_feed_schema(
             raise ValueError(f"cloud_agents[{i}].doing_now not allowlisted: {ca['doing_now']}")
         _check_clean_str(ca["owner_bot"], f"cloud_agents[{i}].owner_bot", 16)
         _check_clean_str(ca["last_active_pt"], f"cloud_agents[{i}].last_active_pt", 48)
+        if ca["pr_url"] is not None:
+            if not isinstance(ca["pr_url"], str) or not PR_URL_RE.fullmatch(ca["pr_url"]):
+                raise ValueError(f"cloud_agents[{i}].pr_url invalid: {ca['pr_url']!r}")
+        if ca["agent_url"] is not None:
+            if not isinstance(ca["agent_url"], str) or not AGENT_URL_RE.fullmatch(ca["agent_url"]):
+                raise ValueError(f"cloud_agents[{i}].agent_url invalid: {ca['agent_url']!r}")
 
     projects = feed["projects"]
     if not isinstance(projects, list):

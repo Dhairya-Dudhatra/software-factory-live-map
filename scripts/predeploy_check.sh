@@ -38,7 +38,15 @@ assert ca_ids == {"bc-aa11bb22", "bc-cc33dd44", "bc-ee55ff66"}, f"Expected only 
 assert "bc-11223344" not in ca_ids, "Finished cloud agent leaked!"
 assert feed["projects"] == [], f"Expected empty projects list, got {feed['projects']}"
 
-raw_json = Path(feed_path).read_text(encoding="utf-8")
+scrubbed_feed = json.loads(Path(feed_path).read_text(encoding="utf-8"))
+for ca in scrubbed_feed.get("cloud_agents", []):
+    if ca.get("pr_url"):
+        assert ca["pr_url"].startswith("https://github.com/"), f"Unexpected pr_url: {ca['pr_url']}"
+        ca["pr_url"] = None
+    if ca.get("agent_url"):
+        assert ca["agent_url"].startswith("https://cursor.com/agents/bc-"), f"Unexpected agent_url: {ca['agent_url']}"
+        ca["agent_url"] = None
+raw_json = json.dumps(scrubbed_feed)
 for forbidden in ("https://", "http://", "/Users/", "ghp_", "secret-bot"):
     assert forbidden not in raw_json, f"Forbidden token {forbidden!r} found in output!"
 
