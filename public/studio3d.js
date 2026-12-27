@@ -373,7 +373,7 @@ export class OrbitalStudio3D {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.setSize(w, h);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.06;
+    this.renderer.toneMappingExposure = 0.98;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.container.appendChild(this.renderer.domElement);
@@ -389,7 +389,7 @@ export class OrbitalStudio3D {
       this.composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       this.composer.setSize(w, h);
       this.composer.addPass(new RenderPass(this.scene, this.camera));
-      this.bloomPass = new UnrealBloomPass(new THREE.Vector2(w, h), 0.26, 0.54, 0.86);
+      this.bloomPass = new UnrealBloomPass(new THREE.Vector2(w, h), 0.22, 0.45, 0.96);
       this.composer.addPass(this.bloomPass);
       this.composer.addPass(new OutputPass());
     } catch {
@@ -400,7 +400,7 @@ export class OrbitalStudio3D {
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.055;
     this.controls.enablePan = false;
-    this.controls.minDistance = 4.2;
+    this.controls.minDistance = 2.2;
     this.controls.maxDistance = 19.5;
     this.controls.minPolarAngle = 0.20;
     this.controls.maxPolarAngle = Math.PI * 0.48;
@@ -410,10 +410,10 @@ export class OrbitalStudio3D {
     });
     this.controls.update();
 
-    const hemi = new THREE.HemisphereLight(0xfff1dc, 0x261f1b, 0.78);
+    const hemi = new THREE.HemisphereLight(0xfff1dc, 0x261f1b, 0.62);
     this.scene.add(hemi);
 
-    const keyLight = new THREE.DirectionalLight(0xfff2e0, 2.05);
+    const keyLight = new THREE.DirectionalLight(0xfff2e0, 1.35);
     keyLight.position.set(6.5, 11.5, 7.8);
     keyLight.castShadow = true;
     keyLight.shadow.mapSize.set(2048, 2048);
@@ -438,7 +438,7 @@ export class OrbitalStudio3D {
     this.scene.add(rearFill);
     this.scene.add(coolFill);
 
-    const pitSpot = new THREE.PointLight(0xffe6c2, 1.2, 7.5, 1.7);
+    const pitSpot = new THREE.PointLight(0xffe6c2, 0.65, 7.5, 1.7);
     pitSpot.position.set(0.5, 2.1, 1.2);
     this.scene.add(pitSpot);
   }
@@ -967,10 +967,24 @@ export class OrbitalStudio3D {
         gltf.scene.traverse((obj) => {
           if (obj.isMesh && obj.material) {
             const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+            const maxAniso = this.renderer?.capabilities?.getMaxAnisotropy?.() || 8;
             for (const m of mats) {
-              if ("metalness" in m) m.metalness = Math.min(m.metalness ?? 0.08, 0.16);
-              if ("roughness" in m) m.roughness = Math.max(m.roughness ?? 0.65, 0.52);
-              if ("envMapIntensity" in m) m.envMapIntensity = 1.18;
+              if ("metalness" in m) m.metalness = 0.0;
+              if ("roughness" in m) m.roughness = 0.90;
+              if ("envMapIntensity" in m) m.envMapIntensity = 0.18;
+              if (m.map) {
+                m.map.colorSpace = THREE.SRGBColorSpace;
+                m.map.anisotropy = maxAniso;
+                m.map.generateMipmaps = true;
+                m.map.minFilter = THREE.LinearMipmapLinearFilter;
+                m.map.magFilter = THREE.LinearFilter;
+                m.map.needsUpdate = true;
+                if ("emissive" in m) {
+                  m.emissive = new THREE.Color(0xffffff);
+                  m.emissiveMap = m.map;
+                  m.emissiveIntensity = 0.22;
+                }
+              }
               m.needsUpdate = true;
             }
           }
@@ -1225,7 +1239,7 @@ export class OrbitalStudio3D {
     const cosPos = new THREE.Vector3(-1.38, 2.65, -2.26);
     const cos = this._mount3DCharacter({
       modelUrl: "./assets/models/david-wallace.glb",
-      targetHeight: 1.54,
+      targetHeight: 1.74,
       yaw: 0.34,
       contactRadius: 0.66,
       hitboxRadius: 0.56,
@@ -1234,7 +1248,7 @@ export class OrbitalStudio3D {
     this.root.add(cos.group);
 
     // Warm executive key fill so David's face, suit & gold tablet read crisply
-    const davidLight = new THREE.PointLight(0xffe8c8, 1.35, 4.2, 1.7);
+    const davidLight = new THREE.PointLight(0xffe8c8, 0.55, 4.2, 1.7);
     davidLight.position.set(0.35, 1.65, 1.15);
     cos.group.add(davidLight);
 
@@ -1254,7 +1268,7 @@ export class OrbitalStudio3D {
     const elPos = new THREE.Vector3(0.0, -0.58, -0.14);
     const el = this._mount3DCharacter({
       modelUrl: "./assets/models/michael-scott.glb",
-      targetHeight: 1.76,
+      targetHeight: 1.94,
       yaw: -0.14,
       contactRadius: 0.78,
       hitboxRadius: 0.64,
@@ -1272,7 +1286,7 @@ export class OrbitalStudio3D {
     el.group.add(cyanLight);
     this.elPitLight = cyanLight;
 
-    const michaelFaceLight = new THREE.PointLight(0xffe8cc, 0.55, 4.2, 1.8);
+    const michaelFaceLight = new THREE.PointLight(0xffe8cc, 0.38, 4.2, 1.8);
     michaelFaceLight.position.set(0.55, 1.85, 1.35);
     el.group.add(michaelFaceLight);
 
@@ -1292,7 +1306,7 @@ export class OrbitalStudio3D {
     const prrPos = new THREE.Vector3(3.62, 2.10, 0.36);
     const prr = this._mount3DCharacter({
       modelUrl: "./assets/models/creed-bratton.glb",
-      targetHeight: 1.68,
+      targetHeight: 1.88,
       yaw: -0.45,
       contactRadius: 0.44,
       hitboxRadius: 0.42,
@@ -1300,7 +1314,7 @@ export class OrbitalStudio3D {
     prr.group.position.copy(prrPos);
     this.root.add(prr.group);
 
-    const emLight = new THREE.PointLight(0x34d399, 0.60, 3.2, 1.8);
+    const emLight = new THREE.PointLight(0x34d399, 0.42, 3.2, 1.8);
     emLight.position.set(0.45, 1.55, 0.45);
     prr.group.add(emLight);
 
@@ -1404,7 +1418,7 @@ export class OrbitalStudio3D {
     const charYaw = Math.cos(angle) < 0 ? 0.38 : -0.38;
     const dwight = this._mount3DCharacter({
       modelUrl: "./assets/models/dwight-schrute.glb",
-      targetHeight: 1.62,
+      targetHeight: 1.82,
       yaw: charYaw,
       contactRadius: 0.42,
       hitboxRadius: 0.44,
