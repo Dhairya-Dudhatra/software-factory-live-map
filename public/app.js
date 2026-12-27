@@ -7,7 +7,7 @@ let renderFactoryFlow;
 
 if (document.body.dataset.page !== "list") {
   const [studio, data, inspector, flow] = await Promise.all([
-    import("./studio3d.js?v=13"),
+    import("./studio3d.js?v=14"),
     import("./factory-flow-data.js"),
     import("./factory-inspector.js"),
     import("./factory-flow.js"),
@@ -686,7 +686,7 @@ function init() {
 // Start network-heavy scene and feed loading after the document finishes loading.
 // Requests started during the initial load can be canceled by the browser.
 if (document.body.dataset.page === "list") {
-  import("./roster.js?v=13");
+  import("./roster.js?v=14");
 } else {
   function startAfterLoad() {
     setTimeout(init, 0);

@@ -169,3 +169,95 @@ button:focus-visible { outline:2px solid var(--brass); outline-offset:3px; }
 @media (prefers-reduced-motion:reduce) {
   .flow-node,.handoff-button,.factory-inspector { transition:none; }
 }
+
+
+/* ============================================================================
+ * Classic Scranton Cutaway — Flow Page & Factory Inspector Light Theme (v14)
+ * ========================================================================== */
+.arc-tooltip {
+  background: rgba(255, 255, 255, 0.96);
+  border: 1px solid #dcd5c8;
+  color: #1e242b;
+  box-shadow: 0 8px 24px -8px rgba(30, 36, 43, 0.20);
+}
+.factory-inspector {
+  background: rgba(255, 255, 255, 0.97);
+  border: 1px solid #dcd5c8;
+  box-shadow: 0 24px 64px -18px rgba(30, 36, 43, 0.24);
+  color: #1e242b;
+}
+.fi-trigger {
+  background: #faf8f4;
+  border: 1px solid #e6e0d5;
+}
+.fi-yaml {
+  background: #f6f3ec;
+  border: 1px solid #e2ddd2;
+}
+.fi-yaml pre {
+  color: #1e242b;
+}
+.fi-copy {
+  background: #ffffff;
+  border-color: #d8d1c4;
+  color: #1e242b;
+}
+.y-key { color: #8c5826; }
+.y-str { color: #166534; }
+.y-num { color: #2c5282; }
+.y-comment { color: #6b7684; }
+.fi-node-item {
+  background: #faf8f4;
+  border-color: #e6e0d5;
+  color: #1e242b;
+}
+.fi-node-item:hover {
+  border-color: #c48a47;
+  background: #fffdf9;
+}
+
+.flow-panel {
+  background: radial-gradient(ellipse at 45% 40%, #ffffff 0%, #faf8f4 65%, #f2ede3 100%);
+  border: 1px solid #e2ddd2;
+  box-shadow: 0 14px 36px -14px rgba(30, 36, 43, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+}
+
+.tone-brass { --tone: #a86f38; }
+.tone-cyan { --tone: #2c5282; }
+.tone-green { --tone: #1f8a5b; }
+.tone-oak { --tone: #8c5826; }
+.tone-cream { --tone: #334e68; }
+
+.flow-node {
+  background: linear-gradient(145deg, #ffffff, #faf8f4);
+  border: 1.5px solid color-mix(in srgb, var(--tone) 38%, #e2ddd2);
+  box-shadow: 0 8px 22px -10px rgba(30, 36, 43, 0.16);
+  color: #1e242b;
+}
+.flow-node.tone-cream {
+  background: linear-gradient(145deg, #334e68, #243b53);
+  color: #ffffff;
+  border-color: #243b53;
+}
+.flow-node.tone-cream .flow-node-sub {
+  color: rgba(255, 255, 255, 0.78);
+}
+.flow-node:hover,
+.flow-node.selected {
+  border-color: var(--tone);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--tone) 16%, transparent), 0 12px 28px -10px rgba(30, 36, 43, 0.22);
+}
+.flow-label rect {
+  fill: #ffffff;
+  stroke: #e2ddd2;
+}
+.flow-label text {
+  fill: #334e68;
+}
+.flow-label.highlight rect {
+  fill: #fffdf9;
+  stroke: #a86f38;
+}
+.flow-label.highlight text {
+  fill: #1e242b;
+}

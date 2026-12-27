@@ -104,3 +104,87 @@ validate_feed_schema(allowed_feed, allowed_bot_prefixes=allowed)
 
 print("[predeploy] PASS: schema valid, exact allowlist match (3/3), 3 live cloud agents (finished hidden), generate.py silent-drop & schema rejection verified, 0 leaks.")
 PY
+
+echo "[predeploy] Running negative routine and title privacy regression test..."
+PUBLIC_PR_OWNERS="" python3 - "$ROOT_DIR" <<'PY'
+import json, os, shutil, subprocess, sys, tempfile
+from pathlib import Path
+
+root = Path(sys.argv[1])
+sys.path.insert(0, str(root / "scripts"))
+from feed_schema import validate_feed_schema
+from operations import public_work_title
+
+with tempfile.TemporaryDirectory(prefix="botmap-privacy-") as tmp:
+    tmp = Path(tmp)
+    agents = tmp / "agents"
+    shutil.copytree(root / "tests/fixtures/agents", agents)
+    routines = agents / "7f85b4f3-fixture" / "routines"
+    routines.mkdir(parents=True, exist_ok=True)
+    records = [
+        {"name": "Acme Corp renewal digest for jane.doe",
+         "prompt": "Summarize #acme-escalations and Globex contract numbers",
+         "schedule": "0 9 * * 1-5", "enabled": True},
+        {"name": "Acme Corp renewal digest for jane.doe",
+         "summary": "Summarize #acme-escalations and Globex contract numbers",
+         "trigger": "#acme-escalations", "enabled": False},
+        {"name": "Weekday Engineering Chase",
+         "summary": "Summarize #acme-escalations and Globex contract numbers",
+         "prompt": "Acme Corp renewal digest for jane.doe",
+         "schedule": "0,30 9-17 * * 1-5", "enabled": True},
+    ]
+    (routines / "synthetic.json").write_text(json.dumps(records), encoding="utf-8")
+    snap = json.loads((root / "tests/fixtures/cloud_agents_snapshot.json").read_text(encoding="utf-8"))
+    long_private = ("Acme Corp renewal digest for jane.doe: summarize #acme-escalations and "
+                    "Globex contract numbers before sending the confidential customer report")
+    long_public = ("Improve the office rendering pipeline and optimize loading performance "
+                   "across all desktop and mobile browser views with additional caching")
+    for item in snap["agents"]:
+        if item["id"] == "bc-aa11bb22":
+            item["title"] = long_private
+        elif item["id"] == "bc-ee55ff66":
+            item["title"] = long_public
+    snapshot = tmp / "cloud.json"
+    snapshot.write_text(json.dumps(snap), encoding="utf-8")
+    output = tmp / "status.json"
+    env = dict(os.environ)
+    env.update({
+        "PUBLIC_PR_OWNERS": "",
+        "BOT_MAP_AGENTS_DIR": str(agents),
+        "BOT_MAP_SEARCH_DB": str(root / "tests/fixtures/search-index.db"),
+        "BOT_MAP_CLOUD_AGENTS_JSON": str(snapshot),
+        "BOT_MAP_ALLOWED_BOTS": str(root / "allowed_bots.json"),
+        "BOT_MAP_CLUSTERS": str(root / "clusters.json"),
+        "BOT_MAP_PROJECTS": str(root / "projects.json"),
+        "BOT_MAP_PUBLISHED_PROJECTS": str(root / "published_projects.json"),
+        "BOT_MAP_OPERATIONS_JSON": str(tmp / "missing-operations.json"),
+        "BOT_MAP_OUTPUT": str(output),
+    })
+    subprocess.run([sys.executable, str(root / "scripts/generate.py")], env=env, check=True)
+    raw = output.read_text(encoding="utf-8")
+    feed = json.loads(raw)
+    validate_feed_schema(feed, allowed_bot_prefixes=set(json.loads((root / "allowed_bots.json").read_text())))
+    for term in ("Acme", "Globex", "jane.doe", "#acme-escalations", "confidential customer report"):
+        assert term.casefold() not in raw.casefold(), f"Private term {term!r} leaked into status.json"
+
+    lead = next(b for b in feed["bots"] if b["id"] == "7f85b4f3")
+    by_name = {r["name"]: r for r in lead["routines"]}
+    assert set(by_name) == {"Scheduled routine", "Event-driven routine", "Weekday Engineering Chase"}, by_name
+    scheduled = by_name["Scheduled routine"]
+    assert scheduled["summary"] == "Automated recurring workflow."
+    assert scheduled["enabled"] is True and scheduled["time_of_day_minutes"] == 540
+    event = by_name["Event-driven routine"]
+    assert event["summary"] == "Automated event-driven workflow." and event["enabled"] is False
+
+    clouds = {c["id"]: c for c in feed["cloud_agents"]}
+    assert clouds["bc-aa11bb22"]["working_on"]["title"] == "Cloud agent task"
+    assert clouds["bc-aa11bb22"]["title"] == "Cloud agent task"
+    capped = clouds["bc-ee55ff66"]["working_on"]["title"]
+    assert len(capped) <= 72 and capped.endswith("…"), capped
+    assert clouds["bc-cc33dd44"]["working_on"]["title"] == "Open PR for logging cleanup"
+    for entity in feed["bots"] + feed["cloud_agents"]:
+        assert len(entity["working_on"]["title"]) <= 72, entity["working_on"]["title"]
+    assert public_work_title("Review PR #3369 (AIOS-3897)") == "Review PR #3369 (AIOS-3897)"
+
+print("[predeploy] PASS: routine allowlist and title privacy regression test, 0 leaks.")
+PY

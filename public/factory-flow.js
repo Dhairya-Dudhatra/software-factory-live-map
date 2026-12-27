@@ -135,7 +135,7 @@ export function renderFactoryFlow(feed) {
 
   if (!initialized) {
     initialized = true;
-    const colors = { brass: "#e2b676", cyan: "#67d8d0", green: "#86c99a", oak: "#c9a27c", cream: "#f5efe6" };
+    const colors = { brass: "#a86f38", cyan: "#2c5282", green: "#1f8a5b", oak: "#8c5826", cream: "#334e68" };
     const markers = Object.entries(colors).map(([k, c]) =>
       '<marker id="flow-arrow-' + k + '" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 1 1 L 9 5 L 1 9" fill="none" stroke="' + c + '" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></marker>'
     ).join("");

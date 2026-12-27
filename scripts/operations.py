@@ -56,6 +56,55 @@ def clean_text(raw: Any, max_len: int = 200, fallback: str = "") -> str:
     return s
 
 
+# Only fixed, reviewed public text may describe a routine.
+PUBLIC_ROUTINES = {
+    "Weekday Engineering Chase": "Checks engineering progress and unblocks stalled agents, CI failures, conflicts, and review comments.",
+    "Weekday Demo Standup": "Sends the day's demo packets to Chief of Staff for acceptance-criteria verification.",
+    "Demo standup & acceptance verification": "Receives Engineering Lead's demo packets and verifies each change against its acceptance criteria.",
+    "Review new pull requests": "Performs a full design and correctness review whenever a pull request is opened or receives new commits.",
+    "Daily huddle": "Sends a two-line morning update on anything broken and the one decision that needs attention.",
+    "Friday weekly review": "Reviews the week and lists decisions waiting for approval.",
+    "Factory evening digest": "Sends one consolidated digest of accepted pull requests, escalations, and factory health.",
+}
+PUBLIC_ROUTINE_LOOKUP = {name.casefold(): name for name in PUBLIC_ROUTINES}
+
+PRIVATE_TITLE_RE = re.compile(
+    r"\b(?:private|confidential|internal[- ]only|do not share|nda|contracts?|renewals?|"
+    r"escalations?|customers?|clients?|salar(?:y|ies)|payroll|credentials?|passwords?|"
+    r"secrets?|tokens?|api[-_ ]?keys?|personal|medical|legal|invoices?)\b"
+    r"|@|#(?!\d+\b)[A-Za-z_][\w.-]*"
+    r"|\b[A-Za-z][A-Za-z0-9_-]*\.[A-Za-z][A-Za-z0-9_-]*\b"
+    r"|\b(?:https?|ftp|file|mailto):|\bwww\."
+    r"|(?:^|\s)(?:~?/|[A-Za-z]:\\)\S+"
+    r"|\b(?:gh[pousr]_|github_pat_|sk-|xox[baprs]-|xapp-|vercel_|AKIA)\S*"
+    r"|\b[A-Za-z0-9_+/=-]{32,}\b"
+    r"|\+?\d[\d ()-]{8,}\d",
+    re.I,
+)
+
+
+def is_private_title(raw: Any) -> bool:
+    s = html.unescape(str(raw or ""))
+    s = re.sub(r"[\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]", "", s)
+    return bool(PRIVATE_RE.search(s) or PRIVATE_TITLE_RE.search(s))
+
+
+def public_work_title(raw: Any, fallback: str = "Cloud agent task") -> str:
+    if is_private_title(raw):
+        return fallback
+    s = str(raw or "")
+    s = re.sub(r"[\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]", "", s)
+    # Publish only the first line/sentence of a title, never attached instructions.
+    s = re.split(r"[\r\n]+|(?<=[.!?])\s+", s.strip(), maxsplit=1)[0]
+    s = clean_text(s, 100000, fallback)
+    if len(s) > 72:
+        cut = s[:71]
+        if s[71] != " " and " " in cut:
+            cut = cut.rsplit(" ", 1)[0]
+        s = cut.rstrip(" -:;,(.") + "…"
+    return s or fallback
+
+
 def clock(minutes: int, compact: bool = False) -> str:
     h, m = divmod(minutes % 1440, 60)
     suffix = "AM" if h < 12 else "PM"
@@ -292,8 +341,8 @@ def _event_label(trigger: Any) -> str:
     }.get(kind, "On event")
 
 
-def normalize_routine(raw: dict[str, Any], now: datetime) -> dict[str, Any] | None:
-    name = clean_text(raw.get("name") or raw.get("title") or "Routine", 80, "Routine")
+def _normalize_routine(raw: dict[str, Any], now: datetime) -> dict[str, Any] | None:
+    name = ""
     state = str(raw.get("status") or raw.get("state") or "").lower()
     if state in ("deleted", "removed") or raw.get("deleted"):
         return None
@@ -317,11 +366,7 @@ def normalize_routine(raw: dict[str, Any], now: datetime) -> dict[str, Any] | No
                 schedule = crons[0].get("schedule")
                 extra_event = _event_label(others) if others else None
 
-    summary_raw = raw.get("summary") or raw.get("description")
-    if not summary_raw:
-        prompt = str(raw.get("prompt") or "")
-        summary_raw = re.split(r"(?<=[.!?])\s+|\n", prompt.strip(), maxsplit=1)[0] if prompt.strip() else ""
-    summary = clean_text(summary_raw, 200, "Runs a saved recurring task.")
+    summary = ""
 
     trigger_type = "event"
     label = _event_label(trigger)
@@ -382,6 +427,39 @@ def normalize_routine(raw: dict[str, Any], now: datetime) -> dict[str, Any] | No
         "enabled": bool(enabled),
         "runs_today": bool(runs_today),
     }
+
+
+def normalize_routine(raw: dict[str, Any], now: datetime) -> dict[str, Any] | None:
+    result = _normalize_routine(raw, now)
+    if result is None:
+        return None
+    raw_name = raw.get("name") or raw.get("title") or ""
+    approved = PUBLIC_ROUTINE_LOOKUP.get(raw_name.strip().casefold()) if isinstance(raw_name, str) else None
+    if approved:
+        result["name"] = approved
+        result["summary"] = PUBLIC_ROUTINES[approved]
+    else:
+        scheduled = result["trigger_type"] in ("cron", "handoff")
+        result["name"] = "Scheduled routine" if scheduled else "Event-driven routine"
+        result["summary"] = "Automated recurring workflow." if scheduled else "Automated event-driven workflow."
+        # Free-form event trigger strings are not public metadata.
+        trigger = raw.get("trigger") or raw.get("triggers")
+        if trigger:
+            if not scheduled:
+                result["schedule_label"] = _safe_event_label(trigger)
+            elif " + " in result["schedule_label"]:
+                result["schedule_label"] = result["schedule_label"].split(" + ", 1)[0] + " + On event"
+    return result
+
+
+def _safe_event_label(trigger: Any) -> str:
+    if isinstance(trigger, list):
+        return " + ".join(dict.fromkeys(_safe_event_label(t) for t in trigger))[:100] or "On event"
+    if isinstance(trigger, dict):
+        if str(trigger.get("type") or trigger.get("source") or "").lower() == "group":
+            return _safe_event_label(trigger.get("listeners") or [])
+        return _event_label(trigger)
+    return "On event"
 
 
 def sort_key(r: dict[str, Any]) -> tuple:
@@ -555,7 +633,7 @@ def infer_owner(item: dict[str, Any], allowed: set[str]) -> str:
 
 
 def cloud_work(item: dict[str, Any], status: str) -> dict[str, str]:
-    title = clean_text(item.get("title") or "Cloud agent task", 220, "Cloud agent task")
+    title = public_work_title(item.get("title") or "Cloud agent task")
     low = title.lower()
     if status == "pr_open":
         detail = "Implementation is complete and the pull request is open for review."
@@ -607,6 +685,8 @@ def enrich_feed(
     for ca in cloud_agents:
         item = raw_by_id.get(ca["id"], {})
         work = cloud_work(item, ca["status"])
+        if is_private_title(item.get("title")):
+            ca["title"] = "Cloud agent task"
         ca["working_on"] = {
             "title": work["title"],
             "detail": work["detail"],
@@ -722,7 +802,7 @@ def enrich_feed(
         recent = [r for r in recent if r["text"].rstrip(".") != title.rstrip(".")]
 
         b["working_on"] = {
-            "title": clean_text(title, 240, b["summary"]),
+            "title": public_work_title(title, "Coordinating factory work"),
             "detail": clean_text(detail, 240, b["summary"]),
             "recent": recent,
             "agents": related,

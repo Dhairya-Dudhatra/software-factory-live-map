@@ -7,7 +7,7 @@ export const OFFICE_CAST = {
     tile: "./assets/avatars/david-wallace-tile.jpg",
     depth: "./assets/avatars/david-wallace-depth.png",
     normal: "./assets/avatars/david-wallace-normal.png",
-    accent: "#e2b676",
+    accent: "#a86f38",
     quotes: [
       "Let's circle back on velocity — and please tell Michael not to deploy to prod from New York.",
       "I don't care how many cloud agents Michael spun up, just tell me if the sprint ships by Friday.",
@@ -23,7 +23,7 @@ export const OFFICE_CAST = {
     tile: "./assets/avatars/michael-scott-tile.jpg",
     depth: "./assets/avatars/michael-scott-depth.png",
     normal: "./assets/avatars/michael-scott-normal.png",
-    accent: "#62f0ff",
+    accent: "#2c5282",
     quotes: [
       "Sometimes I'll kick off a sprint and not even know where it's going. I just hope CI passes along the way.",
       "Would I rather my PRs be feared or merged? Easy. Both. I want CI to be afraid of how fast it passes.",
@@ -39,7 +39,7 @@ export const OFFICE_CAST = {
     tile: "./assets/avatars/creed-bratton-tile.jpg",
     depth: "./assets/avatars/creed-bratton-depth.png",
     normal: "./assets/avatars/creed-bratton-normal.png",
-    accent: "#34d399",
+    accent: "#1f8a5b",
     quotes: [
       "Quabity Assuance. Every week I'm supposed to review four PRs. The one sprint I skip it, prod catches fire.",
       "Nobody merges past Creed Bratton. The last guy who force-pushed? His name was Creed Bratton.",
@@ -55,7 +55,7 @@ export const OFFICE_CAST = {
     tile: "./assets/avatars/dwight-schrute-tile.jpg",
     depth: "./assets/avatars/dwight-schrute-depth.png",
     normal: "./assets/avatars/dwight-schrute-normal.png",
-    accent: "#e2b676",
+    accent: "#a86f38",
     quotes: [
       "Question: which branch is best? Fact: mine. Bears. Builds. Battlestar Galactica.",
       "Before every commit I ask: 'Would an idiot merge without tests?' If yes, I do not do that thing.",
