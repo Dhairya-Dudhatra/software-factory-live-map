@@ -677,6 +677,37 @@ function createRearTwilightHorizonTexture() {
     bx += bw + Math.floor(rand() * 6);
   }
 
+  // Distant upper-band twilight tower spires & warm crown lights
+  const spireXs = [92, 238, 412, 578, 742, 916];
+  for (let i = 0; i < spireXs.length; i++) {
+    const sx = spireXs[i];
+    const sw = 18 + (i % 3) * 8;
+    const topY = h * (0.28 + (i % 2) * 0.09);
+    const spireGrad = ctx.createLinearGradient(0, topY, 0, horizonY);
+    spireGrad.addColorStop(0.0, "rgba(18, 15, 16, 0.34)");
+    spireGrad.addColorStop(1.0, "rgba(10, 9, 11, 0.68)");
+    ctx.fillStyle = spireGrad;
+    ctx.fillRect(sx, topY, sw, horizonY - topY);
+
+    // Subtle warm crown beacon + slender upper-floor window glints
+    const crown = ctx.createRadialGradient(sx + sw * 0.5, topY + 3, 0, sx + sw * 0.5, topY + 3, 14);
+    crown.addColorStop(0.0, "rgba(255, 214, 152, 0.24)");
+    crown.addColorStop(1.0, "rgba(255, 214, 152, 0.0)");
+    ctx.fillStyle = crown;
+    ctx.beginPath();
+    ctx.arc(sx + sw * 0.5, topY + 3, 14, 0, Math.PI * 2);
+    ctx.fill();
+
+    for (let wy = topY + 12; wy < horizonY - 20; wy += 14) {
+      for (let wx = sx + 4; wx < sx + sw - 5; wx += 7) {
+        if (rand() > 0.72) {
+          ctx.fillStyle = `rgba(252, 212, 154, ${(0.11 + rand() * 0.16).toFixed(3)})`;
+          ctx.fillRect(wx, wy, 2.2, 3.5);
+        }
+      }
+    }
+  }
+
   // Soft out-of-focus twilight bokeh near horizon
   for (let i = 0; i < 28; i++) {
     const x = rand() * w;
@@ -689,6 +720,43 @@ function createRearTwilightHorizonTexture() {
     ctx.beginPath();
     ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.fill();
+  }
+
+  // Ultra-subtle smoked penthouse glass panel sheen & brushed-brass mullion reflections
+  const bays = 6;
+  const bayW = w / bays;
+  for (let b = 0; b < bays; b++) {
+    const x0 = b * bayW;
+    // Faint interior glass reflection gradient across each smoked bay
+    const paneSheen = ctx.createLinearGradient(x0, 0, x0 + bayW, h * 0.75);
+    paneSheen.addColorStop(0.0, "rgba(255, 224, 180, 0.032)");
+    paneSheen.addColorStop(0.35, "rgba(255, 224, 180, 0.0)");
+    paneSheen.addColorStop(0.75, "rgba(240, 200, 148, 0.018)");
+    paneSheen.addColorStop(1.0, "rgba(255, 224, 180, 0.0)");
+    ctx.fillStyle = paneSheen;
+    ctx.fillRect(x0, 0, bayW, h);
+
+    // Brushed-brass vertical mullion reflection + dark smoked-frame edge
+    const mullionGlow = ctx.createLinearGradient(x0 - 8, 0, x0 + 8, 0);
+    mullionGlow.addColorStop(0.0, "rgba(224, 183, 115, 0.0)");
+    mullionGlow.addColorStop(0.5, "rgba(224, 183, 115, 0.14)");
+    mullionGlow.addColorStop(1.0, "rgba(224, 183, 115, 0.0)");
+    ctx.fillStyle = mullionGlow;
+    ctx.fillRect(x0 - 8, 0, 16, h);
+
+    ctx.fillStyle = "rgba(14, 11, 9, 0.42)";
+    ctx.fillRect(x0 - 2.5, 0, 5, h);
+
+    ctx.fillStyle = "rgba(232, 194, 128, 0.34)";
+    ctx.fillRect(x0 - 0.8, 0, 1.6, h);
+  }
+
+  // Hairline horizontal penthouse glass transoms matching the front curtain wall
+  for (const ty of [h * 0.20, h * 0.56]) {
+    ctx.fillStyle = "rgba(12, 10, 9, 0.32)";
+    ctx.fillRect(0, ty - 1.5, w, 3.0);
+    ctx.fillStyle = "rgba(228, 188, 122, 0.22)";
+    ctx.fillRect(0, ty - 0.5, w, 1.0);
   }
 
   const tex = new THREE.CanvasTexture(c);
@@ -1233,8 +1301,24 @@ export class OrbitalStudio3D {
     stepTop.receiveShadow = true;
     this.root.add(stepTop);
 
-    const outerStepWallMat = this.mat.obsidianStep.clone();
-    outerStepWallMat.side = THREE.BackSide;
+    const cloneRiserMat = (repX, repY, tintHex) => {
+      const m = this.mat.honedStep.clone();
+      m.side = THREE.BackSide;
+      m.color = new THREE.Color(tintHex);
+      if (this.mat.honedStep.map) {
+        m.map = this.mat.honedStep.map.clone();
+        m.map.repeat.set(repX, repY);
+        m.map.needsUpdate = true;
+      }
+      if (this.mat.honedStep.roughnessMap) {
+        m.roughnessMap = this.mat.honedStep.roughnessMap.clone();
+        m.roughnessMap.repeat.set(repX, repY);
+        m.roughnessMap.needsUpdate = true;
+      }
+      return m;
+    };
+
+    const outerStepWallMat = cloneRiserMat(11.0, 0.24, 0xf2eee9);
     const outerStepWall = new THREE.Mesh(
       new THREE.CylinderGeometry(pitOuterR, pitOuterR, 0.185, 96, 1, true),
       outerStepWallMat
@@ -1242,8 +1326,7 @@ export class OrbitalStudio3D {
     outerStepWall.position.y = -0.09;
     this.root.add(outerStepWall);
 
-    const innerPitWallMat = this.mat.obsidian.clone();
-    innerPitWallMat.side = THREE.BackSide;
+    const innerPitWallMat = cloneRiserMat(8.5, 0.36, 0xd8d2cc);
     const innerPitWall = new THREE.Mesh(
       new THREE.CylinderGeometry(pitInnerR, pitInnerR * 0.94, 0.43, 96, 1, true),
       innerPitWallMat
@@ -2855,7 +2938,7 @@ export class OrbitalStudio3D {
       3: [2.98, 2.18, 0.74],
       4: [3.08, 2.28, 0.74, -0.06],
       5: [3.22, 2.52, 1.98, 0.98, 0.36],
-      6: [3.34, 2.74, 2.14, 1.06, 0.56, 0.04],
+      6: [3.34, 2.74, 2.14, 1.18, 0.72, 0.28],
     };
 
     const padPositions = [];
@@ -2866,7 +2949,7 @@ export class OrbitalStudio3D {
       const ringIdx = idx < 8 ? 0 : 1;
       const inRingCount = ringIdx === 0 ? Math.min(8, activeCloud.length) : activeCloud.length - 8;
       const inRingPos = ringIdx === 0 ? idx : idx - 8;
-      const radius = ringIdx === 0 ? 4.95 : 6.25;
+      const radius = ringIdx === 0 ? (inRingCount === 6 && inRingPos === 5 ? 5.25 : 4.95) : 6.25;
 
       let angle;
       if (ringIdx === 0 && presetAngles[inRingCount]) {
