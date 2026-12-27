@@ -1,21 +1,24 @@
-import { getCastFor } from "./office-cast.js";
+import { getCastFor } from "./office-cast.js?v=15";
 
 let OrbitalStudio3D;
+let createOfficeBanter;
 let strip, handoffById, nodeById;
 let openHandoff, closeFactoryInspector, updateFactoryFeed;
 let renderFactoryFlow;
 
 if (document.body.dataset.page !== "list") {
-  const [studio, data, inspector, flow] = await Promise.all([
-    import("./studio3d.js?v=14"),
+  const [studio, data, inspector, flow, banterModule] = await Promise.all([
+    import("./studio3d.js?v=15"),
     import("./factory-flow-data.js"),
     import("./factory-inspector.js"),
     import("./factory-flow.js"),
+    document.body.dataset.page === "floor" ? import("./office-banter.js?v=15") : Promise.resolve(null),
   ]);
   ({ OrbitalStudio3D } = studio);
   ({ strip, handoffById, nodeById } = data);
   ({ openHandoff, closeFactoryInspector, updateFactoryFeed } = inspector);
   ({ renderFactoryFlow } = flow);
+  if (banterModule) ({ createOfficeBanter } = banterModule);
 }
 
 const FEED_URL = window.FEED_URL || "./status.json";
@@ -626,6 +629,7 @@ function init() {
         onSelect: (type, id, choices) => openInspector(type, id, choices),
       });
       window.__studio3d = studio3d;
+      studio3d.banter = createOfficeBanter(studio3d, () => currentFeed);
     }
     document.addEventListener("factory:selection", (ev) => {
       if (!studio3d) return;
@@ -686,7 +690,7 @@ function init() {
 // Start network-heavy scene and feed loading after the document finishes loading.
 // Requests started during the initial load can be canceled by the browser.
 if (document.body.dataset.page === "list") {
-  import("./roster.js?v=14");
+  import("./roster.js?v=15");
 } else {
   function startAfterLoad() {
     setTimeout(init, 0);

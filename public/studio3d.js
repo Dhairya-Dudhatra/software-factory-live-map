@@ -1,5 +1,5 @@
 import { handoffsBetween, handoffById } from "./factory-flow-data.js";
-import { OFFICE_CAST } from "./office-cast.js";
+import { OFFICE_CAST } from "./office-cast.js?v=15";
 import * as THREE from "https://esm.sh/three@0.170.0";
 import { OrbitControls } from "https://esm.sh/three@0.170.0/examples/jsm/controls/OrbitControls.js";
 import { GLTFLoader } from "https://esm.sh/three@0.170.0/examples/jsm/loaders/GLTFLoader.js";
@@ -2139,7 +2139,9 @@ export class OrbitalStudio3D {
         }
       } else if (hit && hit.userData.pickType && hit.userData.charName) {
         dom.style.cursor = "pointer";
-        if (this.tooltipEl) {
+        if (this.tooltipEl && this.banter) {
+          this.tooltipEl.hidden = true;
+        } else if (this.tooltipEl) {
           this.tooltipEl.textContent = `Inspect ${hit.userData.charName}`;
           this.tooltipEl.hidden = false;
           this.tooltipEl.style.left = `${Math.min(window.innerWidth - 320, ev.clientX + 14)}px`;
@@ -2149,6 +2151,36 @@ export class OrbitalStudio3D {
         dom.style.cursor = "grab";
         if (this.tooltipEl) this.tooltipEl.hidden = true;
       }
+      if (ev.pointerType !== "touch") {
+        const key = hit && (hit.userData.pickType === "bot" || hit.userData.pickType === "cloud")
+          ? hit.userData.pickType + ":" + hit.userData.pickId : null;
+        this._setHoveredCharacter(key);
+      }
+    });
+
+    dom.addEventListener("pointerleave", () => {
+      this._setHoveredCharacter(null);
+      if (this.tooltipEl) this.tooltipEl.hidden = true;
+    });
+    this.labelLayer.addEventListener("pointerover", (ev) => {
+      if (ev.pointerType === "touch") return;
+      const label = ev.target.closest?.(".station-label");
+      if (label) this._setHoveredCharacter(label.dataset.key);
+    });
+    this.labelLayer.addEventListener("pointerout", (ev) => {
+      if (ev.pointerType === "touch") return;
+      const label = ev.target.closest?.(".station-label");
+      if (!label) return;
+      const to = ev.relatedTarget?.closest?.(".station-label");
+      if (to === label) return;
+      this._setHoveredCharacter(to ? to.dataset.key : null);
+    });
+    this.labelLayer.addEventListener("focusin", (ev) => {
+      const label = ev.target.closest?.(".station-label");
+      if (label && label.matches(":focus-visible")) this._setHoveredCharacter(label.dataset.key);
+    });
+    this.labelLayer.addEventListener("focusout", (ev) => {
+      if (ev.target.closest?.(".station-label")) this._setHoveredCharacter(null);
     });
 
     dom.addEventListener("pointerup", (ev) => {
@@ -2205,7 +2237,40 @@ export class OrbitalStudio3D {
     }
 
     this._updateLabels();
+    this.banter?.frame();
     this.renderer.render(this.scene, this.camera);
+  }
+
+  _setHoveredCharacter(key) {
+    if (this._hoveredCharacter === key) return;
+    this._hoveredCharacter = key;
+    this.banter?.onHover(key);
+  }
+
+  getBanterAnchor(key) {
+    const st = this.stations.get(key);
+    if (!st || st._lx === undefined || st._ly === undefined) return null;
+    const w = this.container.clientWidth || window.innerWidth;
+    const h = this.container.clientHeight || window.innerHeight;
+    const project = (offset) => {
+      const v = st.labelWorldPos.clone();
+      v.y += offset;
+      v.project(this.camera);
+      return { x: (v.x * 0.5 + 0.5) * w, y: (-v.y * 0.5 + 0.5) * h, z: v.z };
+    };
+    const head = project(-0.28);
+    const face = project(-0.52);
+    const chin = project(-0.82);
+    if (head.z > 1 || head.z < -1) return null;
+    const label = st.el.getBoundingClientRect();
+    const faceHalf = Math.max(14, Math.abs(chin.y - head.y) * 0.42);
+    return {
+      x: label.left + label.width / 2,
+      headX: head.x,
+      headY: head.y,
+      label: { left: label.left, right: label.right, top: label.top, bottom: label.bottom },
+      face: { left: face.x - faceHalf, right: face.x + faceHalf, top: head.y, bottom: Math.max(chin.y, head.y + 20) },
+    };
   }
 
   _updateLabels() {

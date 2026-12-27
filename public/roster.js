@@ -1,4 +1,4 @@
-import { getCastFor } from "./office-cast.js?v=14";
+import { getCastFor } from "./office-cast.js?v=15";
 
 const root = document.getElementById("rosterRoot");
 const inspector = document.getElementById("inspectorCard");
