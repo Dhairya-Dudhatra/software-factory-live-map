@@ -1,4 +1,5 @@
-import { getCastFor } from "./office-cast.js?v=15";
+import { getCastFor } from "./office-cast.js?v=16";
+import { fetchFeed, feedSignature, startPolling, updateLiveClock as updateClock } from "./feed.js?v=16";
 
 const root = document.getElementById("rosterRoot");
 const inspector = document.getElementById("inspectorCard");
@@ -8,6 +9,7 @@ const demoCount = Math.max(0, Math.min(12, parseInt(new URLSearchParams(location
 
 let feed = null;
 let lastText = "";
+let lastContentSig = "";
 let filter = "all";
 let query = "";
 let entries = [];
@@ -107,7 +109,6 @@ function buildEntries(data) {
       key: "cloud:" + c.id, type: "cloud", id: c.id, item: c, cast,
       name: clean(cast.character),
       subtitle: owner ? "Cloud Agent · " + clean(owner.name) : "Cloud Agent",
-      owner: owner ? clean(owner.name) : "",
       title, detail: detail === title ? "" : detail,
       status, activity: clean(c.doing_now || status.label),
       related: [],
@@ -230,12 +231,6 @@ function closeInspector() {
   returnFocus = null;
 }
 
-function updateClock() {
-  const el = document.getElementById("timePill");
-  if (el) el.textContent = new Intl.DateTimeFormat("en-US", {
-    timeZone: "America/Los_Angeles", hour: "numeric", minute: "2-digit", timeZoneName: "short",
-  }).format(new Date());
-}
 function renderTop() {
   if (!feed) return;
   const stale = Date.now() - feed.generated_at_ms > 45 * 60 * 1000;
@@ -256,23 +251,24 @@ function addDemo(data) {
 }
 
 async function poll() {
-  if (polling) return;
+  if (polling || document.hidden) return;
   polling = true;
   try {
-    const sep = feedUrl.includes("?") ? "&" : "?";
-    const res = await fetch(feedUrl + sep + "_t=" + Math.floor(Date.now() / 30000), { cache: "no-store" });
-    if (!res.ok) throw new Error("HTTP " + res.status);
-    const text = await res.text();
+    const text = await fetchFeed(feedUrl);
     if (text !== lastText) {
       const next = addDemo(JSON.parse(text));
       if (!Array.isArray(next.bots) || !Array.isArray(next.cloud_agents)) throw new Error("Invalid roster feed");
+      const signature = feedSignature(next);
       feed = next;
-      entries = buildEntries(feed);
-      reconcile(document.getElementById("rosterCore"), entries.filter((e) => e.type === "bot"));
-      reconcile(document.getElementById("rosterCloud"), entries.filter((e) => e.type === "cloud"));
+      if (signature !== lastContentSig) {
+        entries = buildEntries(feed);
+        reconcile(document.getElementById("rosterCore"), entries.filter((e) => e.type === "bot"));
+        reconcile(document.getElementById("rosterCloud"), entries.filter((e) => e.type === "cloud"));
+        applyFilters();
+        renderInspector();
+        lastContentSig = signature;
+      }
       lastText = text;
-      applyFilters();
-      renderInspector();
     }
     document.getElementById("rosterLoading").hidden = true;
     document.getElementById("rosterError").hidden = true;
@@ -286,7 +282,7 @@ async function poll() {
       document.getElementById("rosterError").hidden = false;
       root.setAttribute("aria-busy", "false");
     }
-    if (retries < 4 && !retryTimer) {
+    if (!document.hidden && retries < 4 && !retryTimer) {
       const delay = 800 * (retries + 1);
       retries++;
       retryTimer = setTimeout(() => { retryTimer = null; poll(); }, delay);
@@ -296,7 +292,7 @@ async function poll() {
   }
 }
 
-export function initRoster() {
+function initRoster() {
   const search = document.getElementById("rosterSearch");
   search.addEventListener("input", () => { query = search.value; applyFilters(); });
   const resetSearch = () => { search.value = ""; query = ""; applyFilters(); search.focus(); };
@@ -329,15 +325,12 @@ export function initRoster() {
       search.focus();
     }
   });
-  document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) poll();
-  });
   updateClock();
-  poll();
-  setInterval(() => { updateClock(); renderTop(); }, 10000);
-  setInterval(poll, pollMs);
+  startPolling(poll, pollMs);
+  setInterval(() => {
+    if (!document.hidden) { updateClock(); renderTop(); }
+  }, 10000);
 }
 
-const start = () => setTimeout(initRoster, 0);
-if (document.readyState === "complete") start();
-else window.addEventListener("load", start, { once: true });
+if (document.readyState === "complete") setTimeout(initRoster, 0);
+else window.addEventListener("load", () => setTimeout(initRoster, 0), { once: true });

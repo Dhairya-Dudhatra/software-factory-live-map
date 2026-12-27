@@ -1,5 +1,6 @@
 import { handoffsBetween, handoffById } from "./factory-flow-data.js";
-import { OFFICE_CAST } from "./office-cast.js?v=15";
+import { escapeHtml } from "./factory-inspector.js";
+import { OFFICE_CAST } from "./office-cast.js?v=16";
 import * as THREE from "https://esm.sh/three@0.170.0";
 import { OrbitControls } from "https://esm.sh/three@0.170.0/examples/jsm/controls/OrbitControls.js";
 import { GLTFLoader } from "https://esm.sh/three@0.170.0/examples/jsm/loaders/GLTFLoader.js";
@@ -64,6 +65,7 @@ function createDaylightPMREM(renderer) {
   envScene.add(floorBounce);
 
   const envRT = pmrem.fromScene(envScene, 0.04);
+  disposeObjectTree(envScene);
   pmrem.dispose();
   return envRT.texture;
 }
@@ -299,10 +301,160 @@ function createAmberPulseTexture() {
   return tex;
 }
 
-function disposeObjectTree(obj) {
-  obj.traverse((child) => {
-    if (child.geometry) child.geometry.dispose();
+const sharedResources = new WeakSet();
+const geometryCache = new Map();
+const materialCache = new Map();
+
+function sharedGeometry(Type, ...args) {
+  const key = Type.name + ":" + args.join(",");
+  let geometry = geometryCache.get(key);
+  if (!geometry) {
+    geometry = new Type(...args);
+    geometryCache.set(key, geometry);
+    sharedResources.add(geometry);
+  }
+  return geometry;
+}
+
+function sharedMaterial(Type, params) {
+  const key = Type.name + ":" + JSON.stringify(params, (k, v) => v?.isTexture ? v.uuid : v);
+  let material = materialCache.get(key);
+  if (!material) {
+    material = new Type(params);
+    materialCache.set(key, material);
+    sharedResources.add(material);
+  }
+  return material;
+}
+
+function arcMaterial(state) {
+  return sharedMaterial(THREE.MeshBasicMaterial, {
+    color: state === 1 ? 0xd97706 : 0xb87a35,
+    transparent: true,
+    opacity: state === 0 ? 0.42 : state === 1 ? 0.92 : 0.10,
+    depthWrite: false,
   });
+}
+
+const styleCache = new WeakMap();
+
+function setStyle(el, prop, value) {
+  let cache = styleCache.get(el);
+  if (!cache) {
+    cache = Object.create(null);
+    styleCache.set(el, cache);
+  }
+  if (cache[prop] === value) return;
+  cache[prop] = value;
+  el.style[prop] = value;
+}
+
+function disposeObjectTree(obj) {
+  if (obj.userData.sharedModel) return;
+  if (obj.geometry && !obj.isSprite && !sharedResources.has(obj.geometry)) obj.geometry.dispose();
+  const materials = Array.isArray(obj.material) ? obj.material : obj.material ? [obj.material] : [];
+  for (const material of materials) {
+    if (!sharedResources.has(material)) material.dispose();
+  }
+  for (const child of obj.children) disposeObjectTree(child);
+}
+
+function clearGroup(group) {
+  for (const child of [...group.children]) {
+    disposeObjectTree(child);
+    group.remove(child);
+  }
+}
+
+// Merge static opaque office props by material and shadow settings.
+function batchStaticGroup(group) {
+  group.updateMatrixWorld(true);
+  const inverse = new THREE.Matrix4().copy(group.matrixWorld).invert();
+  const buckets = new Map();
+  group.traverse((obj) => {
+    if (!obj.isMesh || obj.isSkinnedMesh || Array.isArray(obj.material)) return;
+    const material = obj.material;
+    const geometry = obj.geometry;
+    if (!material || material.transparent || !material.visible) return;
+    if (!geometry.attributes.position || !geometry.attributes.normal || !geometry.attributes.uv) return;
+    const key = material.uuid + ":" + obj.castShadow + ":" + obj.receiveShadow + ":" + obj.renderOrder;
+    if (!buckets.has(key)) buckets.set(key, []);
+    buckets.get(key).push(obj);
+  });
+
+  const p = new THREE.Vector3();
+  const n = new THREE.Vector3();
+  const matrix = new THREE.Matrix4();
+  const normalMatrix = new THREE.Matrix3();
+
+  for (const meshes of buckets.values()) {
+    if (meshes.length < 2) continue;
+    let vertexCount = 0;
+    let indexCount = 0;
+    for (const mesh of meshes) {
+      const g = mesh.geometry;
+      vertexCount += g.attributes.position.count;
+      indexCount += g.index ? g.index.count : g.attributes.position.count;
+    }
+    const positions = new Float32Array(vertexCount * 3);
+    const normals = new Float32Array(vertexCount * 3);
+    const uvs = new Float32Array(vertexCount * 2);
+    const indices = vertexCount > 65535 ? new Uint32Array(indexCount) : new Uint16Array(indexCount);
+    let vo = 0;
+    let io = 0;
+    for (const mesh of meshes) {
+      const g = mesh.geometry;
+      const { position, normal, uv } = g.attributes;
+      matrix.multiplyMatrices(inverse, mesh.matrixWorld);
+      normalMatrix.getNormalMatrix(matrix);
+      for (let i = 0; i < position.count; i++) {
+        p.fromBufferAttribute(position, i).applyMatrix4(matrix);
+        n.fromBufferAttribute(normal, i).applyMatrix3(normalMatrix).normalize();
+        p.toArray(positions, (vo + i) * 3);
+        n.toArray(normals, (vo + i) * 3);
+        uvs[(vo + i) * 2] = uv.getX(i);
+        uvs[(vo + i) * 2 + 1] = uv.getY(i);
+      }
+      const count = g.index ? g.index.count : position.count;
+      const flip = matrix.determinant() < 0;
+      for (let i = 0; i < count; i += 3) {
+        const a = g.index ? g.index.getX(i) : i;
+        const b = g.index ? g.index.getX(i + 1) : i + 1;
+        const c = g.index ? g.index.getX(i + 2) : i + 2;
+        indices[io++] = vo + a;
+        indices[io++] = vo + (flip ? c : b);
+        indices[io++] = vo + (flip ? b : c);
+      }
+      vo += position.count;
+    }
+    const merged = new THREE.BufferGeometry();
+    merged.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+    merged.setAttribute("normal", new THREE.BufferAttribute(normals, 3));
+    merged.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
+    merged.setIndex(new THREE.BufferAttribute(indices, 1));
+    merged.computeBoundingSphere();
+    merged.computeBoundingBox();
+    const first = meshes[0];
+    const batch = new THREE.Mesh(merged, first.material);
+    batch.castShadow = first.castShadow;
+    batch.receiveShadow = first.receiveShadow;
+    batch.renderOrder = first.renderOrder;
+    group.add(batch);
+    for (const mesh of meshes) {
+      mesh.removeFromParent();
+      if (!sharedResources.has(mesh.geometry)) mesh.geometry.dispose();
+    }
+  }
+
+  const freeze = (obj) => {
+    for (const child of [...obj.children]) {
+      freeze(child);
+      if (!child.isMesh && !child.isSprite && !child.isLight && child.children.length === 0) child.removeFromParent();
+    }
+    obj.updateMatrix();
+    obj.matrixAutoUpdate = false;
+  };
+  freeze(group);
 }
 
 /* ============================================================================
@@ -328,6 +480,19 @@ export class OrbitalStudio3D {
     this.downPos = { x: 0, y: 0 };
     this.gltfLoader = new GLTFLoader();
     this.modelCache = new Map();
+    this.initialRender = new Promise((resolve) => { this._resolveInitialRender = resolve; });
+    this._modelBounds = new WeakMap();
+    this._scratch = new THREE.Vector3();
+    this._visibleLabels = [];
+    this._frame = () => this._animate();
+    this._raf = 0;
+    this._cloudSig = null;
+    this._labelObserver = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        const st = this.stations.get(entry.target.dataset.key);
+        if (st && st.el === entry.target) st._sizeDirty = true;
+      }
+    });
     this._pendingModels = 0;
     this._loadedModelCount = 0;
     this._contactShadowTex = createContactShadowTexture();
@@ -347,6 +512,7 @@ export class OrbitalStudio3D {
 
     this._initScene();
     this._buildMaterials();
+    for (const material of Object.values(this.mat)) sharedResources.add(material);
     this.root = new THREE.Group();
     this.scene.add(this.root);
 
@@ -628,7 +794,6 @@ export class OrbitalStudio3D {
     this.coreAnchors = {
       // David Wallace — Back-center/top Conference Room corner (-halfW, -halfD)
       cosPos: new THREE.Vector3(-halfW + 3.05, 0, -halfD + 1.55),
-      cosConfCenter: new THREE.Vector3(-halfW + 3.3, 0, -halfD + 2.35),
       // Michael Scott — Back-left glass-walled Regional Manager's Office (along X = -halfW)
       elPos: new THREE.Vector3(-halfW + 1.32, 0, -halfD + 5.75),
       // Creed Bratton — Back-right Quality Assurance corner (along Z = -halfD)
@@ -637,7 +802,9 @@ export class OrbitalStudio3D {
 
     // Rebuild room architecture & bullpen clumps
     this._rebuildArchitecture(halfW, halfD);
-    this._rebuildBullpenClumps(clumpCount, cols, rows, halfW, halfD);
+    this._rebuildBullpenClumps(clumpCount, cols, rows);
+    batchStaticGroup(this.architectureGroup);
+    batchStaticGroup(this.bullpenGroup);
 
     // Pull default camera back gracefully as bullpen expands
     const scaleFactor = Math.max(1.0, Math.max(this.roomW / 13.8, this.roomD / 12.6));
@@ -666,10 +833,7 @@ export class OrbitalStudio3D {
    * ========================================================================== */
 
   _rebuildArchitecture(halfW, halfD) {
-    while (this.architectureGroup.children.length > 0) {
-      const child = this.architectureGroup.children.pop();
-      disposeObjectTree(child);
-    }
+    clearGroup(this.architectureGroup);
 
     const g = this.architectureGroup;
     const wallH = 3.05;
@@ -678,7 +842,7 @@ export class OrbitalStudio3D {
 
     // 1. Floor slab & Scranton slate-blue carpet
     const floor = new THREE.Mesh(
-      new THREE.BoxGeometry(this.roomW, 0.16, this.roomD),
+      sharedGeometry(THREE.BoxGeometry, this.roomW, 0.16, this.roomD),
       this.mat.carpet
     );
     floor.position.set(0, -0.08, 0);
@@ -687,7 +851,7 @@ export class OrbitalStudio3D {
 
     // Subtle cutaway plinth under floor
     const plinth = new THREE.Mesh(
-      new THREE.BoxGeometry(this.roomW + wallT * 2, 0.14, this.roomD + wallT * 2),
+      sharedGeometry(THREE.BoxGeometry, this.roomW + wallT * 2, 0.14, this.roomD + wallT * 2),
       this.mat.wallCutRim
     );
     plinth.position.set(0, -0.21, 0);
@@ -696,8 +860,8 @@ export class OrbitalStudio3D {
 
     // Soft grounded shadow halo around cutaway diorama
     const dioramaShadow = new THREE.Mesh(
-      new THREE.PlaneGeometry(this.roomW + 4.2, this.roomD + 4.2),
-      new THREE.MeshBasicMaterial({
+      sharedGeometry(THREE.PlaneGeometry, this.roomW + 4.2, this.roomD + 4.2),
+      sharedMaterial(THREE.MeshBasicMaterial, {
         map: this._contactShadowTex,
         transparent: true,
         opacity: 0.42,
@@ -710,7 +874,7 @@ export class OrbitalStudio3D {
 
     // 2. Back-left full wall (X = -halfW)
     const leftWall = new THREE.Mesh(
-      new THREE.BoxGeometry(wallT, wallH, this.roomD + wallT * 2),
+      sharedGeometry(THREE.BoxGeometry, wallT, wallH, this.roomD + wallT * 2),
       this.mat.wallPlaster
     );
     leftWall.position.set(-halfW - wallT / 2, wallH / 2 - 0.16, 0);
@@ -719,7 +883,7 @@ export class OrbitalStudio3D {
     g.add(leftWall);
 
     const leftWallCap = new THREE.Mesh(
-      new THREE.BoxGeometry(wallT + 0.01, 0.04, this.roomD + wallT * 2 + 0.01),
+      sharedGeometry(THREE.BoxGeometry, wallT + 0.01, 0.04, this.roomD + wallT * 2 + 0.01),
       this.mat.wallCutRim
     );
     leftWallCap.position.set(-halfW - wallT / 2, wallH - 0.15, 0);
@@ -727,7 +891,7 @@ export class OrbitalStudio3D {
 
     // 3. Back-right full wall (Z = -halfD)
     const backWall = new THREE.Mesh(
-      new THREE.BoxGeometry(this.roomW + wallT * 2, wallH, wallT),
+      sharedGeometry(THREE.BoxGeometry, this.roomW + wallT * 2, wallH, wallT),
       this.mat.wallPlaster
     );
     backWall.position.set(0, wallH / 2 - 0.16, -halfD - wallT / 2);
@@ -736,7 +900,7 @@ export class OrbitalStudio3D {
     g.add(backWall);
 
     const backWallCap = new THREE.Mesh(
-      new THREE.BoxGeometry(this.roomW + wallT * 2 + 0.01, 0.04, wallT + 0.01),
+      sharedGeometry(THREE.BoxGeometry, this.roomW + wallT * 2 + 0.01, 0.04, wallT + 0.01),
       this.mat.wallCutRim
     );
     backWallCap.position.set(0, wallH - 0.15, -halfD - wallT / 2);
@@ -744,7 +908,7 @@ export class OrbitalStudio3D {
 
     // 4. Low cutaway walls on the front-right (X = +halfW) and front-left (Z = +halfD)
     const frontWall = new THREE.Mesh(
-      new THREE.BoxGeometry(this.roomW + wallT * 2, lowWallH, wallT),
+      sharedGeometry(THREE.BoxGeometry, this.roomW + wallT * 2, lowWallH, wallT),
       this.mat.wallCutRim
     );
     frontWall.position.set(0, lowWallH / 2 - 0.16, halfD + wallT / 2);
@@ -752,7 +916,7 @@ export class OrbitalStudio3D {
     g.add(frontWall);
 
     const rightWall = new THREE.Mesh(
-      new THREE.BoxGeometry(wallT, lowWallH, this.roomD + wallT * 2),
+      sharedGeometry(THREE.BoxGeometry, wallT, lowWallH, this.roomD + wallT * 2),
       this.mat.wallCutRim
     );
     rightWall.position.set(halfW + wallT / 2, lowWallH / 2 - 0.16, 0);
@@ -761,14 +925,14 @@ export class OrbitalStudio3D {
 
     // Baseboards along the two full walls
     const baseLeft = new THREE.Mesh(
-      new THREE.BoxGeometry(0.03, 0.12, this.roomD),
+      sharedGeometry(THREE.BoxGeometry, 0.03, 0.12, this.roomD),
       this.mat.baseboard
     );
     baseLeft.position.set(-halfW + 0.015, 0.06, 0);
     g.add(baseLeft);
 
     const baseBack = new THREE.Mesh(
-      new THREE.BoxGeometry(this.roomW, 0.12, 0.03),
+      sharedGeometry(THREE.BoxGeometry, this.roomW, 0.12, 0.03),
       this.mat.baseboard
     );
     baseBack.position.set(0, 0.06, -halfD + 0.015);
@@ -798,22 +962,22 @@ export class OrbitalStudio3D {
     wg.rotation.y = rotY;
 
     // Bright daylight pane
-    const pane = new THREE.Mesh(new THREE.PlaneGeometry(w, h), this.mat.windowSky);
+    const pane = new THREE.Mesh(sharedGeometry(THREE.PlaneGeometry, w, h), this.mat.windowSky);
     pane.position.z = 0.015;
     wg.add(pane);
 
     // Aluminum outer frame
     const frameT = 0.06;
-    const topBar = new THREE.Mesh(new THREE.BoxGeometry(w + frameT * 2, frameT, 0.07), this.mat.aluminum);
+    const topBar = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, w + frameT * 2, frameT, 0.07), this.mat.aluminum);
     topBar.position.set(0, h / 2 + frameT / 2, 0.03);
     wg.add(topBar);
 
-    const botBar = new THREE.Mesh(new THREE.BoxGeometry(w + frameT * 2, frameT * 1.2, 0.10), this.mat.aluminum);
+    const botBar = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, w + frameT * 2, frameT * 1.2, 0.10), this.mat.aluminum);
     botBar.position.set(0, -h / 2 - frameT / 2, 0.04);
     wg.add(botBar);
 
     for (const sx of [-w / 2 - frameT / 2, 0, w / 2 + frameT / 2]) {
-      const post = new THREE.Mesh(new THREE.BoxGeometry(frameT, h + frameT, 0.07), this.mat.aluminum);
+      const post = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, frameT, h + frameT, 0.07), this.mat.aluminum);
       post.position.set(sx, 0, 0.03);
       wg.add(post);
     }
@@ -823,7 +987,7 @@ export class OrbitalStudio3D {
     const blindH = h * 0.62;
     for (let i = 0; i < slatCount; i++) {
       const sy = h / 2 - 0.06 - (i / slatCount) * blindH;
-      const slat = new THREE.Mesh(new THREE.BoxGeometry(w - 0.08, 0.014, 0.042), this.mat.woodBlind);
+      const slat = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, w - 0.08, 0.014, 0.042), this.mat.woodBlind);
       slat.position.set(0, sy, 0.055);
       slat.rotation.x = 0.35;
       wg.add(slat);
@@ -843,7 +1007,7 @@ export class OrbitalStudio3D {
     pg.rotation.y = angle;
 
     // Top aluminum header rail spans full length
-    const topRail = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.06, totalLen), this.mat.aluminum);
+    const topRail = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, 0.055, 0.06, totalLen), this.mat.aluminum);
     topRail.position.set(0, height, totalLen / 2);
     pg.add(topRail);
 
@@ -860,17 +1024,17 @@ export class OrbitalStudio3D {
       const mid = (s0 + s1) / 2;
 
       // Bottom aluminum track
-      const botRail = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.055, segLen), this.mat.aluminum);
+      const botRail = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, 0.055, 0.055, segLen), this.mat.aluminum);
       botRail.position.set(0, 0.0275, mid);
       pg.add(botRail);
 
       // Mid chair-rail transom bar
-      const midRail = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.032, segLen), this.mat.aluminum);
+      const midRail = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, 0.04, 0.032, segLen), this.mat.aluminum);
       midRail.position.set(0, 0.96, mid);
       pg.add(midRail);
 
       // Glass sheet
-      const glass = new THREE.Mesh(new THREE.BoxGeometry(0.016, height - 0.08, segLen - 0.04), this.mat.glassPartition);
+      const glass = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, 0.016, height - 0.08, segLen - 0.04), this.mat.glassPartition);
       glass.position.set(0, height / 2, mid);
       pg.add(glass);
 
@@ -878,7 +1042,7 @@ export class OrbitalStudio3D {
       const panels = Math.max(1, Math.round(segLen / 1.25));
       for (let i = 0; i <= panels; i++) {
         const mz = s0 + (i / panels) * segLen;
-        const post = new THREE.Mesh(new THREE.BoxGeometry(0.05, height, 0.05), this.mat.aluminum);
+        const post = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, 0.05, height, 0.05), this.mat.aluminum);
         post.position.set(0, height / 2, mz);
         pg.add(post);
       }
@@ -892,20 +1056,20 @@ export class OrbitalStudio3D {
     const fabricMat = isExecutive ? this.mat.charcoalPlastic : this.mat.chairBlue;
 
     // 5-star caster base
-    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.035, 0.36, 10), this.mat.charcoalPlastic);
+    const stem = new THREE.Mesh(sharedGeometry(THREE.CylinderGeometry, 0.03, 0.035, 0.36, 10), this.mat.charcoalPlastic);
     stem.position.y = 0.22;
     cg.add(stem);
 
     for (let i = 0; i < 5; i++) {
       const a = (i / 5) * Math.PI * 2;
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.028, 0.26), this.mat.charcoalPlastic);
+      const leg = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, 0.032, 0.028, 0.26), this.mat.charcoalPlastic);
       leg.position.set(Math.sin(a) * 0.13, 0.055, Math.cos(a) * 0.13);
       leg.rotation.y = a;
       cg.add(leg);
     }
 
     // Seat cushion
-    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.075, 0.44), fabricMat);
+    const seat = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, 0.46, 0.075, 0.44), fabricMat);
     seat.position.y = 0.43;
     seat.castShadow = true;
     seat.receiveShadow = true;
@@ -913,7 +1077,7 @@ export class OrbitalStudio3D {
 
     // Backrest
     const backH = isExecutive ? 0.62 : 0.46;
-    const back = new THREE.Mesh(new THREE.BoxGeometry(0.44, backH, 0.07), fabricMat);
+    const back = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, 0.44, backH, 0.07), fabricMat);
     back.position.set(0, 0.46 + backH / 2, -0.20);
     back.rotation.x = -0.10;
     back.castShadow = true;
@@ -921,10 +1085,10 @@ export class OrbitalStudio3D {
 
     // Armrests
     for (const sx of [-0.24, 0.24]) {
-      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.035, 0.30), this.mat.charcoalPlastic);
+      const arm = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, 0.04, 0.035, 0.30), this.mat.charcoalPlastic);
       arm.position.set(sx, 0.60, -0.02);
       cg.add(arm);
-      const armPost = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.16, 0.03), this.mat.charcoalPlastic);
+      const armPost = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, 0.03, 0.16, 0.03), this.mat.charcoalPlastic);
       armPost.position.set(sx, 0.51, -0.02);
       cg.add(armPost);
     }
@@ -936,13 +1100,13 @@ export class OrbitalStudio3D {
     const pg = new THREE.Group();
     pg.scale.setScalar(scale);
 
-    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.16, 0.38, 16), this.mat.plantPot);
+    const pot = new THREE.Mesh(sharedGeometry(THREE.CylinderGeometry, 0.22, 0.16, 0.38, 16), this.mat.plantPot);
     pot.position.y = 0.19;
     pot.castShadow = true;
     pot.receiveShadow = true;
     pg.add(pot);
 
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.045, 0.65, 8), this.mat.trunkWood);
+    const trunk = new THREE.Mesh(sharedGeometry(THREE.CylinderGeometry, 0.032, 0.045, 0.65, 8), this.mat.trunkWood);
     trunk.position.y = 0.62;
     trunk.castShadow = true;
     pg.add(trunk);
@@ -957,7 +1121,7 @@ export class OrbitalStudio3D {
     ];
     clusterOffsets.forEach(([x, y, z, r], idx) => {
       const leaf = new THREE.Mesh(
-        new THREE.DodecahedronGeometry(r, 1),
+        sharedGeometry(THREE.DodecahedronGeometry, r, 1),
         idx % 2 === 0 ? this.mat.leafGreen : this.mat.leafLight
       );
       leaf.position.set(x, y, z);
@@ -972,34 +1136,34 @@ export class OrbitalStudio3D {
     const mg = new THREE.Group();
 
     // Stand base + neck
-    const base = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.018, 0.16), this.mat.charcoalPlastic);
+    const base = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, 0.22, 0.018, 0.16), this.mat.charcoalPlastic);
     base.position.y = 0.009;
     mg.add(base);
 
-    const neck = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.16, 0.035), this.mat.charcoalPlastic);
+    const neck = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, 0.045, 0.16, 0.035), this.mat.charcoalPlastic);
     neck.position.set(0, 0.09, -0.02);
     mg.add(neck);
 
     // Bezel
-    const bezel = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.34, 0.032), this.mat.charcoalPlastic);
+    const bezel = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, 0.56, 0.34, 0.032), this.mat.charcoalPlastic);
     bezel.position.set(0, 0.30, 0);
     bezel.castShadow = true;
     mg.add(bezel);
 
     // Screen
     const screen = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.51, 0.29),
+      sharedGeometry(THREE.PlaneGeometry, 0.51, 0.29),
       isLgtm ? this.mat.lgtmScreen : this.mat.monitorScreen
     );
     screen.position.set(0, 0.30, 0.018);
     mg.add(screen);
 
     // Keyboard & mouse in front
-    const kb = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.014, 0.13), this.mat.charcoalPlastic);
+    const kb = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, 0.38, 0.014, 0.13), this.mat.charcoalPlastic);
     kb.position.set(0, 0.007, 0.22);
     mg.add(kb);
 
-    const mouse = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.016, 0.085), this.mat.charcoalPlastic);
+    const mouse = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, 0.055, 0.016, 0.085), this.mat.charcoalPlastic);
     mouse.position.set(0.26, 0.008, 0.22);
     mg.add(mouse);
 
@@ -1008,17 +1172,17 @@ export class OrbitalStudio3D {
 
   _createDeskPhone() {
     const pg = new THREE.Group();
-    const body = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.05, 0.17), this.mat.charcoalPlastic);
+    const body = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, 0.16, 0.05, 0.17), this.mat.charcoalPlastic);
     body.position.y = 0.025;
     pg.add(body);
-    const handset = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.035, 0.18), this.mat.charcoalPlastic);
+    const handset = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, 0.045, 0.035, 0.18), this.mat.charcoalPlastic);
     handset.position.set(-0.05, 0.06, 0);
     pg.add(handset);
     return pg;
   }
 
   _createPaperStack(h = 0.055) {
-    const st = new THREE.Mesh(new THREE.BoxGeometry(0.22, h, 0.28), this.mat.paperWhite);
+    const st = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, 0.22, h, 0.28), this.mat.paperWhite);
     st.position.y = h / 2;
     st.castShadow = true;
     return st;
@@ -1039,7 +1203,7 @@ export class OrbitalStudio3D {
     const tableD = 1.32;
     const tableH = 0.74;
 
-    const top = new THREE.Mesh(new THREE.BoxGeometry(tableW, 0.065, tableD), this.mat.honeyOak);
+    const top = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, tableW, 0.065, tableD), this.mat.honeyOak);
     top.position.set(cx, tableH, cz);
     top.castShadow = true;
     top.receiveShadow = true;
@@ -1047,19 +1211,19 @@ export class OrbitalStudio3D {
 
     // Two slab pedestal legs
     for (const sx of [-0.72, 0.72]) {
-      const ped = new THREE.Mesh(new THREE.BoxGeometry(0.14, tableH - 0.04, 0.72), this.mat.honeyOakDark);
+      const ped = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, 0.14, tableH - 0.04, 0.72), this.mat.honeyOakDark);
       ped.position.set(cx + sx, (tableH - 0.04) / 2, cz);
       ped.castShadow = true;
       parent.add(ped);
     }
 
     // Notepad & coffee cup on conference table
-    const pad = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.015, 0.32), this.mat.paperWhite);
+    const pad = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, 0.26, 0.015, 0.32), this.mat.paperWhite);
     pad.position.set(cx - 0.55, tableH + 0.04, cz - 0.15);
     pad.rotation.y = 0.14;
     parent.add(pad);
 
-    const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.036, 0.09, 14), this.mat.paperWhite);
+    const cup = new THREE.Mesh(sharedGeometry(THREE.CylinderGeometry, 0.04, 0.036, 0.09, 14), this.mat.paperWhite);
     cup.position.set(cx + 0.45, tableH + 0.075, cz - 0.18);
     parent.add(cup);
 
@@ -1098,26 +1262,26 @@ export class OrbitalStudio3D {
     this._addGlassPartition(parent, -halfW, zEnd, xEnd, zEnd, 2.65, null);
 
     // MICHAEL SCOTT / REGIONAL MANAGER plaque on back-left wall
-    const plaqueFrame = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.62, 1.56), this.mat.charcoalPlastic);
+    const plaqueFrame = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, 0.05, 0.62, 1.56), this.mat.charcoalPlastic);
     plaqueFrame.position.set(-halfW + 0.03, 2.18, zStart + 1.85);
     parent.add(plaqueFrame);
 
-    const plaqueFace = new THREE.Mesh(new THREE.PlaneGeometry(1.48, 0.54), this.mat.michaelPlaque);
+    const plaqueFace = new THREE.Mesh(sharedGeometry(THREE.PlaneGeometry, 1.48, 0.54), this.mat.michaelPlaque);
     plaqueFace.position.set(-halfW + 0.06, 2.18, zStart + 1.85);
     plaqueFace.rotation.y = Math.PI / 2;
     parent.add(plaqueFace);
 
     // Framed certificate beside plaque
-    const cert = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.52, 0.40), this.mat.charcoalPlastic);
+    const cert = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, 0.04, 0.52, 0.40), this.mat.charcoalPlastic);
     cert.position.set(-halfW + 0.03, 2.14, zStart + 0.62);
     parent.add(cert);
-    const certPaper = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.44), this.mat.paperWhite);
+    const certPaper = new THREE.Mesh(sharedGeometry(THREE.PlaneGeometry, 0.32, 0.44), this.mat.paperWhite);
     certPaper.position.set(-halfW + 0.055, 2.14, zStart + 0.62);
     certPaper.rotation.y = Math.PI / 2;
     parent.add(certPaper);
 
     // Credenza behind Michael's desk
-    const credenza = new THREE.Mesh(new THREE.BoxGeometry(0.50, 0.72, 2.15), this.mat.honeyOakDark);
+    const credenza = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, 0.50, 0.72, 2.15), this.mat.honeyOakDark);
     credenza.position.set(-halfW + 0.30, 0.36, zStart + 1.85);
     credenza.castShadow = true;
     credenza.receiveShadow = true;
@@ -1128,19 +1292,19 @@ export class OrbitalStudio3D {
     const deskZ = zStart + 1.72;
     const deskH = 0.74;
 
-    const deskTop = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.055, 1.76), this.mat.honeyOak);
+    const deskTop = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, 0.86, 0.055, 1.76), this.mat.honeyOak);
     deskTop.position.set(deskX, deskH, deskZ);
     deskTop.castShadow = true;
     deskTop.receiveShadow = true;
     parent.add(deskTop);
 
     // Modesty panel & dual drawer pedestals
-    const modesty = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.66, 1.66), this.mat.honeyOakDark);
+    const modesty = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, 0.04, 0.66, 1.66), this.mat.honeyOakDark);
     modesty.position.set(deskX + 0.36, 0.35, deskZ);
     parent.add(modesty);
 
     for (const sz of [-0.62, 0.62]) {
-      const ped = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.70, 0.44), this.mat.honeyOakDark);
+      const ped = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, 0.76, 0.70, 0.44), this.mat.honeyOakDark);
       ped.position.set(deskX, 0.35, deskZ + sz);
       ped.castShadow = true;
       parent.add(ped);
@@ -1158,12 +1322,12 @@ export class OrbitalStudio3D {
     parent.add(phone);
 
     // World's Best Boss mug
-    const mug = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.038, 0.095, 16), this.mat.paperWhite);
+    const mug = new THREE.Mesh(sharedGeometry(THREE.CylinderGeometry, 0.042, 0.038, 0.095, 16), this.mat.paperWhite);
     mug.position.set(deskX + 0.14, deskH + 0.075, deskZ - 0.28);
     parent.add(mug);
 
     // Small grey filing cabinet in corner
-    const smallCab = new THREE.Mesh(new THREE.BoxGeometry(0.50, 0.74, 0.46), this.mat.metalCabinet);
+    const smallCab = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, 0.50, 0.74, 0.46), this.mat.metalCabinet);
     smallCab.position.set(-halfW + 0.36, 0.37, zStart + 0.36);
     smallCab.castShadow = true;
     parent.add(smallCab);
@@ -1173,16 +1337,16 @@ export class OrbitalStudio3D {
     // Wooden coat rack near back-left foreground
     const rackX = -halfW + 0.55;
     const rackZ = halfD - 2.35;
-    const rackPole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.035, 1.72, 10), this.mat.trunkWood);
+    const rackPole = new THREE.Mesh(sharedGeometry(THREE.CylinderGeometry, 0.03, 0.035, 1.72, 10), this.mat.trunkWood);
     rackPole.position.set(rackX, 0.86, rackZ);
     rackPole.castShadow = true;
     parent.add(rackPole);
-    const rackBase = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 0.05, 12), this.mat.trunkWood);
+    const rackBase = new THREE.Mesh(sharedGeometry(THREE.CylinderGeometry, 0.22, 0.26, 0.05, 12), this.mat.trunkWood);
     rackBase.position.set(rackX, 0.025, rackZ);
     parent.add(rackBase);
     for (let i = 0; i < 4; i++) {
       const a = (i / 4) * Math.PI * 2;
-      const hook = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.22, 6), this.mat.trunkWood);
+      const hook = new THREE.Mesh(sharedGeometry(THREE.CylinderGeometry, 0.014, 0.014, 0.22, 6), this.mat.trunkWood);
       hook.position.set(rackX + Math.sin(a) * 0.08, 1.62, rackZ + Math.cos(a) * 0.08);
       hook.rotation.z = Math.sin(a) * 0.65;
       hook.rotation.x = -Math.cos(a) * 0.65;
@@ -1192,12 +1356,12 @@ export class OrbitalStudio3D {
     // Water cooler with translucent blue jug
     const wcX = -halfW + 0.55;
     const wcZ = halfD - 3.35;
-    const wcBody = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.96, 0.42), this.mat.copierWhite);
+    const wcBody = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, 0.42, 0.96, 0.42), this.mat.copierWhite);
     wcBody.position.set(wcX, 0.48, wcZ);
     wcBody.castShadow = true;
     parent.add(wcBody);
 
-    const jug = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.44, 18), this.mat.waterJug);
+    const jug = new THREE.Mesh(sharedGeometry(THREE.CylinderGeometry, 0.16, 0.16, 0.44, 18), this.mat.waterJug);
     jug.position.set(wcX, 1.18, wcZ);
     parent.add(jug);
 
@@ -1209,17 +1373,17 @@ export class OrbitalStudio3D {
     // Multifunction office copier/printer
     const cpX = -halfW + 0.85;
     const cpZ = halfD - 1.18;
-    const cpBase = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.82, 0.72), this.mat.copierWhite);
+    const cpBase = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, 0.76, 0.82, 0.72), this.mat.copierWhite);
     cpBase.position.set(cpX, 0.41, cpZ);
     cpBase.castShadow = true;
     cpBase.receiveShadow = true;
     parent.add(cpBase);
 
-    const cpTop = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.12, 0.68), this.mat.dividerTrim);
+    const cpTop = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, 0.74, 0.12, 0.68), this.mat.dividerTrim);
     cpTop.position.set(cpX, 0.88, cpZ);
     parent.add(cpTop);
 
-    const cpPanel = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.04, 0.16), this.mat.charcoalPlastic);
+    const cpPanel = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, 0.28, 0.04, 0.16), this.mat.charcoalPlastic);
     cpPanel.position.set(cpX + 0.24, 0.95, cpZ + 0.20);
     cpPanel.rotation.z = -0.25;
     parent.add(cpPanel);
@@ -1260,14 +1424,14 @@ export class OrbitalStudio3D {
     recGroup.add(recChair);
 
     // Colorful candy bowl on reception counter
-    const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.09, 0.09, 16), this.mat.paperWhite);
+    const bowl = new THREE.Mesh(sharedGeometry(THREE.CylinderGeometry, 0.14, 0.09, 0.09, 16), this.mat.paperWhite);
     bowl.position.set(0.88, 1.08, -0.68);
     recGroup.add(bowl);
     const candyColors = [0xe53e3e, 0x3182ce, 0xecc94b, 0x38a169, 0xed8936];
     candyColors.forEach((col, i) => {
       const c = new THREE.Mesh(
-        new THREE.SphereGeometry(0.032, 8, 8),
-        new THREE.MeshStandardMaterial({ color: col, roughness: 0.35 })
+        sharedGeometry(THREE.SphereGeometry, 0.032, 8, 8),
+        sharedMaterial(THREE.MeshStandardMaterial, { color: col, roughness: 0.35 })
       );
       const a = (i / candyColors.length) * Math.PI * 2;
       c.position.set(0.88 + Math.cos(a) * 0.055, 1.13, -0.68 + Math.sin(a) * 0.055);
@@ -1279,7 +1443,7 @@ export class OrbitalStudio3D {
 
   _buildCreedCorner(parent, halfW, halfD) {
     // Tall grey filing cabinet + binders on top
-    const tallCab = new THREE.Mesh(new THREE.BoxGeometry(0.76, 1.48, 0.56), this.mat.metalCabinet);
+    const tallCab = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, 0.76, 1.48, 0.56), this.mat.metalCabinet);
     tallCab.position.set(halfW - 3.35, 0.74, -halfD + 0.36);
     tallCab.castShadow = true;
     tallCab.receiveShadow = true;
@@ -1289,26 +1453,26 @@ export class OrbitalStudio3D {
     const binderColors = [0x2b4c7e, 0x2f6f4e, 0x8b3a3a, 0x3d4852];
     binderColors.forEach((col, i) => {
       const b = new THREE.Mesh(
-        new THREE.BoxGeometry(0.075, 0.28, 0.24),
-        new THREE.MeshStandardMaterial({ color: col, roughness: 0.6 })
+        sharedGeometry(THREE.BoxGeometry, 0.075, 0.28, 0.24),
+        sharedMaterial(THREE.MeshStandardMaterial, { color: col, roughness: 0.6 })
       );
       b.position.set(halfW - 3.55 + i * 0.095, 1.62, -halfD + 0.36);
       parent.add(b);
     });
 
     // Low grey filing cabinet beside it
-    const lowCab = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.78, 0.54), this.mat.metalCabinet);
+    const lowCab = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, 1.18, 0.78, 0.54), this.mat.metalCabinet);
     lowCab.position.set(halfW - 1.32, 0.39, -halfD + 0.35);
     lowCab.castShadow = true;
     lowCab.receiveShadow = true;
     parent.add(lowCab);
 
     // Cork bulletin board with pinned paper notes above the low cabinet
-    const boardFrame = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.88, 0.05), this.mat.honeyOak);
+    const boardFrame = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, 1.36, 0.88, 0.05), this.mat.honeyOak);
     boardFrame.position.set(halfW - 1.42, 1.82, -halfD + 0.04);
     parent.add(boardFrame);
 
-    const boardCork = new THREE.Mesh(new THREE.BoxGeometry(1.26, 0.78, 0.055), this.mat.cork);
+    const boardCork = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, 1.26, 0.78, 0.055), this.mat.cork);
     boardCork.position.set(halfW - 1.42, 1.82, -halfD + 0.045);
     parent.add(boardCork);
 
@@ -1322,8 +1486,8 @@ export class OrbitalStudio3D {
     ];
     for (const [nx, ny, nw, nh, col] of notes) {
       const note = new THREE.Mesh(
-        new THREE.PlaneGeometry(nw, nh),
-        new THREE.MeshBasicMaterial({ color: col })
+        sharedGeometry(THREE.PlaneGeometry, nw, nh),
+        sharedMaterial(THREE.MeshBasicMaterial, { color: col })
       );
       note.position.set(halfW - 1.42 + nx, 1.82 + ny, -halfD + 0.08);
       parent.add(note);
@@ -1339,18 +1503,18 @@ export class OrbitalStudio3D {
     const dz = -halfD + 2.86;
     const deskH = 0.74;
 
-    const top = new THREE.Mesh(new THREE.BoxGeometry(1.88, 0.055, 0.88), this.mat.honeyOak);
+    const top = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, 1.88, 0.055, 0.88), this.mat.honeyOak);
     top.position.set(dx, deskH, dz);
     top.castShadow = true;
     top.receiveShadow = true;
     parent.add(top);
 
-    const modesty = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.66, 0.04), this.mat.honeyOakDark);
+    const modesty = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, 1.78, 0.66, 0.04), this.mat.honeyOakDark);
     modesty.position.set(dx, 0.35, dz + 0.36);
     parent.add(modesty);
 
     for (const sx of [-0.66, 0.66]) {
-      const ped = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.70, 0.78), this.mat.honeyOakDark);
+      const ped = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, 0.46, 0.70, 0.78), this.mat.honeyOakDark);
       ped.position.set(dx + sx, 0.35, dz);
       ped.castShadow = true;
       parent.add(ped);
@@ -1377,11 +1541,11 @@ export class OrbitalStudio3D {
     const tentGroup = new THREE.Group();
     tentGroup.position.set(dx + 0.56, deskH + 0.028, dz + 0.16);
     tentGroup.rotation.y = 0.28;
-    const tentFront = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.22), this.mat.qaTent);
+    const tentFront = new THREE.Mesh(sharedGeometry(THREE.PlaneGeometry, 0.36, 0.22), this.mat.qaTent);
     tentFront.position.set(0, 0.10, 0.048);
     tentFront.rotation.x = -0.35;
     tentGroup.add(tentFront);
-    const tentBack = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.22), this.mat.paperWhite);
+    const tentBack = new THREE.Mesh(sharedGeometry(THREE.PlaneGeometry, 0.36, 0.22), this.mat.paperWhite);
     tentBack.position.set(0, 0.10, -0.048);
     tentBack.rotation.y = Math.PI;
     tentBack.rotation.x = -0.35;
@@ -1403,23 +1567,23 @@ export class OrbitalStudio3D {
     const divH = 1.16;
 
     // Cross-shaped low grey fabric privacy dividers
-    const divLong = new THREE.Mesh(new THREE.BoxGeometry(deskW * 2 + 0.12, divH, 0.065), this.mat.dividerFabric);
+    const divLong = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, deskW * 2 + 0.12, divH, 0.065), this.mat.dividerFabric);
     divLong.position.set(0, divH / 2, 0);
     divLong.castShadow = true;
     divLong.receiveShadow = true;
     cg.add(divLong);
 
-    const divLongTrim = new THREE.Mesh(new THREE.BoxGeometry(deskW * 2 + 0.14, 0.035, 0.075), this.mat.dividerTrim);
+    const divLongTrim = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, deskW * 2 + 0.14, 0.035, 0.075), this.mat.dividerTrim);
     divLongTrim.position.set(0, divH + 0.015, 0);
     cg.add(divLongTrim);
 
-    const divCross = new THREE.Mesh(new THREE.BoxGeometry(0.065, divH, deskD * 2 + 0.12), this.mat.dividerFabric);
+    const divCross = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, 0.065, divH, deskD * 2 + 0.12), this.mat.dividerFabric);
     divCross.position.set(0, divH / 2, 0);
     divCross.castShadow = true;
     divCross.receiveShadow = true;
     cg.add(divCross);
 
-    const divCrossTrim = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.035, deskD * 2 + 0.14), this.mat.dividerTrim);
+    const divCrossTrim = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, 0.075, 0.035, deskD * 2 + 0.14), this.mat.dividerTrim);
     divCrossTrim.position.set(0, divH + 0.015, 0);
     cg.add(divCrossTrim);
 
@@ -1436,20 +1600,20 @@ export class OrbitalStudio3D {
       const bx = bay.sx * (deskW / 2 + 0.045);
       const bz = bay.sz * (deskD / 2 + 0.045);
 
-      const top = new THREE.Mesh(new THREE.BoxGeometry(deskW, 0.05, deskD), this.mat.honeyOak);
+      const top = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, deskW, 0.05, deskD), this.mat.honeyOak);
       top.position.set(bx, deskH, bz);
       top.castShadow = true;
       top.receiveShadow = true;
       cg.add(top);
 
       // Drawer pedestal on outer edge
-      const ped = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.70, deskD - 0.08), this.mat.honeyOakDark);
+      const ped = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, 0.42, 0.70, deskD - 0.08), this.mat.honeyOakDark);
       ped.position.set(bx + bay.sx * (deskW / 2 - 0.24), 0.35, bz);
       ped.castShadow = true;
       cg.add(ped);
 
       // Leg panel on inner edge
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.70, deskD - 0.10), this.mat.honeyOakDark);
+      const leg = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, 0.05, 0.70, deskD - 0.10), this.mat.honeyOakDark);
       leg.position.set(bx - bay.sx * (deskW / 2 - 0.06), 0.35, bz);
       cg.add(leg);
 
@@ -1487,11 +1651,8 @@ export class OrbitalStudio3D {
     return { group: cg, slots };
   }
 
-  _rebuildBullpenClumps(clumpCount, cols, rows, halfW, halfD) {
-    while (this.bullpenGroup.children.length > 0) {
-      const child = this.bullpenGroup.children.pop();
-      disposeObjectTree(child);
-    }
+  _rebuildBullpenClumps(clumpCount, cols, rows) {
+    clearGroup(this.bullpenGroup);
 
     this.bullpenSlots = [];
 
@@ -1522,6 +1683,7 @@ export class OrbitalStudio3D {
   _loadGLBCached(url) {
     if (!this.modelCache.has(url)) {
       const loadWithRetry = async () => {
+        await this.initialRender;
         for (let attempt = 0; ; attempt++) {
           try {
             return await this.gltfLoader.loadAsync(url);
@@ -1560,6 +1722,9 @@ export class OrbitalStudio3D {
         return gltf.scene;
       });
       this.modelCache.set(url, p);
+      p.catch(() => {
+        if (this.modelCache.get(url) === p) this.modelCache.delete(url);
+      });
     }
     return this.modelCache.get(url);
   }
@@ -1581,8 +1746,8 @@ export class OrbitalStudio3D {
     const group = new THREE.Group();
 
     const shadow = new THREE.Mesh(
-      new THREE.PlaneGeometry(contactRadius * 2.2, contactRadius * 2.2),
-      new THREE.MeshBasicMaterial({
+      sharedGeometry(THREE.PlaneGeometry, contactRadius * 2.2, contactRadius * 2.2),
+      sharedMaterial(THREE.MeshBasicMaterial, {
         map: this._contactShadowTex,
         transparent: true,
         opacity: 0.72,
@@ -1594,8 +1759,8 @@ export class OrbitalStudio3D {
     group.add(shadow);
 
     const hitbox = new THREE.Mesh(
-      new THREE.CylinderGeometry(hitboxRadius, hitboxRadius, targetHeight, 16),
-      new THREE.MeshBasicMaterial({ visible: false })
+      sharedGeometry(THREE.CylinderGeometry, hitboxRadius, hitboxRadius, targetHeight, 16),
+      sharedMaterial(THREE.MeshBasicMaterial, { visible: false })
     );
     hitbox.position.y = mountY + targetHeight * 0.5;
     group.add(hitbox);
@@ -1613,11 +1778,13 @@ export class OrbitalStudio3D {
         if (!group.parent) return;
 
         const clone = templateScene.clone(true);
-        const box = new THREE.Box3().setFromObject(clone);
-        const size = new THREE.Vector3();
-        const center = new THREE.Vector3();
-        box.getSize(size);
-        box.getCenter(center);
+        let bounds = this._modelBounds.get(templateScene);
+        if (!bounds) {
+          const box = new THREE.Box3().setFromObject(templateScene);
+          bounds = { box, size: box.getSize(new THREE.Vector3()), center: box.getCenter(new THREE.Vector3()) };
+          this._modelBounds.set(templateScene, bounds);
+        }
+        const { box, size, center } = bounds;
 
         const scale = size.y > 0.001 ? targetHeight / size.y : 1.0;
         clone.scale.setScalar(scale);
@@ -1635,13 +1802,13 @@ export class OrbitalStudio3D {
             if (pickMeta.pickId) {
               obj.userData.pickType = pickMeta.pickType;
               obj.userData.pickId = pickMeta.pickId;
-              obj.userData.quoteText = pickMeta.quoteText;
               obj.userData.charName = pickMeta.charName;
               this.pickables.push(obj);
             }
           }
         });
 
+        clone.userData.sharedModel = true;
         modelSlot.add(clone);
         this._loadedModelCount += 1;
       })
@@ -1677,7 +1844,6 @@ export class OrbitalStudio3D {
       "bot",
       cosCast.character,
       cosCast.botRole,
-      cosCast.quotes[0],
       this.cosRig.group,
       new THREE.Vector3(0, this.cosRig.topY + 0.28, 0),
       cosCast.accent
@@ -1699,7 +1865,6 @@ export class OrbitalStudio3D {
       "bot",
       elCast.character,
       elCast.botRole,
-      elCast.quotes[0],
       this.elRig.group,
       new THREE.Vector3(0, this.elRig.topY + 0.28, 0),
       elCast.accent
@@ -1721,7 +1886,6 @@ export class OrbitalStudio3D {
       "bot",
       prrCast.character,
       prrCast.botRole,
-      prrCast.quotes[0],
       this.prrRig.group,
       new THREE.Vector3(0, this.prrRig.topY + 0.28, 0),
       prrCast.accent
@@ -1746,13 +1910,12 @@ export class OrbitalStudio3D {
     if (prrSt) prrSt.labelWorldPos.copy(prrPos).add(new THREE.Vector3(0, this.prrRig.topY + 0.30, 0));
   }
 
-  _registerStation(id, type, name, statusText, quoteText, group, labelWorldPos, accentHex) {
+  _registerStation(id, type, name, statusText, group, labelWorldPos, accentHex) {
     const key = `${type}:${id}`;
     group.traverse((obj) => {
       if (obj.isMesh && !obj.userData.pickType) {
         obj.userData.pickType = type;
         obj.userData.pickId = id;
-        obj.userData.quoteText = quoteText;
         obj.userData.charName = name;
         this.pickables.push(obj);
       }
@@ -1768,6 +1931,7 @@ export class OrbitalStudio3D {
       this.onSelect(type, id);
     });
     this.labelLayer.appendChild(el);
+    this._labelObserver.observe(el);
 
     const leaderEl = document.createElement("span");
     leaderEl.className = "station-leader";
@@ -1778,7 +1942,6 @@ export class OrbitalStudio3D {
       type,
       name,
       statusText,
-      quoteText,
       group,
       labelWorldPos: labelWorldPos.clone(),
       el,
@@ -1798,10 +1961,7 @@ export class OrbitalStudio3D {
         if (idx >= 0) this.pickables.splice(idx, 1);
       }
     }
-    while (this.arcGroup.children.length > 0) {
-      const child = this.arcGroup.children.pop();
-      disposeObjectTree(child);
-    }
+    clearGroup(this.arcGroup);
     this.arcs = [];
   }
 
@@ -1810,20 +1970,14 @@ export class OrbitalStudio3D {
     mid.y = Math.max(from.y, to.y) + liftY;
     const curve = new THREE.QuadraticBezierCurve3(from, mid, to);
 
-    const coreMat = new THREE.MeshBasicMaterial({
-      color: 0xb87a35,
-      transparent: true,
-      opacity: 0.42,
-      depthWrite: false,
-    });
-    const core = new THREE.Mesh(new THREE.TubeGeometry(curve, 36, 0.013, 8, false), coreMat);
+    const core = new THREE.Mesh(new THREE.TubeGeometry(curve, 36, 0.013, 8, false), arcMaterial(0));
     this.arcGroup.add(core);
 
     let hitMesh = null;
     if (handoffIds.length > 0) {
       hitMesh = new THREE.Mesh(
         new THREE.TubeGeometry(curve, 24, 0.18, 8, false),
-        new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+                sharedMaterial(THREE.MeshBasicMaterial, { visible: false })
       );
       hitMesh.userData = {
         pickType: "handoff",
@@ -1839,11 +1993,11 @@ export class OrbitalStudio3D {
     const orbs = [];
     for (let i = 0; i < orbCount; i++) {
       const orbGroup = new THREE.Group();
-      const sphere = new THREE.Mesh(new THREE.SphereGeometry(0.036, 12, 12), this.mat.amberGlow);
+      const sphere = new THREE.Mesh(sharedGeometry(THREE.SphereGeometry, 0.036, 12, 12), this.mat.amberGlow);
       orbGroup.add(sphere);
 
       const sprite = new THREE.Sprite(
-        new THREE.SpriteMaterial({
+        sharedMaterial(THREE.SpriteMaterial, {
           map: this._amberSpriteTex,
           transparent: true,
           depthWrite: false,
@@ -1964,23 +2118,26 @@ export class OrbitalStudio3D {
       const statusText = bot.doing_now || bot.role || st.statusText;
       st.statusText = statusText;
       const sEl = st.el.querySelector(".st-status");
-      if (sEl) sEl.textContent = statusText;
+      if (sEl && sEl.textContent !== statusText) sEl.textContent = statusText;
       const dot = st.el.querySelector(".st-dot");
-      if (dot) {
-        dot.style.background = bot.status === "active" ? "#1f8a5b" : "#9aa3ad";
-      }
+      if (dot) setStyle(dot, "background", bot.status === "active" ? "#1f8a5b" : "#9aa3ad");
     }
 
     // Sync cloud agents (Dwight Schrutes) & dynamically expand bullpen if N > 4
     const agents = Array.isArray(feed.cloud_agents) ? feed.cloud_agents : [];
     const neededTier = this._computeTierForCount(agents.length);
-    if (neededTier !== this.layoutTier) {
+    const layoutChanged = neededTier !== this.layoutTier;
+    if (layoutChanged) {
       this._applyLayoutTier(neededTier, false);
       this._positionCoreCast();
     }
 
-    this._syncCloudAgents(agents);
-    this._rebuildArcs();
+    const cloudSig = JSON.stringify(agents.map((a) => [a.id, a.title, a.name, a.status, a.pr_status]));
+    if (layoutChanged || cloudSig !== this._cloudSig) {
+      this._cloudSig = cloudSig;
+      this._syncCloudAgents(agents);
+      this._rebuildArcs();
+    }
   }
 
   _syncCloudAgents(agents) {
@@ -1993,15 +2150,15 @@ export class OrbitalStudio3D {
         if (st.leaderEl) st.leaderEl.remove();
         this.stations.delete(key);
       }
-      entry.group.traverse((obj) => {
-        const idx = this.pickables.indexOf(obj);
-        if (idx >= 0) this.pickables.splice(idx, 1);
-      });
+      if (st) this._labelObserver.unobserve(st.el);
+      const removed = new Set();
+      entry.group.traverse((obj) => removed.add(obj));
+      this.pickables = this.pickables.filter((obj) => !removed.has(obj));
+      disposeObjectTree(entry.group);
       this.cloudGroup.remove(entry.group);
     }
     this.cloudEntries = [];
 
-    const cloudCast = OFFICE_CAST.cloud;
     agents.forEach((agent, idx) => {
       const slot = this.bullpenSlots[idx] || {
         pos: new THREE.Vector3((idx % 4) * 2.0 - 3.0, 0, 3.0 + Math.floor(idx / 4) * 2.0),
@@ -2023,15 +2180,13 @@ export class OrbitalStudio3D {
       const shortTitle = (agent.title || agent.name || "Cloud Agent").replace(/^\[[^\]]+\]\s*/, "");
       const labelTitle = shortTitle.length > 26 ? `${shortTitle.slice(0, 25)}…` : shortTitle;
       const statusText = isRunning ? "Running" : agent.pr_status === "open" ? "PR Open" : agent.status || "Active";
-      const quote = cloudCast.quotes[idx % cloudCast.quotes.length];
 
       this._registerStation(
         agent.id,
         "cloud",
         `Dwight · ${labelTitle}`,
         statusText,
-        quote,
-        rig.group,
+          rig.group,
         slot.pos.clone().add(new THREE.Vector3(0, rig.topY + 0.26, 0)),
         accent
       );
@@ -2061,8 +2216,7 @@ export class OrbitalStudio3D {
   _applyArcHighlight() {
     for (const a of this.arcs) {
       const focused = !this.focusedHandoffId || a.handoffIds.includes(this.focusedHandoffId);
-      a.core.material.opacity = this.focusedHandoffId ? (focused ? 0.92 : 0.10) : 0.42;
-      a.core.material.color.setHex(this.focusedHandoffId && focused ? 0xd97706 : 0xb87a35);
+      a.core.material = arcMaterial(!this.focusedHandoffId ? 0 : focused ? 1 : 2);
       a.speed = this.focusedHandoffId && focused ? a.baseSpeed * 1.9 : a.baseSpeed;
       for (const orb of a.orbs) {
         orb.group.visible = focused;
@@ -2096,14 +2250,6 @@ export class OrbitalStudio3D {
     return true;
   }
 
-  resetCamera() {
-    this.camAnim = null;
-    this._userInteracted = false;
-    this.camera.position.copy(this.defaultCamPos);
-    this.controls.target.copy(this.defaultTarget);
-    this.controls.update();
-  }
-
   /* ============================================================================
    * Pointer Events, Raycasting & Resize
    * ========================================================================== */
@@ -2134,8 +2280,7 @@ export class OrbitalStudio3D {
           const h = handoffById[hit.userData.handoffId];
           this.tooltipEl.textContent = `${hit.userData.fromName} ↔ ${hit.userData.toName} · ${h ? h.label : hit.userData.handoffId}`;
           this.tooltipEl.hidden = false;
-          this.tooltipEl.style.left = `${Math.min(window.innerWidth - 320, ev.clientX + 14)}px`;
-          this.tooltipEl.style.top = `${Math.max(16, ev.clientY - 18)}px`;
+          setStyle(this.tooltipEl, "transform", "translate3d(" + Math.min(window.innerWidth - 320, ev.clientX + 14) + "px, " + Math.max(16, ev.clientY - 18) + "px, 0)");
         }
       } else if (hit && hit.userData.pickType && hit.userData.charName) {
         dom.style.cursor = "pointer";
@@ -2144,8 +2289,7 @@ export class OrbitalStudio3D {
         } else if (this.tooltipEl) {
           this.tooltipEl.textContent = `Inspect ${hit.userData.charName}`;
           this.tooltipEl.hidden = false;
-          this.tooltipEl.style.left = `${Math.min(window.innerWidth - 320, ev.clientX + 14)}px`;
-          this.tooltipEl.style.top = `${Math.max(16, ev.clientY - 18)}px`;
+          setStyle(this.tooltipEl, "transform", "translate3d(" + Math.min(window.innerWidth - 320, ev.clientX + 14) + "px, " + Math.max(16, ev.clientY - 18) + "px, 0)");
         }
       } else {
         dom.style.cursor = "grab";
@@ -2199,15 +2343,37 @@ export class OrbitalStudio3D {
       }
     });
 
-    window.addEventListener("resize", () => this._onResize());
+    const scheduleResize = () => {
+      clearTimeout(this._resizeTimer);
+      this._resizeTimer = setTimeout(() => {
+        this._resizeTimer = null;
+        if (!document.hidden) this._onResize();
+      }, 80);
+    };
+    window.addEventListener("resize", scheduleResize, { passive: true });
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) {
+        cancelAnimationFrame(this._raf);
+        this._raf = 0;
+      } else if (!this._raf) {
+        this._onResize();
+        this._animate();
+      }
+    });
   }
 
   _onResize() {
     const w = this.container.clientWidth || window.innerWidth;
     const h = this.container.clientHeight || window.innerHeight;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (w === this._width && h === this._height && dpr === this.renderer.getPixelRatio()) return;
+    this._width = w;
+    this._height = h;
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    if (dpr !== this.renderer.getPixelRatio()) this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(w, h);
+    for (const st of this.stations.values()) st._sizeDirty = true;
   }
 
   /* ============================================================================
@@ -2215,7 +2381,11 @@ export class OrbitalStudio3D {
    * ========================================================================== */
 
   _animate() {
-    requestAnimationFrame(() => this._animate());
+    if (document.hidden) {
+      this._raf = 0;
+      return;
+    }
+    this._raf = requestAnimationFrame(this._frame);
     const t = this.clock.getElapsedTime();
 
     if (this.camAnim) {
@@ -2239,6 +2409,12 @@ export class OrbitalStudio3D {
     this._updateLabels();
     this.banter?.frame();
     this.renderer.render(this.scene, this.camera);
+    if (this._resolveInitialRender) {
+      const resolve = this._resolveInitialRender;
+      this._resolveInitialRender = null;
+      // Let the initial WebGL render finish before starting network requests.
+      setTimeout(resolve, 100);
+    }
   }
 
   _setHoveredCharacter(key) {
@@ -2250,10 +2426,10 @@ export class OrbitalStudio3D {
   getBanterAnchor(key) {
     const st = this.stations.get(key);
     if (!st || st._lx === undefined || st._ly === undefined) return null;
-    const w = this.container.clientWidth || window.innerWidth;
-    const h = this.container.clientHeight || window.innerHeight;
+    const w = this._width || this.container.clientWidth || window.innerWidth;
+    const h = this._height || this.container.clientHeight || window.innerHeight;
     const project = (offset) => {
-      const v = st.labelWorldPos.clone();
+      const v = this._scratch.copy(st.labelWorldPos);
       v.y += offset;
       v.project(this.camera);
       return { x: (v.x * 0.5 + 0.5) * w, y: (-v.y * 0.5 + 0.5) * h, z: v.z };
@@ -2266,7 +2442,6 @@ export class OrbitalStudio3D {
     const faceHalf = Math.max(14, Math.abs(chin.y - head.y) * 0.42);
     return {
       x: label.left + label.width / 2,
-      headX: head.x,
       headY: head.y,
       label: { left: label.left, right: label.right, top: label.top, bottom: label.bottom },
       face: { left: face.x - faceHalf, right: face.x + faceHalf, top: head.y, bottom: Math.max(chin.y, head.y + 20) },
@@ -2274,10 +2449,11 @@ export class OrbitalStudio3D {
   }
 
   _updateLabels() {
-    const w = this.container.clientWidth || window.innerWidth;
-    const h = this.container.clientHeight || window.innerHeight;
-    const v = new THREE.Vector3();
-    const visible = [];
+    const w = this._width || this.container.clientWidth || window.innerWidth;
+    const h = this._height || this.container.clientHeight || window.innerHeight;
+    const v = this._scratch;
+    const visible = this._visibleLabels;
+    visible.length = 0;
     const topSafe = 68;
     const botSafe = h - 68;
     const sideSafe = 14;
@@ -2285,29 +2461,32 @@ export class OrbitalStudio3D {
     for (const st of this.stations.values()) {
       v.copy(st.labelWorldPos).project(this.camera);
       if (v.z > 1 || v.z < -1) {
-        st.el.style.opacity = "0";
-        st.el.style.pointerEvents = "none";
-        if (st.leaderEl) st.leaderEl.style.opacity = "0";
+        setStyle(st.el, "opacity", "0");
+        setStyle(st.el, "pointerEvents", "none");
+        if (st.leaderEl) setStyle(st.leaderEl, "opacity", "0");
         st._lx = undefined;
         st._ly = undefined;
         continue;
       }
-      const pw = st.el.offsetWidth || 124;
-      const ph = st.el.offsetHeight || 24;
+      if (st._sizeDirty !== false) {
+        st._pw = st.el.offsetWidth || 124;
+        st._ph = st.el.offsetHeight || 24;
+        st._sizeDirty = false;
+      }
+      const pw = st._pw;
+      const ph = st._ph;
       const rawX = (v.x * 0.5 + 0.5) * w;
       const rawY = (-v.y * 0.5 + 0.5) * h;
       const x = Math.max(pw * 0.5 + sideSafe, Math.min(w - pw * 0.5 - sideSafe, rawX));
       const y = Math.max(topSafe, Math.min(botSafe, rawY));
-      visible.push({
-        st,
-        x,
-        y,
-        anchorX: x,
-        anchorY: y,
-        w: pw,
-        h: ph,
-        isCore: st.type === "bot",
-      });
+      const item = st._layout || (st._layout = { st, isCore: st.type === "bot" });
+      item.x = x;
+      item.y = y;
+      item.anchorX = x;
+      item.anchorY = y;
+      item.w = pw;
+      item.h = ph;
+      visible.push(item);
     }
 
     visible.sort((a, b) => {
@@ -2361,10 +2540,12 @@ export class OrbitalStudio3D {
       } else {
         st._lx += (item.x - st._lx) * 0.45;
         st._ly += (item.y - st._ly) * 0.45;
+        if (Math.abs(item.x - st._lx) < 0.05) st._lx = item.x;
+        if (Math.abs(item.y - st._ly) < 0.05) st._ly = item.y;
       }
-      st.el.style.transform = `translate(-50%, -50%) translate(${st._lx.toFixed(1)}px, ${st._ly.toFixed(1)}px)`;
-      st.el.style.opacity = "1";
-      st.el.style.pointerEvents = "auto";
+      setStyle(st.el, "transform", `translate(-50%, -50%) translate3d(${st._lx.toFixed(1)}px, ${st._ly.toFixed(1)}px, 0)`);
+      setStyle(st.el, "opacity", "1");
+      setStyle(st.el, "pointerEvents", "auto");
 
       if (st.leaderEl) {
         const shiftY = st._ly - item.anchorY;
@@ -2373,24 +2554,20 @@ export class OrbitalStudio3D {
           const botY = shiftY < 0 ? item.anchorY : st._ly - item.h * 0.5;
           const len = Math.max(0, botY - topY);
           if (len > 4) {
-            st.leaderEl.style.transform = `translate(${st._lx.toFixed(1)}px, ${topY.toFixed(1)}px)`;
-            st.leaderEl.style.height = `${len.toFixed(1)}px`;
-            st.leaderEl.style.opacity = "1";
+            setStyle(st.leaderEl, "transform", `translate3d(${st._lx.toFixed(1)}px, ${topY.toFixed(1)}px, 0)`);
+            setStyle(st.leaderEl, "height", `${len.toFixed(1)}px`);
+            setStyle(st.leaderEl, "opacity", "1");
           } else {
-            st.leaderEl.style.opacity = "0";
+            setStyle(st.leaderEl, "opacity", "0");
           }
         } else {
-          st.leaderEl.style.opacity = "0";
+          setStyle(st.leaderEl, "opacity", "0");
         }
       }
     }
   }
 
   _esc(s) {
-    return String(s ?? "")
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
+    return escapeHtml(s);
   }
 }

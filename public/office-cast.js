@@ -4,64 +4,28 @@ export const OFFICE_CAST = {
     officeTitle: "CFO · Corporate",
     botRole: "Chief of Staff",
     avatar: "./assets/avatars/david-wallace.png",
-    tile: "./assets/avatars/david-wallace-tile.jpg",
-    depth: "./assets/avatars/david-wallace-depth.png",
-    normal: "./assets/avatars/david-wallace-normal.png",
     accent: "#a86f38",
-    quotes: [
-      "Let's circle back on velocity — and please tell Michael not to deploy to prod from New York.",
-      "I don't care how many cloud agents Michael spun up, just tell me if the sprint ships by Friday.",
-      "Keep the pipeline green and keep Creed off the merge button.",
-      "I'll approve the sprint plan as soon as Michael stops calling it a surprise party.",
-    ],
   },
   "7f85b4f3": {
     character: "Michael Scott",
     officeTitle: "Regional Manager",
     botRole: "Engineering Lead",
     avatar: "./assets/avatars/michael-scott.png",
-    tile: "./assets/avatars/michael-scott-tile.jpg",
-    depth: "./assets/avatars/michael-scott-depth.png",
-    normal: "./assets/avatars/michael-scott-normal.png",
     accent: "#2c5282",
-    quotes: [
-      "Sometimes I'll kick off a sprint and not even know where it's going. I just hope CI passes along the way.",
-      "I want my pull requests to be feared and merged. Mostly merged.",
-      "I didn't just push a hotfix — I declared it.",
-      "Friday deploys are my favorite. The weekend gives the bugs time to settle in.",
-    ],
   },
   "b108bc00": {
     character: "Creed Bratton",
     officeTitle: "Quabity Assuance",
     botRole: "PR Reviewer",
     avatar: "./assets/avatars/creed-bratton.png",
-    tile: "./assets/avatars/creed-bratton-tile.jpg",
-    depth: "./assets/avatars/creed-bratton-depth.png",
-    normal: "./assets/avatars/creed-bratton-normal.png",
     accent: "#1f8a5b",
-    quotes: [
-      "Quabity Assuance. I review every PR. The one week I skip, the copier catches fire.",
-      "Nobody merges past Creed Bratton. The last guy who force-pushed? His name was Creed Bratton.",
-      "If I can't nitpick variable names at 5 PM on a Friday, what's this all been about?",
-      "Didn't read the diff. Loved the vibes. LGTM.",
-    ],
   },
   cloud: {
     character: "Dwight Schrute",
     officeTitle: "Assistant (to the) Regional Manager",
     botRole: "Cloud Agent",
     avatar: "./assets/avatars/dwight-schrute.png",
-    tile: "./assets/avatars/dwight-schrute-tile.jpg",
-    depth: "./assets/avatars/dwight-schrute-depth.png",
-    normal: "./assets/avatars/dwight-schrute-normal.png",
     accent: "#a86f38",
-    quotes: [
-      "Fact: my branch is the strongest branch. I reinforced it with beet pulp.",
-      "Before every commit I check: would an idiot merge this? Then I add another test.",
-      "I can detect a missing unit test by the smell of the keyboard.",
-      "Every cloud agent gets a unique commit signature. Mine is a beet.",
-    ],
   },
 };
 
@@ -144,7 +108,6 @@ export function pickBanter(type, id, feed, history = []) {
   const testing = running && /test|verif|check/.test(activity);
   const coding = running && !testing && /cod|writ|build|implement/.test(activity);
   const conditions = {
-    cloud: cloudCount > 0,
     empty: cloudCount === 0,
     many: cloudCount > 1,
     manyRunning: runningCount > 1,

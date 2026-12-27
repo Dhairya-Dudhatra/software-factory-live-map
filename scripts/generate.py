@@ -9,7 +9,10 @@ and atomically writes state/status.json.
 
 from __future__ import annotations
 
+from functools import lru_cache
+
 import errno
+from contextlib import contextmanager
 import json
 import os
 import re
@@ -27,7 +30,7 @@ ROOT_DIR = SCRIPT_DIR.parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
-from feed_schema import DEFAULT_PUBLIC_PR_OWNERS, is_allowed_pr_url, validate_feed_schema
+from feed_schema import is_allowed_pr_url, validate_feed_schema
 from operations import clean_text, enrich_feed, load_messages, resolve_full_ids  # noqa: E402
 
 O_NOATIME = getattr(os, "O_NOATIME", 0)
@@ -66,6 +69,7 @@ def read_json_noatime(path: Path, default: Any = None) -> Any:
     return json.loads(read_bytes_noatime(path).decode("utf-8"))
 
 
+@lru_cache(maxsize=2048)
 def format_pt(ms: int | None, tz: ZoneInfo, abbr: str) -> str:
     if not ms:
         return "No recent activity"
@@ -100,19 +104,13 @@ def sanitize_title(raw: str, max_len: int = 42) -> str:
     return s
 
 
-def load_activity_from_search_db(
-    db_path: Path,
-    allowed_prefixes: set[str],
-    now_ms: int,
-) -> dict[str, dict[str, Any]]:
-    stats: dict[str, dict[str, Any]] = {}
+@contextmanager
+def search_db_snapshot(db_path: Path):
     if not db_path.exists():
-        return stats
-
-    cutoff_24h = now_ms - 24 * 3600 * 1000
+        yield None
+        return
     with tempfile.TemporaryDirectory(prefix="botmap-db-") as td:
-        td_path = Path(td)
-        dst_db = td_path / db_path.name
+        dst_db = Path(td) / db_path.name
         copy_file_noatime(db_path, dst_db)
         for suffix in ("-wal", "-shm"):
             sidecar = Path(str(db_path) + suffix)
@@ -121,33 +119,40 @@ def load_activity_from_search_db(
                     copy_file_noatime(sidecar, Path(str(dst_db) + suffix))
                 except OSError:
                     pass
-
         con = sqlite3.connect(f"file:{dst_db}?mode=ro", uri=True)
         try:
-            cur = con.execute("SELECT agent_id, timestamp_ms, role FROM messages")
-            for agent_id, ts_ms, _role in cur:
-                if not isinstance(agent_id, str) or not isinstance(ts_ms, int):
-                    continue
-                prefix = agent_id[:8].lower()
-                if prefix not in allowed_prefixes:
-                    continue
-                rec = stats.setdefault(
-                    prefix,
-                    {
-                        "last_active_ms": 0,
-                        "messages_24h": 0,
-                        "activity_24h": [0] * 24,
-                    },
-                )
-                if ts_ms > rec["last_active_ms"]:
-                    rec["last_active_ms"] = ts_ms
-                if cutoff_24h <= ts_ms <= now_ms + 60_000:
-                    rec["messages_24h"] += 1
-                    age_hours = max(0, min(23, int((now_ms - ts_ms) // 3_600_000)))
-                    bucket_idx = 23 - age_hours
-                    rec["activity_24h"][bucket_idx] += 1
+            yield con
         finally:
             con.close()
+
+
+def activity_from_connection(con: sqlite3.Connection | None, allowed_prefixes: set[str], now_ms: int) -> dict[str, dict[str, Any]]:
+    stats: dict[str, dict[str, Any]] = {}
+    if con is None:
+        return stats
+    cutoff_24h = now_ms - 24 * 3600 * 1000
+    cur = con.execute("SELECT agent_id, timestamp_ms FROM messages")
+    for agent_id, ts_ms in cur:
+        if not isinstance(agent_id, str) or not isinstance(ts_ms, int):
+            continue
+        prefix = agent_id[:8].lower()
+        if prefix not in allowed_prefixes:
+            continue
+        rec = stats.setdefault(
+            prefix,
+            {
+                "last_active_ms": 0,
+                "messages_24h": 0,
+                "activity_24h": [0] * 24,
+            },
+        )
+        if ts_ms > rec["last_active_ms"]:
+            rec["last_active_ms"] = ts_ms
+        if cutoff_24h <= ts_ms <= now_ms + 60_000:
+            rec["messages_24h"] += 1
+            age_hours = max(0, min(23, int((now_ms - ts_ms) // 3_600_000)))
+            bucket_idx = 23 - age_hours
+            rec["activity_24h"][bucket_idx] += 1
     return stats
 
 
@@ -172,7 +177,9 @@ def build_feed() -> dict[str, Any]:
     now_ms = int(time.time() * 1000)
     now_pt = datetime.fromtimestamp(now_ms / 1000.0, tz=timezone.utc).astimezone(tz)
 
-    activity_by_prefix = load_activity_from_search_db(search_db, allowed_set, now_ms)
+    with search_db_snapshot(search_db) as con:
+        activity_by_prefix = activity_from_connection(con, allowed_set, now_ms)
+        work_messages = load_messages(search_db, allowed_set, copy_file_noatime, connection=con, snapshot=True)
 
     discovered_profiles: dict[str, dict[str, Any]] = {}
     if agents_dir.exists():
@@ -250,7 +257,6 @@ def build_feed() -> dict[str, Any]:
         "BOT_MAP_OPERATIONS_JSON", str(cloud_path.parent / "operations_fallback.json")
     ))
     operations_fallback = read_json_noatime(operations_path, {}) or {}
-    work_messages = load_messages(search_db, allowed_set, copy_file_noatime)
     full_ids = resolve_full_ids(work_messages)
     saved_links = operations_fallback.get("links") or {}
 

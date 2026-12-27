@@ -7,17 +7,21 @@ TMP_SNAP="$(mktemp /tmp/botmap-predeploy-snap-XXXXXX.json)"
 TMP_OUT2="$(mktemp /tmp/botmap-predeploy-e2e-XXXXXX.json)"
 trap 'rm -f "$TMP_OUT" "$TMP_SNAP" "$TMP_OUT2"' EXIT
 
+generate_fixture() {
+  PUBLIC_PR_OWNERS="" \
+  BOT_MAP_AGENTS_DIR="$ROOT_DIR/tests/fixtures/agents" \
+  BOT_MAP_SEARCH_DB="$ROOT_DIR/tests/fixtures/search-index.db" \
+  BOT_MAP_CLOUD_AGENTS_JSON="$1" \
+  BOT_MAP_ALLOWED_BOTS="$ROOT_DIR/allowed_bots.json" \
+  BOT_MAP_CLUSTERS="$ROOT_DIR/clusters.json" \
+  BOT_MAP_PROJECTS="$ROOT_DIR/projects.json" \
+  BOT_MAP_PUBLISHED_PROJECTS="$ROOT_DIR/published_projects.json" \
+  BOT_MAP_OUTPUT="$2" \
+  python3 "$ROOT_DIR/scripts/generate.py"
+}
+
 echo "[predeploy] Generating feed from tests/fixtures (with PUBLIC_PR_OWNERS reset to default)..."
-PUBLIC_PR_OWNERS="" \
-BOT_MAP_AGENTS_DIR="$ROOT_DIR/tests/fixtures/agents" \
-BOT_MAP_SEARCH_DB="$ROOT_DIR/tests/fixtures/search-index.db" \
-BOT_MAP_CLOUD_AGENTS_JSON="$ROOT_DIR/tests/fixtures/cloud_agents_snapshot.json" \
-BOT_MAP_ALLOWED_BOTS="$ROOT_DIR/allowed_bots.json" \
-BOT_MAP_CLUSTERS="$ROOT_DIR/clusters.json" \
-BOT_MAP_PROJECTS="$ROOT_DIR/projects.json" \
-BOT_MAP_PUBLISHED_PROJECTS="$ROOT_DIR/published_projects.json" \
-BOT_MAP_OUTPUT="$TMP_OUT" \
-python3 "$ROOT_DIR/scripts/generate.py"
+generate_fixture "$ROOT_DIR/tests/fixtures/cloud_agents_snapshot.json" "$TMP_OUT"
 
 echo "[predeploy] Running end-to-end generate.py pr_url allowlist silent-drop test..."
 python3 - "$ROOT_DIR/tests/fixtures/cloud_agents_snapshot.json" "$TMP_SNAP" <<'PY'
@@ -33,16 +37,7 @@ for item in snap.get("agents", []):
 dst.write_text(json.dumps(snap, indent=2), encoding="utf-8")
 PY
 
-PUBLIC_PR_OWNERS="" \
-BOT_MAP_AGENTS_DIR="$ROOT_DIR/tests/fixtures/agents" \
-BOT_MAP_SEARCH_DB="$ROOT_DIR/tests/fixtures/search-index.db" \
-BOT_MAP_CLOUD_AGENTS_JSON="$TMP_SNAP" \
-BOT_MAP_ALLOWED_BOTS="$ROOT_DIR/allowed_bots.json" \
-BOT_MAP_CLUSTERS="$ROOT_DIR/clusters.json" \
-BOT_MAP_PROJECTS="$ROOT_DIR/projects.json" \
-BOT_MAP_PUBLISHED_PROJECTS="$ROOT_DIR/published_projects.json" \
-BOT_MAP_OUTPUT="$TMP_OUT2" \
-python3 "$ROOT_DIR/scripts/generate.py"
+generate_fixture "$TMP_SNAP" "$TMP_OUT2"
 
 echo "[predeploy] Validating schema, allowlist set match, finished filtering, and privacy invariants..."
 PUBLIC_PR_OWNERS="" python3 - "$TMP_OUT" "$TMP_OUT2" "$ROOT_DIR/allowed_bots.json" "$ROOT_DIR/scripts" <<'PY'

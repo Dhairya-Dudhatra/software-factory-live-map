@@ -5,12 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="robots" content="noindex, nofollow">
   <title>Software Factory Flow · Software Factory</title>
+  <link rel="preconnect" href="https://obs1hq0fcjizqfpk.public.blob.vercel-storage.com" crossorigin>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
-  <link rel="stylesheet" href="./styles.css?v=15">
-  <link rel="stylesheet" href="./factory-flow.css?v=15">
+  <link rel="stylesheet" href="./styles.css?v=16">
+  <link rel="stylesheet" href="./factory-flow.css?v=16">
   <link rel="modulepreload" href="./factory-flow-data.js">
   <link rel="modulepreload" href="./factory-inspector.js">
   <link rel="modulepreload" href="./factory-flow.js">
+  <link rel="modulepreload" href="./feed.js?v=16">
 </head>
 <body data-page="constellation" class="page-sub page-flow">
   <header class="top-overlay">
@@ -32,18 +34,8 @@
 
   <main class="sub-main"><div id="graphRoot"></div></main>
 
-  <aside id="inspectorCard" class="inspector-card" aria-label="Station Inspector">
-    <div class="insp-head">
-      <div>
-        <div id="inspTitle" class="insp-title"></div>
-        <div id="inspSub" class="insp-sub"></div>
-      </div>
-      <button id="inspClose" class="insp-close" aria-label="Close">×</button>
-    </div>
-    <div id="inspBody"></div>
-  </aside>
 
-  <script src="./config.js"></script>
-  <script type="module" src="./app.js?v=15"></script>
+  <script defer src="./config.js"></script>
+  <script type="module" src="./app.js?v=16"></script>
 </body>
 </html>

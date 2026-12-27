@@ -1,4 +1,6 @@
-import { getCastFor } from "./office-cast.js?v=15";
+import { escapeHtml as esc } from "./factory-inspector.js";
+import { fetchFeed, feedSignature, formatLivePtClock, pacificDateKey, startPolling, updateLiveClock } from "./feed.js?v=16";
+import { getCastFor } from "./office-cast.js?v=16";
 
 let OrbitalStudio3D;
 let createOfficeBanter;
@@ -6,23 +8,21 @@ let strip, handoffById, nodeById;
 let openHandoff, closeFactoryInspector, updateFactoryFeed;
 let renderFactoryFlow;
 
-if (document.body.dataset.page !== "list") {
-  const [studio, data, inspector, flow, banterModule] = await Promise.all([
-    import("./studio3d.js?v=15"),
-    import("./factory-flow-data.js"),
-    import("./factory-inspector.js"),
-    import("./factory-flow.js"),
-    document.body.dataset.page === "floor" ? import("./office-banter.js?v=15") : Promise.resolve(null),
-  ]);
-  ({ OrbitalStudio3D } = studio);
-  ({ strip, handoffById, nodeById } = data);
-  ({ openHandoff, closeFactoryInspector, updateFactoryFeed } = inspector);
-  ({ renderFactoryFlow } = flow);
-  if (banterModule) ({ createOfficeBanter } = banterModule);
-}
+const isFloor = document.body.dataset.page === "floor";
+const [studio, data, inspector, flow, banterModule] = await Promise.all([
+  isFloor ? import("./studio3d.js?v=16") : null,
+  import("./factory-flow-data.js"),
+  import("./factory-inspector.js"),
+  isFloor ? null : import("./factory-flow.js"),
+  isFloor ? import("./office-banter.js?v=16") : null,
+]);
+if (studio) ({ OrbitalStudio3D } = studio);
+({ strip, handoffById, nodeById } = data);
+({ openHandoff, closeFactoryInspector, updateFactoryFeed } = inspector);
+if (flow) ({ renderFactoryFlow } = flow);
+if (banterModule) ({ createOfficeBanter } = banterModule);
 
 const FEED_URL = window.FEED_URL || "./status.json";
-const DISPLAY_TZ = window.DISPLAY_TZ || "America/Los_Angeles";
 const POLL_MS = window.POLL_INTERVAL_MS || 60000;
 
 const params = new URLSearchParams(window.location.search);
@@ -42,36 +42,8 @@ const SHORT_NODE = {
 
 let currentFeed = null;
 let lastSig = "";
+let lastContentSig = "";
 let studio3d = null;
-const quoteIndexByKey = new Map();
-
-function esc(str) {
-  return String(str ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
-}
-
-function formatLivePtClock() {
-  try {
-    return new Intl.DateTimeFormat("en-US", {
-      timeZone: "America/Los_Angeles",
-      hour: "numeric",
-      minute: "2-digit",
-      timeZoneName: "short",
-    }).format(new Date());
-  } catch {
-    return "--";
-  }
-}
-
-function updateLiveClock() {
-  const timeEl = document.getElementById("timePill");
-  if (timeEl) {
-    timeEl.textContent = formatLivePtClock();
-  }
-}
 
 function applyOptionalDemoCloudAgents(feed) {
   if (!demoCount || !feed) return feed;
@@ -200,21 +172,6 @@ function renderHandoffDock() {
   });
 }
 
-function renderQuoteRibbon(cast, key) {
-  const idx = (quoteIndexByKey.get(key) || 0) % cast.quotes.length;
-  const line = cast.quotes[idx];
-  return `
-    <div class="office-quote-card" data-quote-key="${esc(key)}">
-      <div class="office-quote-top">
-        <span class="office-ep-badge">${esc(cast.officeTitle)}</span>
-        <button type="button" class="office-quote-next" data-next-quote="${esc(key)}" title="Next line">Next ↻</button>
-      </div>
-      <blockquote class="office-quote-text">“${esc(line)}”</blockquote>
-    </div>
-  `;
-}
-
-
 function workLinks(ca) {
   if (!ca) return "";
   const links = [];
@@ -338,12 +295,6 @@ function renderFloorInspector(type, id) {
 }
 
 let scheduleMode = "today";
-
-function pacificDateKey(date = new Date()) {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/Los_Angeles", year: "numeric", month: "2-digit", day: "2-digit",
-  }).format(date);
-}
 
 function setScheduleOpen(open) {
   const drawer = document.getElementById("scheduleDrawer");
@@ -494,79 +445,8 @@ function openInspector(type, id, choices) {
     return;
   }
 
-  const titleEl = document.getElementById("inspTitle");
-  const subEl = document.getElementById("inspSub");
-  const bodyEl = document.getElementById("inspBody");
-  if (document.body.dataset.page === "floor") {
-    if (!renderFloorInspector(type, id)) return;
-    card.dataset.openType = type;
-    card.dataset.openId = id;
-    card.classList.add("open");
-    return;
-  }
-
-  const cast = getCastFor(type, id);
-  const quoteKey = `${type}:${id}`;
-
-  if (type === "bot") {
-    const bot = currentFeed.bots.find((b) => b.id === id);
-    if (!bot) return;
-    titleEl.textContent = cast.character;
-    subEl.textContent = `${cast.officeTitle} · ${bot.name}`;
-    const maxV = Math.max(1, ...bot.activity_24h);
-    const bars = bot.activity_24h
-      .map((v) => `<div class="insp-bar" style="height:${Math.max(4, Math.round((v / maxV) * 30))}px"></div>`)
-      .join("");
-    bodyEl.innerHTML = `
-      <div class="insp-cast-hero">
-        <img class="insp-avatar" src="${esc(cast.avatar)}" alt="${esc(cast.character)}" style="--ring:${esc(cast.accent)}">
-        <div class="insp-cast-meta">
-          <div class="insp-cast-role">${esc(bot.role)}</div>
-          <div class="insp-summary">${esc(bot.summary)}</div>
-        </div>
-      </div>
-      ${renderQuoteRibbon(cast, quoteKey)}
-      <div class="insp-grid">
-        <div class="insp-cell"><div class="insp-lbl">Status</div><div class="insp-val">${esc(bot.doing_now)}</div></div>
-        <div class="insp-cell"><div class="insp-lbl">Last Active</div><div class="insp-val">${esc(bot.last_active_pt)}</div></div>
-        <div class="insp-cell"><div class="insp-lbl">24h Events</div><div class="insp-val">${bot.messages_24h}</div></div>
-        <div class="insp-cell"><div class="insp-lbl">Routines</div><div class="insp-val">${bot.routine_count}</div></div>
-      </div>
-      <div class="insp-cell">
-        <div class="insp-lbl">24h Activity Rhythm</div>
-        <div class="insp-spark">${bars}</div>
-      </div>
-    `;
-  } else {
-    const ca = currentFeed.cloud_agents.find((c) => c.id === id);
-    if (!ca) return;
-    titleEl.textContent = cast.character;
-    subEl.textContent = `${cast.officeTitle} · Live Cloud Agent`;
-    bodyEl.innerHTML = `
-      <div class="insp-cast-hero">
-        <img class="insp-avatar" src="${esc(cast.avatar)}" alt="${esc(cast.character)}" style="--ring:${esc(cast.accent)}">
-        <div class="insp-cast-meta">
-          <div class="insp-cast-role">${esc(ca.title)}</div>
-          <div class="insp-summary">Active Cloud Agent on the outer orbital ring.</div>
-        </div>
-      </div>
-      ${renderQuoteRibbon(cast, quoteKey)}
-      <div class="insp-grid">
-        <div class="insp-cell"><div class="insp-lbl">Status</div><div class="insp-val">${esc(ca.doing_now)}</div></div>
-        <div class="insp-cell"><div class="insp-lbl">PR Status</div><div class="insp-val">${ca.pr_status ? esc(ca.pr_status.toUpperCase()) : "NONE"}</div></div>
-        <div class="insp-cell"><div class="insp-lbl">Updated</div><div class="insp-val">${esc(ca.last_active_pt)}</div></div>
-        <div class="insp-cell"><div class="insp-lbl">Orbit</div><div class="insp-val">Outer Ring</div></div>
-      </div>
-    `;
-  }
-  if (document.body.dataset.page === "list") {
-    bodyEl.querySelectorAll(".insp-cell").forEach((cell) => {
-      const label = cell.querySelector(".insp-lbl")?.textContent;
-      if (["Last Active", "24h Events", "Routines", "24h Activity Rhythm", "Updated"].includes(label || "")) {
-        cell.remove();
-      }
-    });
-  }
+  if (document.body.dataset.page !== "floor") return;
+  if (!renderFloorInspector(type, id)) return;
   card.dataset.openType = type;
   card.dataset.openId = id;
   card.classList.add("open");
@@ -593,20 +473,30 @@ function renderAll() {
 
 let feedRetryCount = 0;
 let feedRetryTimer = null;
+let polling = false;
 
 async function pollFeed() {
+  if (document.hidden || polling) return;
+  polling = true;
   try {
-    const sep = FEED_URL.includes("?") ? "&" : "?";
-    const res = await fetch(FEED_URL + sep + "_t=" + Math.floor(Date.now() / 30000), { cache: "no-store" });
-    if (!res.ok) throw new Error("HTTP " + res.status);
-    const text = await res.text();
-    if (text === lastSig) return;
-    lastSig = text;
-    currentFeed = applyOptionalDemoCloudAgents(JSON.parse(text));
-    renderAll();
+    const text = await fetchFeed(FEED_URL);
+    if (text !== lastSig) {
+      const next = applyOptionalDemoCloudAgents(JSON.parse(text));
+      const signature = feedSignature(next);
+      currentFeed = next;
+      if (signature !== lastContentSig) {
+        renderAll();
+        lastContentSig = signature;
+      } else {
+        renderTopPill(currentFeed);
+      }
+      lastSig = text;
+    } else if (currentFeed) {
+      renderTopPill(currentFeed);
+    }
   } catch (err) {
-    console.warn("[OrbitalStudio] feed poll failed:", err);
-    if (feedRetryCount < 4 && !feedRetryTimer) {
+    console.warn("[Studio] feed poll failed:", err);
+    if (!document.hidden && feedRetryCount < 4 && !feedRetryTimer) {
       const delay = 800 * (feedRetryCount + 1);
       feedRetryCount++;
       feedRetryTimer = setTimeout(() => {
@@ -615,6 +505,8 @@ async function pollFeed() {
       }, delay);
     }
     return;
+  } finally {
+    polling = false;
   }
   feedRetryCount = 0;
 }
@@ -646,30 +538,6 @@ function init() {
     document.getElementById("inspectorCard")?.classList.remove("open");
   });
 
-  document.getElementById("inspectorCard")?.addEventListener("click", (ev) => {
-    const btn = ev.target.closest("[data-next-quote]");
-    if (!btn) return;
-    const key = btn.dataset.nextQuote;
-    const card = document.getElementById("inspectorCard");
-    const type = card?.dataset.openType;
-    const id = card?.dataset.openId;
-    if (!type || !id) return;
-    const cast = getCastFor(type, id);
-    const nextIdx = ((quoteIndexByKey.get(key) || 0) + 1) % cast.quotes.length;
-    quoteIndexByKey.set(key, nextIdx);
-    const oldBox = card.querySelector(".office-quote-card");
-    if (oldBox) {
-      oldBox.outerHTML = renderQuoteRibbon(cast, key);
-    }
-  });
-
-  document.getElementById("rosterRoot")?.addEventListener("click", (ev) => {
-    if (ev.target.closest("a")) return;
-    const card = ev.target.closest("[data-pick-type]");
-    if (!card) return;
-    openInspector(card.dataset.pickType, card.dataset.pickId);
-  });
-
   document.addEventListener("keydown", (ev) => {
     if (ev.key === "Escape") {
       setScheduleOpen(false);
@@ -681,20 +549,15 @@ function init() {
 
   initSchedule();
   updateLiveClock();
-  setInterval(updateLiveClock, 10000);
+  setInterval(() => {
+    if (!document.hidden) updateLiveClock();
+  }, 10000);
   renderHandoffDock();
-  pollFeed();
-  setInterval(pollFeed, POLL_MS);
+  if (studio3d) studio3d.initialRender.then(() => startPolling(pollFeed, POLL_MS));
+  else startPolling(pollFeed, POLL_MS);
 }
 
 // Start network-heavy scene and feed loading after the document finishes loading.
 // Requests started during the initial load can be canceled by the browser.
-if (document.body.dataset.page === "list") {
-  import("./roster.js?v=15");
-} else {
-  function startAfterLoad() {
-    setTimeout(init, 0);
-  }
-  if (document.readyState === "complete") startAfterLoad();
-  else window.addEventListener("load", startAfterLoad, { once: true });
-}
+if (document.readyState === "complete") setTimeout(init, 0);
+else window.addEventListener("load", () => setTimeout(init, 0), { once: true });

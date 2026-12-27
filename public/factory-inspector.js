@@ -59,13 +59,8 @@ function ensureDrawer() {
     const choice = ev.target.closest("[data-factory-handoff]");
     if (choice) {
       const id = choice.dataset.factoryHandoff;
-      if (selected?.kind === "node") {
-        selected.handoff = id;
-        render();
-      } else {
-        selected.handoff = id;
-        render();
-      }
+      selected.handoff = id;
+      render();
       return;
     }
     const back = ev.target.closest("[data-factory-back]");

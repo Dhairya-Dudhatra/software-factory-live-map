@@ -1,4 +1,4 @@
-import { getCastFor, pickBanter } from "./office-cast.js?v=15";
+import { getCastFor, pickBanter } from "./office-cast.js?v=16";
 
 const SHOW_MS = 5200;
 const FADE_MS = 280;
@@ -45,6 +45,7 @@ export function createOfficeBanter(studio, getFeed) {
   let queue = [];
   let paused = false;
   let placement = null;
+  let lastPositionKey = "";
   const histories = new Map();
 
   const blocked = () => Boolean(inspector?.classList.contains("open") || (schedule && !schedule.hidden));
@@ -115,6 +116,7 @@ export function createOfficeBanter(studio, getFeed) {
     current = { key, mode, shownAt: performance.now(), leaving: false, hideAt: 0 };
     lastKey = key;
     placement = null;
+    lastPositionKey = "";
     position();
     return true;
   }
@@ -168,6 +170,19 @@ export function createOfficeBanter(studio, getFeed) {
       obstacles.push({ rect: a.face, weight: 20 });
     }
     if (tray && !tray.hidden) obstacles.push({ rect: tray.getBoundingClientRect(), weight: 100 });
+    // Skip candidate scoring and DOM writes when the layout has not changed.
+    let positionKey = [w, h, bw, bh, topSafe, bottomSafe, targetX, anchor.headY, anchor.face.bottom,
+      label.left, label.right, label.top, label.bottom].join(",");
+    for (const o of obstacles) {
+      const r = o.rect;
+      positionKey += "|" + r.left + "," + r.right + "," + r.top + "," + r.bottom + "," + o.weight;
+    }
+    if (tray && !tray.hidden) {
+      const r = tray.getBoundingClientRect();
+      positionKey += "|tray," + r.left + "," + r.right + "," + r.top + "," + r.bottom;
+    }
+    if (positionKey === lastPositionKey) return;
+    lastPositionKey = positionKey;
 
     const candidates = [];
     const add = (x, y, penalty, side = "above") => {
@@ -199,11 +214,14 @@ export function createOfficeBanter(studio, getFeed) {
       }
     }
     placement = best.i;
-    root.style.transform = `translate3d(${best.x.toFixed(1)}px, ${best.y.toFixed(1)}px, 0)`;
-    root.dataset.side = best.side;
+    const transform = `translate3d(${best.x.toFixed(1)}px, ${best.y.toFixed(1)}px, 0)`;
+    if (root.style.transform !== transform) root.style.transform = transform;
+    if (root.dataset.side !== best.side) root.dataset.side = best.side;
     const tail = clamp(targetX - best.x, 18, bw - 18);
-    card.style.setProperty("--tail-x", `${tail.toFixed(1)}px`);
-    card.style.transformOrigin = `${tail.toFixed(1)}px 100%`;
+    const tailValue = `${tail.toFixed(1)}px`;
+    if (card.style.getPropertyValue("--tail-x") !== tailValue) card.style.setProperty("--tail-x", tailValue);
+    const origin = `${tail.toFixed(1)}px 100%`;
+    if (card._tailOrigin !== origin) { card._tailOrigin = origin; card.style.transformOrigin = origin; }
   }
 
   function syncPause() {
@@ -306,5 +324,5 @@ export function createOfficeBanter(studio, getFeed) {
     position();
   }
 
-  return { frame, onHover, isEnabled: () => enabled };
+  return { frame, onHover };
 }
