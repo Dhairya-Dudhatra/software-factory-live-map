@@ -1,4 +1,4 @@
-import { OrbitalStudio3D } from "./studio3d.js?v=9";
+import { OrbitalStudio3D } from "./studio3d.js?v=10";
 import { strip, handoffById, nodeById } from "./factory-flow-data.js";
 import { openHandoff, closeFactoryInspector, updateFactoryFeed } from "./factory-inspector.js";
 import { renderFactoryFlow } from "./factory-flow.js";
@@ -250,7 +250,7 @@ function openInspector(type, id, choices) {
     const ca = currentFeed.cloud_agents.find((c) => c.id === id);
     if (!ca) return;
     titleEl.textContent = cast.character;
-    subEl.textContent = `${cast.officeTitle} · ${ca.id}`;
+    subEl.textContent = `${cast.officeTitle} · Live Cloud Agent`;
     bodyEl.innerHTML = `
       <div class="insp-cast-hero">
         <img class="insp-avatar" src="${esc(cast.avatar)}" alt="${esc(cast.character)}" style="--ring:${esc(cast.accent)}">

@@ -459,6 +459,246 @@ function createHonedStoneMaps() {
   return { map, roughnessMap };
 }
 
+function createExecutiveDeskMaps() {
+  const size = 512;
+  const albedoCanvas = document.createElement("canvas");
+  albedoCanvas.width = size;
+  albedoCanvas.height = size;
+  const actx = albedoCanvas.getContext("2d");
+
+  const roughCanvas = document.createElement("canvas");
+  roughCanvas.width = size;
+  roughCanvas.height = size;
+  const rctx = roughCanvas.getContext("2d");
+
+  // Deep smoked-walnut / espresso leather base
+  const grad = actx.createLinearGradient(0, 0, size, size * 0.35);
+  grad.addColorStop(0.0, "#1c1512");
+  grad.addColorStop(0.5, "#231a15");
+  grad.addColorStop(1.0, "#191310");
+  actx.fillStyle = grad;
+  actx.fillRect(0, 0, size, size);
+
+  rctx.fillStyle = "rgb(138, 138, 138)";
+  rctx.fillRect(0, 0, size, size);
+
+  let seed = 24683;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+
+  // Fine smoked-walnut grain ribbons
+  for (let i = 0; i < 150; i++) {
+    const y0 = (i / 150) * size + (rand() - 0.5) * 3.0;
+    const warm = i % 3 === 0;
+    actx.strokeStyle = warm ? "rgba(168, 118, 76, 0.068)" : "rgba(10, 7, 5, 0.14)";
+    actx.lineWidth = warm ? 1.0 : 1.35;
+    actx.beginPath();
+    for (let x = 0; x <= size; x += 16) {
+      const yy = y0 + Math.sin(x * 0.018 + i * 0.45) * 2.8 + Math.cos(x * 0.042 + i) * 1.1;
+      if (x === 0) actx.moveTo(x, yy);
+      else actx.lineTo(x, yy);
+    }
+    actx.stroke();
+
+    const rv = warm ? 116 : 162;
+    rctx.strokeStyle = `rgba(${rv}, ${rv}, ${rv}, 0.28)`;
+    rctx.lineWidth = 1.25;
+    rctx.beginPath();
+    for (let x = 0; x <= size; x += 16) {
+      const yy = y0 + Math.sin(x * 0.018 + i * 0.45) * 2.8;
+      if (x === 0) rctx.moveTo(x, yy);
+      else rctx.lineTo(x, yy);
+    }
+    rctx.stroke();
+  }
+
+  // Subtle fine-grain espresso leather micro-pebble stipple for close-up tactility
+  for (let i = 0; i < 2600; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const r = 0.7 + rand() * 1.2;
+    const light = rand() > 0.52;
+    actx.fillStyle = light ? "rgba(182, 138, 98, 0.045)" : "rgba(7, 5, 4, 0.085)";
+    actx.fillRect(x, y, r, r);
+    const rv = light ? 120 : 168;
+    rctx.fillStyle = `rgba(${rv}, ${rv}, ${rv}, 0.22)`;
+    rctx.fillRect(x, y, r, r);
+  }
+
+  const map = new THREE.CanvasTexture(albedoCanvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(1.5, 1.5);
+  map.anisotropy = 8;
+
+  const roughnessMap = new THREE.CanvasTexture(roughCanvas);
+  roughnessMap.wrapS = THREE.RepeatWrapping;
+  roughnessMap.wrapT = THREE.RepeatWrapping;
+  roughnessMap.repeat.set(1.5, 1.5);
+  roughnessMap.anisotropy = 8;
+
+  return { map, roughnessMap };
+}
+
+function createDarkHonedStepMaps() {
+  const size = 512;
+  const albedoCanvas = document.createElement("canvas");
+  albedoCanvas.width = size;
+  albedoCanvas.height = size;
+  const actx = albedoCanvas.getContext("2d");
+
+  const roughCanvas = document.createElement("canvas");
+  roughCanvas.width = size;
+  roughCanvas.height = size;
+  const rctx = roughCanvas.getContext("2d");
+
+  // Dark honed-basalt / travertine micro-grain matching pitFloor & outerDeckTop
+  actx.fillStyle = "#1c1917";
+  actx.fillRect(0, 0, size, size);
+  rctx.fillStyle = "rgb(150, 150, 150)";
+  rctx.fillRect(0, 0, size, size);
+
+  let seed = 41927;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+
+  for (let i = 0; i < 120; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const rx = 20 + rand() * 58;
+    const ry = 7 + rand() * 22;
+    const light = rand() > 0.5;
+    actx.fillStyle = light ? "rgba(210, 188, 158, 0.036)" : "rgba(6, 5, 4, 0.072)";
+    actx.beginPath();
+    actx.ellipse(x, y, rx, ry, rand() * 0.45 - 0.22, 0, Math.PI * 2);
+    actx.fill();
+
+    const rv = light ? 126 : 174;
+    rctx.fillStyle = `rgba(${rv}, ${rv}, ${rv}, 0.24)`;
+    rctx.beginPath();
+    rctx.ellipse(x, y, rx, ry, rand() * 0.45 - 0.22, 0, Math.PI * 2);
+    rctx.fill();
+  }
+
+  for (let i = 0; i < 95; i++) {
+    const y0 = rand() * size;
+    const warm = i % 3 === 0;
+    actx.strokeStyle = warm ? "rgba(204, 176, 138, 0.052)" : "rgba(7, 6, 5, 0.082)";
+    actx.lineWidth = warm ? 1.0 : 1.4;
+    actx.beginPath();
+    for (let x = 0; x <= size; x += 16) {
+      const yy = y0 + Math.sin(x * 0.024 + i * 0.8) * 3.8 + Math.cos(x * 0.052 + i) * 1.4;
+      if (x === 0) actx.moveTo(x, yy);
+      else actx.lineTo(x, yy);
+    }
+    actx.stroke();
+  }
+
+  for (let i = 0; i < 2000; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const s = 0.8 + rand() * 1.5;
+    const bright = rand() > 0.54;
+    actx.fillStyle = bright ? "rgba(224, 202, 172, 0.048)" : "rgba(5, 4, 4, 0.072)";
+    actx.fillRect(x, y, s, s);
+  }
+
+  const map = new THREE.CanvasTexture(albedoCanvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(3.5, 3.5);
+  map.anisotropy = 8;
+
+  const roughnessMap = new THREE.CanvasTexture(roughCanvas);
+  roughnessMap.wrapS = THREE.RepeatWrapping;
+  roughnessMap.wrapT = THREE.RepeatWrapping;
+  roughnessMap.repeat.set(3.5, 3.5);
+  roughnessMap.anisotropy = 8;
+
+  return { map, roughnessMap };
+}
+
+function createRearTwilightHorizonTexture() {
+  const w = 1024;
+  const h = 512;
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext("2d");
+
+  // Serene, low-contrast Manhattan twilight gradient for rear 360° orbit continuity
+  const sky = ctx.createLinearGradient(0, 0, 0, h);
+  sky.addColorStop(0.0, "#141216");
+  sky.addColorStop(0.30, "#1c181a");
+  sky.addColorStop(0.60, "#2a201b");
+  sky.addColorStop(0.78, "#3b2a1e");
+  sky.addColorStop(0.90, "#221a15");
+  sky.addColorStop(1.0, "#12100e");
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, w, h);
+
+  // Soft warm ambient twilight horizon band
+  const band = ctx.createLinearGradient(0, h * 0.48, 0, h * 0.92);
+  band.addColorStop(0.0, "rgba(242, 184, 118, 0.0)");
+  band.addColorStop(0.55, "rgba(242, 184, 118, 0.18)");
+  band.addColorStop(1.0, "rgba(242, 184, 118, 0.0)");
+  ctx.fillStyle = band;
+  ctx.fillRect(0, h * 0.48, w, h * 0.44);
+
+  // Subtle distant twilight architectural silhouettes (low contrast so characters pop)
+  let seed = 88213;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+  const horizonY = h * 0.80;
+  let bx = 0;
+  while (bx < w) {
+    const bw = 18 + Math.floor(rand() * 38);
+    const bh = 28 + Math.floor(rand() * 115);
+    ctx.fillStyle = "rgba(11, 10, 12, 0.62)";
+    ctx.fillRect(bx, horizonY - bh, bw - 2, bh + h * 0.22);
+
+    // Very sparse soft warm distant penthouse lights
+    for (let wy = horizonY - bh + 10; wy < horizonY - 8; wy += 12) {
+      for (let wx = bx + 5; wx < bx + bw - 7; wx += 9) {
+        if (rand() > 0.86) {
+          ctx.fillStyle = `rgba(252, 214, 156, ${(0.14 + rand() * 0.22).toFixed(3)})`;
+          ctx.fillRect(wx, wy, 2.5, 4);
+        }
+      }
+    }
+    bx += bw + Math.floor(rand() * 6);
+  }
+
+  // Soft out-of-focus twilight bokeh near horizon
+  for (let i = 0; i < 28; i++) {
+    const x = rand() * w;
+    const y = h * (0.64 + rand() * 0.20);
+    const r = 8 + rand() * 20;
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0.0, "rgba(255, 212, 150, 0.16)");
+    g.addColorStop(1.0, "rgba(255, 208, 142, 0.0)");
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.anisotropy = 4;
+  return tex;
+}
+
 function createFlutedWalnutTexture() {
   const w = 512;
   const h = 512;
@@ -745,6 +985,8 @@ export class OrbitalStudio3D {
 
   _buildMaterials() {
     const honedStoneMaps = createHonedStoneMaps();
+    const deskMaps = createExecutiveDeskMaps();
+    const honedStepMaps = createDarkHonedStepMaps();
     this.mat = {
       polarWalnut: new THREE.MeshStandardMaterial({
         map: createPolarWalnutTexture(),
@@ -783,6 +1025,26 @@ export class OrbitalStudio3D {
         clearcoat: 0.12,
         clearcoatRoughness: 0.46,
         envMapIntensity: 0.48,
+      }),
+      executiveDeskTop: new THREE.MeshPhysicalMaterial({
+        color: 0xffffff,
+        map: deskMaps.map,
+        roughnessMap: deskMaps.roughnessMap,
+        roughness: 0.72,
+        metalness: 0.08,
+        clearcoat: 0.20,
+        clearcoatRoughness: 0.36,
+        envMapIntensity: 0.50,
+      }),
+      honedStep: new THREE.MeshPhysicalMaterial({
+        color: 0xffffff,
+        map: honedStepMaps.map,
+        roughnessMap: honedStepMaps.roughnessMap,
+        roughness: 0.78,
+        metalness: 0.11,
+        clearcoat: 0.12,
+        clearcoatRoughness: 0.44,
+        envMapIntensity: 0.46,
       }),
       obsidianStep: new THREE.MeshPhysicalMaterial({
         color: 0x1b1817,
@@ -964,7 +1226,7 @@ export class OrbitalStudio3D {
 
     const stepTop = new THREE.Mesh(
       new THREE.RingGeometry(pitInnerR, pitOuterR, 96),
-      this.mat.obsidianStep
+      this.mat.honedStep
     );
     stepTop.rotation.x = -Math.PI / 2;
     stepTop.position.y = -0.18;
@@ -1535,6 +1797,76 @@ export class OrbitalStudio3D {
         envGroup.add(rib);
       }
     });
+
+    /* ---- C. 360° Penthouse Ceiling Cove Soffit Ring & Rear Twilight Horizon Continuity ---- */
+    // High ceiling soffit ring at y = 5.18m (0.60m above hero camera frustum at +Z -> zero hero obstruction!)
+    const soffitY = floorY + arcH; // 5.18m
+    const soffitUnderMat = this.mat.darkWalnut.clone();
+    soffitUnderMat.side = THREE.DoubleSide;
+    const soffitRing = new THREE.Mesh(
+      new THREE.RingGeometry(arcR - 0.58, arcR + 0.14, 128),
+      soffitUnderMat
+    );
+    soffitRing.rotation.x = Math.PI / 2;
+    soffitRing.position.y = soffitY;
+    envGroup.add(soffitRing);
+
+    // Slim architectural fascia lip around the full 360° soffit perimeter (BackSide so outside hero camera never clips)
+    const soffitFasciaMat = this.mat.darkWalnut.clone();
+    soffitFasciaMat.side = THREE.BackSide;
+    const soffitFascia = new THREE.Mesh(
+      new THREE.CylinderGeometry(arcR, arcR, 0.18, 128, 1, true),
+      soffitFasciaMat
+    );
+    soffitFascia.position.y = soffitY - 0.09;
+    envGroup.add(soffitFascia);
+
+    // Full 360° brushed-brass inner soffit trim + outer crown bead + recessed warm cove halo
+    [
+      [arcR - 0.58, soffitY - 0.01, 0.020, this.mat.brass],
+      [arcR - 0.04, soffitY - 0.17, 0.018, this.mat.antiqueGold],
+      [arcR - 0.14, soffitY - 0.13, 0.015, this.mat.coveGlow],
+    ].forEach(([r, y, tube, mat]) => {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(r, tube, 10, 128), mat);
+      ring.rotation.x = Math.PI / 2;
+      ring.position.y = y;
+      envGroup.add(ring);
+    });
+
+    // Subtle downward recessed architectural cove wash ring under the walnut soffit
+    const coveWashMat = new THREE.MeshBasicMaterial({
+      color: 0xffcf88,
+      transparent: true,
+      opacity: 0.13,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const coveWash = new THREE.Mesh(
+      new THREE.RingGeometry(arcR - 0.52, arcR - 0.06, 128),
+      coveWashMat
+    );
+    coveWash.rotation.x = Math.PI / 2;
+    coveWash.position.y = soffitY - 0.025;
+    envGroup.add(coveWash);
+
+    // Gentle low-contrast twilight ambient horizon ring around the rear (+Z) perimeter
+    // Uses THREE.BackSide so the hero camera (outside r = 11.72m) sees right through it with zero obstruction!
+    const rearStart = thetaStart + totalSpan - 0.03;
+    const rearSpan = Math.PI * 2 - totalSpan + 0.06;
+    const rearHorizonMat = new THREE.MeshBasicMaterial({
+      map: createRearTwilightHorizonTexture(),
+      side: THREE.BackSide,
+      transparent: true,
+      opacity: 0.90,
+      depthWrite: false,
+    });
+    const rearHorizonCyl = new THREE.Mesh(
+      new THREE.CylinderGeometry(arcR + 0.32, arcR + 0.32, arcH - 0.08, 96, 1, true, rearStart, rearSpan),
+      rearHorizonMat
+    );
+    rearHorizonCyl.position.y = arcCenterY;
+    envGroup.add(rearHorizonCyl);
   }
 
   /* ============================================================================
@@ -1669,7 +2001,7 @@ export class OrbitalStudio3D {
     // Rotate so the curve sits in front (+Z) of Michael
     topGeo.rotateY(-Math.PI / 2);
 
-    const deskTop = new THREE.Mesh(topGeo, this.mat.obsidian);
+    const deskTop = new THREE.Mesh(topGeo, this.mat.executiveDeskTop);
     deskTop.position.y = 0.56;
     deskTop.castShadow = true;
     deskTop.receiveShadow = true;
@@ -2457,9 +2789,12 @@ export class OrbitalStudio3D {
       e.stopPropagation();
       this.onSelect(type, id);
     });
+    const leaderEl = document.createElement("div");
+    leaderEl.className = "station-leader";
+    this.labelLayer.appendChild(leaderEl);
     this.labelLayer.appendChild(el);
 
-    this.stations.set(id, { id, type, name, roleSub, group, labelWorldPos, el, status: "" });
+    this.stations.set(id, { id, type, name, roleSub, group, labelWorldPos, el, leaderEl, status: "" });
   }
 
   _clearCloudAgents() {
@@ -2468,6 +2803,7 @@ export class OrbitalStudio3D {
       removedMeshes.add(c.tileGroup);
       this.root.remove(c.group);
       c.el.remove();
+      if (c.leaderEl) c.leaderEl.remove();
       this.stations.delete(c.id);
     }
     this.tiles = this.tiles.filter((t) => !removedMeshes.has(t.mesh));
@@ -2518,6 +2854,8 @@ export class OrbitalStudio3D {
       2: [2.32, 0.72],
       3: [2.98, 2.18, 0.74],
       4: [3.08, 2.28, 0.74, -0.06],
+      5: [3.22, 2.52, 1.98, 0.98, 0.36],
+      6: [3.34, 2.74, 2.14, 1.06, 0.56, 0.04],
     };
 
     const padPositions = [];
@@ -2567,6 +2905,7 @@ export class OrbitalStudio3D {
           baseY: py,
           phase: idx * 1.35,
           el: st.el,
+          leaderEl: st.leaderEl,
         });
       }
 
@@ -2851,6 +3190,7 @@ export class OrbitalStudio3D {
       if (v.z > 1 || v.z < -1) {
         st.el.style.opacity = "0";
         st.el.style.pointerEvents = "none";
+        if (st.leaderEl) st.leaderEl.style.opacity = "0";
         st._lx = undefined;
         st._ly = undefined;
         continue;
@@ -2865,6 +3205,8 @@ export class OrbitalStudio3D {
         st,
         x,
         y,
+        anchorX: x,
+        anchorY: y,
         w: pw,
         h: ph,
         isCore: st.type === "bot",
@@ -2881,7 +3223,7 @@ export class OrbitalStudio3D {
     // Lightweight, jitter-free 2D screen-space vertical stagger & repulsion pass
     const padX = 12;
     const padY = 10;
-    for (let iter = 0; iter < 6; iter++) {
+    for (let iter = 0; iter < 12; iter++) {
       let moved = false;
       for (let i = 0; i < visible.length; i++) {
         const a = visible[i];
@@ -2929,6 +3271,24 @@ export class OrbitalStudio3D {
       st.el.style.transform = `translate(-50%, -50%) translate(${st._lx.toFixed(1)}px, ${st._ly.toFixed(1)}px)`;
       st.el.style.opacity = "1";
       st.el.style.pointerEvents = "auto";
+
+      if (st.leaderEl) {
+        const shiftY = st._ly - item.anchorY;
+        if (Math.abs(shiftY) > 26) {
+          const topY = shiftY < 0 ? st._ly + item.h * 0.5 : item.anchorY;
+          const botY = shiftY < 0 ? item.anchorY : st._ly - item.h * 0.5;
+          const len = Math.max(0, botY - topY);
+          if (len > 4) {
+            st.leaderEl.style.transform = `translate(${st._lx.toFixed(1)}px, ${topY.toFixed(1)}px)`;
+            st.leaderEl.style.height = `${len.toFixed(1)}px`;
+            st.leaderEl.style.opacity = "1";
+          } else {
+            st.leaderEl.style.opacity = "0";
+          }
+        } else {
+          st.leaderEl.style.opacity = "0";
+        }
+      }
     }
   }
 

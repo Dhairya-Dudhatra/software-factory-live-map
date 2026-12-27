@@ -63,6 +63,17 @@ body.page-sub {
   pointer-events: none;
   overflow: hidden;
 }
+.station-leader {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  background: linear-gradient(180deg, rgba(217, 183, 119, 0.35), rgba(217, 183, 119, 0.16));
+  pointer-events: none;
+  opacity: 0;
+  transform-origin: top center;
+  transition: opacity 160ms ease;
+}
 .station-label {
   position: absolute;
   top: 0;
