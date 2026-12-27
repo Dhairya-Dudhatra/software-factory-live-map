@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 from typing import Any, Iterable, Optional
 
@@ -50,7 +51,28 @@ CLOUD_AGENT_KEYS = {
     "agent_url",
 }
 
-PR_URL_RE = re.compile(r"^https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/pull/[0-9]+$")
+PR_URL_RE = re.compile(r"^https://github\.com/([A-Za-z0-9_.-]+)/[A-Za-z0-9_.-]+/pull/[0-9]+$")
+DEFAULT_PUBLIC_PR_OWNERS = frozenset({"dhairya-dudhatra"})
+
+
+def get_public_pr_owners(raw: Optional[str] = None) -> set[str]:
+    val = os.environ.get("PUBLIC_PR_OWNERS", "") if raw is None else raw
+    parsed = {part.strip().lower() for part in val.split(",") if part.strip()}
+    return parsed if parsed else set(DEFAULT_PUBLIC_PR_OWNERS)
+
+
+def is_allowed_pr_url(url: Any, allowed_owners: Optional[Iterable[str]] = None) -> bool:
+    if not isinstance(url, str):
+        return False
+    m = PR_URL_RE.fullmatch(url.strip())
+    if not m:
+        return False
+    owners = (
+        {o.strip().lower() for o in allowed_owners if isinstance(o, str) and o.strip()}
+        if allowed_owners is not None
+        else get_public_pr_owners()
+    )
+    return m.group(1).lower() in owners
 AGENT_URL_RE = re.compile(r"^https://cursor\.com/agents/bc-[a-f0-9-]{6,40}$")
 PROJECT_KEYS = {"id", "name", "status", "bot_ids"}
 TICKER_KEYS = {"id", "at_pt", "entity", "kind", "label"}
@@ -212,8 +234,10 @@ def validate_feed_schema(
         _check_clean_str(ca["owner_bot"], f"cloud_agents[{i}].owner_bot", 16)
         _check_clean_str(ca["last_active_pt"], f"cloud_agents[{i}].last_active_pt", 48)
         if ca["pr_url"] is not None:
-            if not isinstance(ca["pr_url"], str) or not PR_URL_RE.fullmatch(ca["pr_url"]):
-                raise ValueError(f"cloud_agents[{i}].pr_url invalid: {ca['pr_url']!r}")
+            if not isinstance(ca["pr_url"], str) or not is_allowed_pr_url(ca["pr_url"]):
+                raise ValueError(
+                    f"cloud_agents[{i}].pr_url invalid or owner not in PUBLIC_PR_OWNERS allowlist: {ca['pr_url']!r}"
+                )
         if ca["agent_url"] is not None:
             if not isinstance(ca["agent_url"], str) or not AGENT_URL_RE.fullmatch(ca["agent_url"]):
                 raise ValueError(f"cloud_agents[{i}].agent_url invalid: {ca['agent_url']!r}")

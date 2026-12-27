@@ -363,6 +363,102 @@ function createFloorAlphaMap() {
   return new THREE.CanvasTexture(c);
 }
 
+function createHonedStoneMaps() {
+  const size = 512;
+  const albedoCanvas = document.createElement("canvas");
+  albedoCanvas.width = size;
+  albedoCanvas.height = size;
+  const actx = albedoCanvas.getContext("2d");
+
+  const roughCanvas = document.createElement("canvas");
+  roughCanvas.width = size;
+  roughCanvas.height = size;
+  const rctx = roughCanvas.getContext("2d");
+
+  // Deep honed-travertine / brushed-slate base
+  actx.fillStyle = "#191614";
+  actx.fillRect(0, 0, size, size);
+  rctx.fillStyle = "rgb(148, 148, 148)";
+  rctx.fillRect(0, 0, size, size);
+
+  // Deterministic pseudo-random helper for repeatable tactile stone grain
+  let seed = 13379;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+
+  // Broad mottled travertine mineral patches
+  for (let i = 0; i < 140; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const rx = 24 + rand() * 72;
+    const ry = 8 + rand() * 26;
+    const light = rand() > 0.48;
+    actx.fillStyle = light ? "rgba(214, 192, 162, 0.032)" : "rgba(6, 5, 4, 0.065)";
+    actx.beginPath();
+    actx.ellipse(x, y, rx, ry, rand() * 0.4 - 0.2, 0, Math.PI * 2);
+    actx.fill();
+
+    const rVal = light ? 124 : 172;
+    rctx.fillStyle = `rgba(${rVal}, ${rVal}, ${rVal}, 0.22)`;
+    rctx.beginPath();
+    rctx.ellipse(x, y, rx, ry, rand() * 0.4 - 0.2, 0, Math.PI * 2);
+    rctx.fill();
+  }
+
+  // Fine organic mineral veining & honed brush strokes
+  for (let i = 0; i < 110; i++) {
+    const y0 = rand() * size;
+    const warm = i % 3 === 0;
+    actx.strokeStyle = warm ? "rgba(205, 178, 142, 0.048)" : "rgba(8, 6, 5, 0.075)";
+    actx.lineWidth = warm ? 1.1 : 1.5;
+    actx.beginPath();
+    for (let x = 0; x <= size; x += 16) {
+      const yy = y0 + Math.sin(x * 0.022 + i * 0.7) * 4.2 + Math.cos(x * 0.05 + i) * 1.6;
+      if (x === 0) actx.moveTo(x, yy);
+      else actx.lineTo(x, yy);
+    }
+    actx.stroke();
+
+    const rv = warm ? 116 : 176;
+    rctx.strokeStyle = `rgba(${rv}, ${rv}, ${rv}, 0.25)`;
+    rctx.lineWidth = 1.4;
+    rctx.beginPath();
+    for (let x = 0; x <= size; x += 16) {
+      const yy = y0 + Math.sin(x * 0.022 + i * 0.7) * 4.2;
+      if (x === 0) rctx.moveTo(x, yy);
+      else rctx.lineTo(x, yy);
+    }
+    rctx.stroke();
+  }
+
+  // Micro-mineral speckle for close-up architectural realism
+  for (let i = 0; i < 1800; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const s = 0.8 + rand() * 1.6;
+    const bright = rand() > 0.55;
+    actx.fillStyle = bright ? "rgba(225, 204, 175, 0.042)" : "rgba(5, 4, 4, 0.065)";
+    actx.fillRect(x, y, s, s);
+  }
+
+  const map = new THREE.CanvasTexture(albedoCanvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(3, 3);
+  map.anisotropy = 8;
+
+  const roughnessMap = new THREE.CanvasTexture(roughCanvas);
+  roughnessMap.wrapS = THREE.RepeatWrapping;
+  roughnessMap.wrapT = THREE.RepeatWrapping;
+  roughnessMap.repeat.set(3, 3);
+  roughnessMap.anisotropy = 8;
+
+  return { map, roughnessMap };
+}
+
 function createFlutedWalnutTexture() {
   const w = 512;
   const h = 512;
@@ -648,6 +744,7 @@ export class OrbitalStudio3D {
   }
 
   _buildMaterials() {
+    const honedStoneMaps = createHonedStoneMaps();
     this.mat = {
       polarWalnut: new THREE.MeshStandardMaterial({
         map: createPolarWalnutTexture(),
@@ -676,6 +773,16 @@ export class OrbitalStudio3D {
         clearcoat: 0.16,
         clearcoatRoughness: 0.42,
         envMapIntensity: 0.45,
+      }),
+      honedSlate: new THREE.MeshPhysicalMaterial({
+        color: 0xffffff,
+        map: honedStoneMaps.map,
+        roughnessMap: honedStoneMaps.roughnessMap,
+        roughness: 0.82,
+        metalness: 0.10,
+        clearcoat: 0.12,
+        clearcoatRoughness: 0.46,
+        envMapIntensity: 0.48,
       }),
       obsidianStep: new THREE.MeshPhysicalMaterial({
         color: 0x1b1817,
@@ -840,7 +947,7 @@ export class OrbitalStudio3D {
 
     const outerDeckTop = new THREE.Mesh(
       new THREE.RingGeometry(pitOuterR, outerDeckR, 112),
-      this.mat.obsidian
+      this.mat.honedSlate
     );
     outerDeckTop.rotation.x = -Math.PI / 2;
     outerDeckTop.position.y = 0.005;
@@ -884,7 +991,7 @@ export class OrbitalStudio3D {
 
     const pitFloor = new THREE.Mesh(
       new THREE.CircleGeometry(pitInnerR * 0.94, 84),
-      this.mat.obsidian
+      this.mat.honedSlate
     );
     pitFloor.rotation.x = -Math.PI / 2;
     pitFloor.position.y = pitFloorY;
@@ -1366,6 +1473,67 @@ export class OrbitalStudio3D {
       cove.rotation.z = torusStart + 0.02;
       cove.position.y = cy;
       envGroup.add(cove);
+    });
+
+    // 6. Subtle Side-Wing Penthouse Continuity (low warm-walnut & brushed-brass gallery perimeter rails)
+    // Extends from both fluted-walnut wing piers at r = arcR (11.4m), keeping the ~120° front hero sightline 100% open
+    const sideWingSpan = 0.76; // ~43.5 deg along each side wing
+    const sideWallH = 0.92;
+    const sideWings = [
+      [thetaStart - sideWingSpan, sideWingSpan],
+      [thetaStart + totalSpan, sideWingSpan],
+    ];
+    sideWings.forEach(([swStart, swSpan]) => {
+      const swTorusStart = Math.PI * 0.5 - (swStart + swSpan);
+
+      // Low warm dark-walnut gallery plinth wall
+      const plinthWall = new THREE.Mesh(
+        new THREE.CylinderGeometry(arcR + 0.04, arcR + 0.04, sideWallH, 32, 1, true, swStart, swSpan),
+        walnutBackMat
+      );
+      plinthWall.position.y = floorY + sideWallH * 0.5;
+      plinthWall.receiveShadow = true;
+      envGroup.add(plinthWall);
+
+      // Obsidian base plinth, coping cap, brushed-brass gallery handrail, and subtle floor cove strip
+      [
+        [floorY + 0.055, 0.042, this.mat.obsidianStep],
+        [floorY + 0.095, 0.013, this.mat.coveGlow],
+        [floorY + sideWallH, 0.036, this.mat.obsidianStep],
+        [floorY + sideWallH + 0.14, 0.018, this.mat.brass],
+      ].forEach(([ry, tube, mat]) => {
+        const arcRail = new THREE.Mesh(
+          new THREE.TorusGeometry(arcR - 0.02, tube, 10, 48, swSpan),
+          mat
+        );
+        arcRail.rotation.x = Math.PI / 2;
+        arcRail.rotation.z = swTorusStart;
+        arcRail.position.y = ry;
+        envGroup.add(arcRail);
+      });
+
+      // Slim brushed-brass vertical stiles & walnut accent ribs along the side gallery
+      const stileCount = 7;
+      for (let i = 0; i <= stileCount; i++) {
+        const theta = swStart + (i / stileCount) * swSpan;
+        const sx = Math.sin(theta) * (arcR - 0.02);
+        const sz = Math.cos(theta) * (arcR - 0.02);
+
+        const stile = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.013, 0.013, sideWallH + 0.14, 10),
+          this.mat.antiqueGold
+        );
+        stile.position.set(sx, floorY + (sideWallH + 0.14) * 0.5, sz);
+        envGroup.add(stile);
+
+        const rib = new THREE.Mesh(
+          new THREE.BoxGeometry(0.075, sideWallH - 0.08, 0.085),
+          this.mat.darkWalnut
+        );
+        rib.position.set(Math.sin(theta) * (arcR + 0.01), floorY + sideWallH * 0.5, Math.cos(theta) * (arcR + 0.01));
+        rib.rotation.y = theta;
+        envGroup.add(rib);
+      }
     });
   }
 
@@ -2206,38 +2374,57 @@ export class OrbitalStudio3D {
     return entry;
   }
 
-  _buildCoreArcs() {
-    const cosToEl = handoffsBetween("COS", "EL");
-    this._createArc(
-      new THREE.Vector3(-1.52, 2.66, -1.68),
-      new THREE.Vector3(-1.38, 1.32, -0.92),
-      new THREE.Vector3(-0.96, 0.44, 0.22),
-      {
-        id: "cos-el",
-        handoffIds: cosToEl.length ? cosToEl : ["intake_handoff", "demo_packet", "ac_verification_verdict"],
-        primaryHandoff: "intake_handoff",
-        fromName: "David Wallace (Chief of Staff)",
-        toName: "Michael Scott (Engineering Lead)",
-        orbCount: 2,
-        speed: 0.21,
-      }
+  _addBrassRimDock(pos) {
+    const node = new THREE.Mesh(
+      new THREE.SphereGeometry(0.032, 12, 12),
+      this.mat.brass
     );
+    node.position.copy(pos);
+    this.root.add(node);
+  }
+
+  _buildCoreArcs() {
+    // Anchor cos-el cleanly onto David's smoked-glass mezzanine shelf brass rim (r=1.78, y=2.627)
+    // and the central pit's inner step brass rim (r=2.28, y=-0.178), clear of piers and characters
+    const cosStart = new THREE.Vector3(Math.cos(-2.26) * 1.78, 2.627, Math.sin(-2.26) * 1.78);
+    const cosEnd = new THREE.Vector3(Math.cos(-2.72) * 2.28, -0.178, Math.sin(-2.72) * 2.28);
+    const cosCtrl = new THREE.Vector3(-1.86, 1.56, -1.24);
+    this._addBrassRimDock(cosStart);
+    this._addBrassRimDock(cosEnd);
+
+    const cosToEl = handoffsBetween("COS", "EL");
+    this._createArc(cosStart, cosCtrl, cosEnd, {
+      id: "cos-el",
+      handoffIds: cosToEl.length ? cosToEl : ["intake_handoff", "demo_packet", "ac_verification_verdict"],
+      primaryHandoff: "intake_handoff",
+      fromName: "David Wallace (Chief of Staff)",
+      toName: "Michael Scott (Engineering Lead)",
+      orbCount: 2,
+      speed: 0.21,
+    });
+
+    // Anchor el-prr cleanly onto the central pit's inner step brass rim (r=2.28, y=-0.178)
+    // and Creed's cantilevered balcony upper brass rim (center 3.74, 2.02, 0.38; r=1.28, y=2.065)
+    const prrStart = new THREE.Vector3(Math.cos(0.24) * 2.28, -0.178, Math.sin(0.24) * 2.28);
+    const prrEnd = new THREE.Vector3(
+      3.74 + Math.cos(2.74) * 1.28,
+      2.065,
+      0.38 + Math.sin(2.74) * 1.28
+    );
+    const prrCtrl = new THREE.Vector3(2.16, 1.26, 0.86);
+    this._addBrassRimDock(prrStart);
+    this._addBrassRimDock(prrEnd);
 
     const elToPrr = handoffsBetween("EL", "PRR");
-    this._createArc(
-      new THREE.Vector3(0.98, 0.44, 0.28),
-      new THREE.Vector3(2.08, 0.96, 0.56),
-      new THREE.Vector3(2.62, 2.06, 0.38),
-      {
-        id: "el-prr",
-        handoffIds: elToPrr.length ? elToPrr : ["review_request", "review_result", "prebuild_test_plan_request"],
-        primaryHandoff: "review_request",
-        fromName: "Michael Scott (Engineering Lead)",
-        toName: "Creed Bratton (PR Reviewer)",
-        orbCount: 2,
-        speed: 0.24,
-      }
-    );
+    this._createArc(prrStart, prrCtrl, prrEnd, {
+      id: "el-prr",
+      handoffIds: elToPrr.length ? elToPrr : ["review_request", "review_result", "prebuild_test_plan_request"],
+      primaryHandoff: "review_request",
+      fromName: "Michael Scott (Engineering Lead)",
+      toName: "Creed Bratton (PR Reviewer)",
+      orbCount: 2,
+      speed: 0.24,
+    });
   }
 
   /* ============================================================================
@@ -2654,17 +2841,92 @@ export class OrbitalStudio3D {
     const w = this.container.clientWidth || window.innerWidth;
     const h = this.container.clientHeight || window.innerHeight;
     const v = new THREE.Vector3();
+    const visible = [];
+    const topSafe = 66;
+    const botSafe = h - 66;
+    const sideSafe = 14;
 
     for (const st of this.stations.values()) {
       v.copy(st.labelWorldPos).project(this.camera);
-      if (v.z > 1) {
+      if (v.z > 1 || v.z < -1) {
         st.el.style.opacity = "0";
         st.el.style.pointerEvents = "none";
+        st._lx = undefined;
+        st._ly = undefined;
         continue;
       }
-      const x = (v.x * 0.5 + 0.5) * w;
-      const y = (-v.y * 0.5 + 0.5) * h;
-      st.el.style.transform = `translate(-50%, -50%) translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+      const pw = st.el.offsetWidth || 124;
+      const ph = st.el.offsetHeight || 24;
+      const rawX = (v.x * 0.5 + 0.5) * w;
+      const rawY = (-v.y * 0.5 + 0.5) * h;
+      const x = Math.max(pw * 0.5 + sideSafe, Math.min(w - pw * 0.5 - sideSafe, rawX));
+      const y = Math.max(topSafe, Math.min(botSafe, rawY));
+      visible.push({
+        st,
+        x,
+        y,
+        w: pw,
+        h: ph,
+        isCore: st.type === "bot",
+      });
+    }
+
+    // Deterministic order: core stations first as anchors, then top-to-bottom by screen Y, then id
+    visible.sort((a, b) => {
+      if (a.isCore !== b.isCore) return a.isCore ? -1 : 1;
+      if (Math.abs(a.y - b.y) > 0.5) return a.y - b.y;
+      return a.st.id < b.st.id ? -1 : a.st.id > b.st.id ? 1 : 0;
+    });
+
+    // Lightweight, jitter-free 2D screen-space vertical stagger & repulsion pass
+    const padX = 12;
+    const padY = 10;
+    for (let iter = 0; iter < 6; iter++) {
+      let moved = false;
+      for (let i = 0; i < visible.length; i++) {
+        const a = visible[i];
+        for (let j = i + 1; j < visible.length; j++) {
+          const b = visible[j];
+          const minDx = (a.w + b.w) * 0.5 + padX;
+          const minDy = (a.h + b.h) * 0.5 + padY;
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          if (Math.abs(dx) < minDx && Math.abs(dy) < minDy) {
+            const overlapY = minDy - Math.abs(dy);
+            const push = overlapY + 1;
+            if (a.isCore && !b.isCore) {
+              b.y += dy >= 0 ? push : -push;
+            } else if (!a.isCore && b.isCore) {
+              a.y += dy >= 0 ? -push : push;
+            } else {
+              // Lift the upper pill preferentially so lower pills stay clear of character torsos
+              if (a.y <= b.y) {
+                a.y -= push * 0.72;
+                b.y += push * 0.28;
+              } else {
+                b.y -= push * 0.72;
+                a.y += push * 0.28;
+              }
+            }
+            a.y = Math.max(topSafe, Math.min(botSafe, a.y));
+            b.y = Math.max(topSafe, Math.min(botSafe, b.y));
+            moved = true;
+          }
+        }
+      }
+      if (!moved) break;
+    }
+
+    for (const item of visible) {
+      const { st } = item;
+      if (st._lx === undefined || Math.hypot(item.x - st._lx, item.y - st._ly) > 100) {
+        st._lx = item.x;
+        st._ly = item.y;
+      } else {
+        st._lx += (item.x - st._lx) * 0.45;
+        st._ly += (item.y - st._ly) * 0.45;
+      }
+      st.el.style.transform = `translate(-50%, -50%) translate(${st._lx.toFixed(1)}px, ${st._ly.toFixed(1)}px)`;
       st.el.style.opacity = "1";
       st.el.style.pointerEvents = "auto";
     }

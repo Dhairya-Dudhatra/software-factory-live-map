@@ -50,5 +50,21 @@ raw_json = json.dumps(scrubbed_feed)
 for forbidden in ("https://", "http://", "/Users/", "ghp_", "secret-bot"):
     assert forbidden not in raw_json, f"Forbidden token {forbidden!r} found in output!"
 
-print("[predeploy] PASS: schema valid, exact allowlist match (3/3), 3 live cloud agents (finished hidden), 0 leaks.")
+
+# Regression test: disallowed GitHub PR owner must be rejected by feed_schema.py
+disallowed_feed = json.loads(Path(feed_path).read_text(encoding="utf-8"))
+assert disallowed_feed["cloud_agents"], "Fixture must have at least one live cloud agent"
+disallowed_feed["cloud_agents"][0]["pr_url"] = "https://github.com/private-org-example/secret-repo/pull/42"
+try:
+    validate_feed_schema(disallowed_feed, allowed_bot_prefixes=allowed)
+    raise AssertionError("Expected feed_schema.py to reject disallowed pr_url owner, but it passed!")
+except ValueError as exc:
+    assert "pr_url" in str(exc), f"Unexpected ValueError message: {exc}"
+
+# Positive check: allowlisted public owner PR URL must be accepted
+allowed_feed = json.loads(Path(feed_path).read_text(encoding="utf-8"))
+allowed_feed["cloud_agents"][0]["pr_url"] = "https://github.com/Dhairya-Dudhatra/software-factory-live-map/pull/1"
+validate_feed_schema(allowed_feed, allowed_bot_prefixes=allowed)
+
+print("[predeploy] PASS: schema valid, exact allowlist match (3/3), 3 live cloud agents (finished hidden), disallowed pr_url rejected, 0 leaks.")
 PY

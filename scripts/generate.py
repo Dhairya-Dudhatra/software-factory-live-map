@@ -27,7 +27,7 @@ ROOT_DIR = SCRIPT_DIR.parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
-from feed_schema import validate_feed_schema  # noqa: E402
+from feed_schema import is_allowed_pr_url, validate_feed_schema  # noqa: E402
 
 O_NOATIME = getattr(os, "O_NOATIME", 0)
 
@@ -283,7 +283,7 @@ def build_feed() -> dict[str, Any]:
             ca_pt = format_pt(item["updated_at_ms"], tz, tz_abbr)
 
         raw_pr_url = item.get("pr_url")
-        pr_url = raw_pr_url.strip() if isinstance(raw_pr_url, str) and re.fullmatch(r"https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/pull/[0-9]+", raw_pr_url.strip()) else None
+        pr_url = raw_pr_url.strip() if isinstance(raw_pr_url, str) and is_allowed_pr_url(raw_pr_url.strip()) else None
         raw_agent_url = item.get("agent_url")
         if isinstance(raw_agent_url, str) and re.fullmatch(r"https://cursor\.com/agents/bc-[a-f0-9-]{6,40}", raw_agent_url.strip()):
             agent_url = raw_agent_url.strip()
