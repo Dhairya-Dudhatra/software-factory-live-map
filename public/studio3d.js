@@ -2166,7 +2166,7 @@ export class OrbitalStudio3D {
       };
 
       const rig = this._mount3DCharacter({
-        modelUrl: "./assets/models/dwight-schrute.glb?v=18",
+        modelUrl: "./assets/models/dwight-schrute.glb?v=19",
         targetHeight: 1.76,
         yaw: slot.yaw,
         contactRadius: 0.44,
