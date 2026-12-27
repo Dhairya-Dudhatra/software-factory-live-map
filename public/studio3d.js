@@ -1958,7 +1958,17 @@ export class OrbitalStudio3D {
 
   _loadGLBCached(url) {
     if (!this.modelCache.has(url)) {
-      const p = this.gltfLoader.loadAsync(url).then((gltf) => {
+      const loadWithRetry = async () => {
+        for (let attempt = 0; ; attempt++) {
+          try {
+            return await this.gltfLoader.loadAsync(url);
+          } catch (err) {
+            if (attempt >= 3) throw err;
+            await new Promise((resolve) => setTimeout(resolve, 700 * (attempt + 1)));
+          }
+        }
+      };
+      const p = loadWithRetry().then((gltf) => {
         gltf.scene.traverse((obj) => {
           if (obj.isMesh && obj.material) {
             const mats = Array.isArray(obj.material) ? obj.material : [obj.material];

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Read-only feed generator for Software Factory Floor Live Bot Map.
 
-Reads ONLY allowlisted core bot metadata and message timestamps/roles (never message text)
+Reads ONLY allowlisted core bot metadata, routines, and activity; derives sanitized work facts
 using O_NOATIME (falling back to O_RDONLY), merges ONLY active/PR-open/errored cloud agents
 (filtering out finished cloud agents), validates with feed_schema.validate_feed_schema,
 and atomically writes state/status.json.
@@ -27,7 +27,8 @@ ROOT_DIR = SCRIPT_DIR.parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
-from feed_schema import is_allowed_pr_url, validate_feed_schema  # noqa: E402
+from feed_schema import DEFAULT_PUBLIC_PR_OWNERS, is_allowed_pr_url, validate_feed_schema
+from operations import clean_text, enrich_feed, load_messages, resolve_full_ids  # noqa: E402
 
 O_NOATIME = getattr(os, "O_NOATIME", 0)
 
@@ -80,7 +81,7 @@ def format_short_time_pt(ms: int | None, tz: ZoneInfo, abbr: str) -> str:
 
 
 def sanitize_title(raw: str, max_len: int = 42) -> str:
-    s = str(raw or "").strip()
+    s = clean_text(raw, max_len=100000)
     s = re.sub(r"https?://\S+|ftp://\S+|file://\S+|mailto:\S+", "", s, flags=re.IGNORECASE)
     s = re.sub(r"\bwww\.\S+", "", s, flags=re.IGNORECASE)
     s = re.sub(r"[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}", "", s)
@@ -245,6 +246,14 @@ def build_feed() -> dict[str, Any]:
         except ValueError:
             pass
 
+    operations_path = Path(os.environ.get(
+        "BOT_MAP_OPERATIONS_JSON", str(cloud_path.parent / "operations_fallback.json")
+    ))
+    operations_fallback = read_json_noatime(operations_path, {}) or {}
+    work_messages = load_messages(search_db, allowed_set, copy_file_noatime)
+    full_ids = resolve_full_ids(work_messages)
+    saved_links = operations_fallback.get("links") or {}
+
     cloud_agents: list[dict[str, Any]] = []
     seen_ca: set[str] = set()
     for item in cloud_raw.get("agents", []):
@@ -282,13 +291,26 @@ def build_feed() -> dict[str, Any]:
         if isinstance(item.get("updated_at_ms"), int):
             ca_pt = format_pt(item["updated_at_ms"], tz, tz_abbr)
 
-        raw_pr_url = item.get("pr_url")
+        saved = saved_links.get(cid) or {}
+        raw_pr_url = item.get("pr_url") if "pr_url" in item else saved.get("pr_url")
         pr_url = raw_pr_url.strip() if isinstance(raw_pr_url, str) and is_allowed_pr_url(raw_pr_url.strip()) else None
         raw_agent_url = item.get("agent_url")
+        full_re = r"bc-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}"
+        recovered_id = next(
+            (
+                str(candidate).strip().lower()
+                for candidate in (item.get("full_id"), full_ids.get(cid), saved.get("full_id"))
+                if candidate and re.fullmatch(full_re, str(candidate).strip().lower())
+                and str(candidate).strip().lower().startswith(cid)
+            ),
+            None,
+        )
         if isinstance(raw_agent_url, str) and re.fullmatch(r"https://cursor\.com/agents/bc-[a-f0-9-]{6,40}", raw_agent_url.strip()):
             agent_url = raw_agent_url.strip()
+            if recovered_id and agent_url == f"https://cursor.com/agents/{cid}":
+                agent_url = f"https://cursor.com/agents/{recovered_id}"
         else:
-            full_id = str(item.get("full_id") or cid).strip().lower()
+            full_id = recovered_id or str(item.get("full_id") or cid).strip().lower()
             agent_url = f"https://cursor.com/agents/{full_id}" if re.fullmatch(r"bc-[a-f0-9-]{6,40}", full_id) else f"https://cursor.com/agents/{cid}"
 
         cloud_agents.append(
@@ -308,6 +330,16 @@ def build_feed() -> dict[str, Any]:
 
     order_rank = {"running": 0, "pr_open": 1, "error": 2}
     cloud_agents.sort(key=lambda c: (order_rank.get(c["status"], 9), c["id"]))
+
+    daily_schedule = enrich_feed(
+        bots=bots,
+        cloud_agents=cloud_agents,
+        cloud_raw=cloud_raw,
+        agents_dir=agents_dir,
+        messages=work_messages,
+        fallback=operations_fallback,
+        now_ms=now_ms,
+    )
 
     pub_proj_ids = set(read_json_noatime(published_projects_path, []) or [])
     raw_projects = (read_json_noatime(projects_path, {"projects": []}) or {}).get("projects", [])
@@ -372,6 +404,7 @@ def build_feed() -> dict[str, Any]:
         "bots": bots,
         "cloud_agents": cloud_agents,
         "projects": projects,
+        "daily_schedule": daily_schedule,
         "ticker": ticker,
         "stats": {
             "core_bots": len(bots),

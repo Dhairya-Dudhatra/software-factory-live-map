@@ -53,6 +53,16 @@ CLOUD_AGENT_KEYS = {
 
 PR_URL_RE = re.compile(r"^https://github\.com/([A-Za-z0-9_.-]+)/[A-Za-z0-9_.-]+/pull/[0-9]+$")
 DEFAULT_PUBLIC_PR_OWNERS = frozenset({"dhairya-dudhatra"})
+PRIVATE_BRAND_RE = re.compile(
+    "|".join(re.escape(t) for t in (
+        "stack" + "gen", "appcd" + "-dev", "infra" + "ops", "devopsnow" + "-deployments"
+    )),
+    re.IGNORECASE,
+)
+ROUTINE_KEYS = {
+    "name", "schedule_label", "next_run_pt", "summary", "trigger_type",
+    "time_of_day_minutes", "time_label", "enabled", "runs_today",
+}
 
 
 def get_public_pr_owners(raw: Optional[str] = None) -> set[str]:
@@ -144,11 +154,61 @@ def _check_clean_str(val: Any, ctx: str, max_len: int = 200, allow_empty: bool =
     return val
 
 
+def _check_optional_keys(obj: dict[str, Any], expected: set[str], optional: set[str], ctx: str) -> None:
+    if not isinstance(obj, dict):
+        raise ValueError(f"{ctx} must be an object")
+    _check_keys({k: v for k, v in obj.items() if k not in optional}, expected, ctx)
+
+
+def _check_routine(r: Any, ctx: str, daily: bool = False) -> None:
+    _check_keys(r, ROUTINE_KEYS | ({"bot_id", "bot_name"} if daily else set()), ctx)
+    _check_clean_str(r["name"], ctx + ".name", 80)
+    _check_clean_str(r["schedule_label"], ctx + ".schedule_label", 140)
+    if r["next_run_pt"] is not None:
+        _check_clean_str(r["next_run_pt"], ctx + ".next_run_pt", 80)
+    _check_clean_str(r["summary"], ctx + ".summary", 200)
+    if r["trigger_type"] not in {"cron", "event", "handoff"}:
+        raise ValueError(ctx + ".trigger_type invalid")
+    minute = r["time_of_day_minutes"]
+    if minute is not None and (type(minute) is not int or not 0 <= minute < 1440):
+        raise ValueError(ctx + ".time_of_day_minutes invalid")
+    _check_clean_str(r["time_label"], ctx + ".time_label", 32)
+    for key in ("enabled", "runs_today"):
+        if not isinstance(r[key], bool):
+            raise ValueError(ctx + "." + key + " must be boolean")
+    if not r["enabled"] and (r["next_run_pt"] is not None or r["runs_today"]):
+        raise ValueError(ctx + " paused routine cannot have a next run")
+    if daily:
+        _check_clean_str(r["bot_id"], ctx + ".bot_id", 16)
+        _check_clean_str(r["bot_name"], ctx + ".bot_name", 48)
+
+
+def _check_work(w: Any, ctx: str) -> None:
+    _check_keys(w, {"title", "detail", "recent", "agents"}, ctx)
+    _check_clean_str(w["title"], ctx + ".title", 240)
+    _check_clean_str(w["detail"], ctx + ".detail", 240)
+    if not isinstance(w["recent"], list) or len(w["recent"]) > 5:
+        raise ValueError(ctx + ".recent invalid")
+    for i, item in enumerate(w["recent"]):
+        c = f"{ctx}.recent[{i}]"
+        _check_keys(item, {"text", "at_pt"}, c)
+        _check_clean_str(item["text"], c + ".text", 220)
+        _check_clean_str(item["at_pt"], c + ".at_pt", 64)
+    if not isinstance(w["agents"], list):
+        raise ValueError(ctx + ".agents invalid")
+    for i, item in enumerate(w["agents"]):
+        c = f"{ctx}.agents[{i}]"
+        _check_keys(item, {"id", "relation"}, c)
+        if not re.fullmatch(r"bc-[a-f0-9]{6,12}", _check_clean_str(item["id"], c + ".id", 24)):
+            raise ValueError(c + ".id invalid")
+        _check_clean_str(item["relation"], c + ".relation", 48)
+
+
 def validate_feed_schema(
     feed: dict[str, Any],
     allowed_bot_prefixes: Optional[Iterable[str]] = None,
 ) -> None:
-    _check_keys(feed, TOP_KEYS, "feed")
+    _check_optional_keys(feed, TOP_KEYS, {"daily_schedule"}, "feed")
 
     if feed["schema_version"] != 2:
         raise ValueError("feed.schema_version must be 2")
@@ -180,7 +240,14 @@ def validate_feed_schema(
     allowed_set = set(allowed_bot_prefixes) if allowed_bot_prefixes is not None else None
     seen_bot_ids: set[str] = set()
     for i, b in enumerate(bots):
-        _check_keys(b, BOT_KEYS, f"bots[{i}]")
+        _check_optional_keys(b, BOT_KEYS, {"working_on", "routines"}, f"bots[{i}]")
+        if "working_on" in b:
+            _check_work(b["working_on"], f"bots[{i}].working_on")
+        if "routines" in b:
+            if not isinstance(b["routines"], list):
+                raise ValueError(f"bots[{i}].routines must be a list")
+            for j, routine in enumerate(b["routines"]):
+                _check_routine(routine, f"bots[{i}].routines[{j}]")
         bid = _check_clean_str(b["id"], f"bots[{i}].id", 16)
         if not re.fullmatch(r"[a-f0-9]{8}", bid):
             raise ValueError(f"bots[{i}].id must be 8-char hex prefix, got {bid!r}")
@@ -215,7 +282,9 @@ def validate_feed_schema(
         raise ValueError("feed.cloud_agents must be a list")
     seen_ca_ids: set[str] = set()
     for i, ca in enumerate(cloud_agents):
-        _check_keys(ca, CLOUD_AGENT_KEYS, f"cloud_agents[{i}]")
+        _check_optional_keys(ca, CLOUD_AGENT_KEYS, {"working_on"}, f"cloud_agents[{i}]")
+        if "working_on" in ca:
+            _check_work(ca["working_on"], f"cloud_agents[{i}].working_on")
         cid = _check_clean_str(ca["id"], f"cloud_agents[{i}].id", 24)
         if not re.fullmatch(r"bc-[a-f0-9]{6,12}", cid):
             raise ValueError(f"cloud_agents[{i}].id invalid format: {cid!r}")
@@ -264,6 +333,28 @@ def validate_feed_schema(
         if t["kind"] not in ALLOWED_TICKER_KIND:
             raise ValueError(f"ticker[{i}].kind invalid: {t['kind']}")
         _check_clean_str(t["label"], f"ticker[{i}].label", 96)
+
+    if "daily_schedule" in feed:
+        if not isinstance(feed["daily_schedule"], list):
+            raise ValueError("feed.daily_schedule must be a list")
+        for i, entry in enumerate(feed["daily_schedule"]):
+            _check_routine(entry, f"daily_schedule[{i}]", daily=True)
+            if entry["bot_id"] not in seen_bot_ids:
+                raise ValueError(f"daily_schedule[{i}] references unknown bot")
+
+    def scan(value: Any, ctx: str) -> None:
+        if isinstance(value, str):
+            if PRIVATE_BRAND_RE.search(value):
+                raise ValueError(f"{ctx} contains forbidden private branding")
+        elif isinstance(value, dict):
+            for k, v in value.items():
+                scan(k, ctx)
+                scan(v, ctx)
+        elif isinstance(value, list):
+            for i, v in enumerate(value):
+                scan(v, f"{ctx}[{i}]")
+
+    scan(feed, "feed")
 
     stats = feed["stats"]
     _check_keys(stats, STATS_KEYS, "stats")

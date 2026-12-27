@@ -29,7 +29,7 @@ The browser never talks to bot transcripts. It only loads `public/config.js`, wh
 `scripts/generate.py` builds that feed and fails closed:
 
 1. It reads only the core bots listed in `allowed_bots.json` (8-character prefixes, not full bot IDs).
-2. From the local activity index it uses message timestamps and roles only. Message bodies are never copied into the feed.
+2. From the local activity index it derives timestamps and short, structured work summaries. Raw message bodies are never copied into the feed.
 3. Cloud-agent titles are shortened and sanitized: URLs, emails, filesystem paths, and token-like strings are stripped.
 4. Finished, merged, and closed cloud agents are dropped. Only running, PR-open, and errored agents are published.
 5. `scripts/feed_schema.py` validates an exact key allowlist, allowed status labels, and forbidden patterns (URLs, emails, paths, token prefixes, long secrets). If validation fails, nothing is written.
@@ -42,7 +42,7 @@ Sync is hybrid:
 - **Event-driven.** Chief of Staff, Engineering Lead, and PR Reviewer can signal when they launch or finish a cloud agent, so the map can refresh within seconds of real work.
 - **Scheduled.** A 30-minute refresh is the safety net for cloud agents started outside those bots, and it keeps the feed fresh while the floor is idle.
 
-Published data is limited to names, roles, sanitized short task titles, Pacific Time timestamps, and generic activity labels. Prompts, message content, private URLs, and secrets are not published.
+Published data is limited to names, roles, sanitized task titles, structured work summaries, sanitized routine schedules, Pacific Time timestamps, and generic activity labels. Prompts, message content, private URLs, and secrets are not published.
 
 ## Repository layout
 
