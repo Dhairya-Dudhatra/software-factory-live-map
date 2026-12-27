@@ -180,14 +180,14 @@ function renderHandoffDock() {
 
 function renderQuoteRibbon(cast, key) {
   const idx = (quoteIndexByKey.get(key) || 0) % cast.quotes.length;
-  const q = cast.quotes[idx];
+  const line = cast.quotes[idx];
   return `
     <div class="office-quote-card" data-quote-key="${esc(key)}">
       <div class="office-quote-top">
-        <span class="office-ep-badge">${esc(q.episode)}</span>
-        <button type="button" class="office-quote-next" data-next-quote="${esc(key)}" title="Cycle quote">Next quote ↻</button>
+        <span class="office-ep-badge">${esc(cast.officeTitle)}</span>
+        <button type="button" class="office-quote-next" data-next-quote="${esc(key)}" title="Next line">Next ↻</button>
       </div>
-      <blockquote class="office-quote-text">“${esc(q.text)}”</blockquote>
+      <blockquote class="office-quote-text">“${esc(line)}”</blockquote>
     </div>
   `;
 }
@@ -274,7 +274,7 @@ function renderListPage(feed) {
   const botCards = (feed.bots || [])
     .map((b) => {
       const cast = getCastFor("bot", b.id);
-      const q = cast.quotes[0];
+      const line = cast.quotes[0];
       return `
         <div class="roster-card" data-pick-type="bot" data-pick-id="${esc(b.id)}">
           <div class="roster-cast-row">
@@ -288,7 +288,7 @@ function renderListPage(feed) {
               <div style="font-size:11px;color:var(--text-muted);font-family:var(--font-mono);">${b.messages_24h} events (24h) · ${b.routine_count} routines · ${esc(b.last_active_pt)}</div>
             </div>
           </div>
-          <div class="roster-quote">“${esc(q.text)}” <span class="roster-ep">${esc(q.episode)}</span></div>
+          <div class="roster-quote">“${esc(line)}”</div>
         </div>
       `;
     })
@@ -297,7 +297,7 @@ function renderListPage(feed) {
   const cloudCards = (feed.cloud_agents || [])
     .map((c, i) => {
       const cast = getCastFor("cloud", c.id);
-      const q = cast.quotes[i % cast.quotes.length];
+      const line = cast.quotes[i % cast.quotes.length];
       return `
         <div class="roster-card" data-pick-type="cloud" data-pick-id="${esc(c.id)}">
           <div class="roster-cast-row">
@@ -311,7 +311,7 @@ function renderListPage(feed) {
               <div style="font-size:11px;color:var(--text-muted);font-family:var(--font-mono);">${esc(c.id)} · ${esc(c.last_active_pt)}</div>
             </div>
           </div>
-          <div class="roster-quote">“${esc(q.text)}” <span class="roster-ep">${esc(q.episode)}</span></div>
+          <div class="roster-quote">“${esc(line)}”</div>
         </div>
       `;
     })
@@ -364,6 +364,7 @@ function init() {
       studio3d = new OrbitalStudio3D(wrap, labels, {
         onSelect: (type, id, choices) => openInspector(type, id, choices),
       });
+      window.__studio3d = studio3d;
     }
     const resetBtn = document.getElementById("resetViewBtn");
     if (resetBtn && studio3d) {
@@ -390,7 +391,6 @@ function init() {
     document.getElementById("inspectorCard")?.classList.remove("open");
   });
 
-  // Interactive "Next quote" cycling inside the character inspector drawer
   document.getElementById("inspectorCard")?.addEventListener("click", (ev) => {
     const btn = ev.target.closest("[data-next-quote]");
     if (!btn) return;
