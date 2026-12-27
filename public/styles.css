@@ -1527,7 +1527,7 @@ body.page-roster .rs-inspector-top img { background: #F4F1EA; }
   position: absolute;
   top: 0;
   left: 0;
-  z-index: 5;
+  z-index: 40;
   width: max-content;
   max-width: min(250px, calc(100vw - 24px));
   pointer-events: none;
@@ -1591,7 +1591,20 @@ body.page-roster .rs-inspector-top img { background: #F4F1EA; }
   bottom: auto;
   transform: translateX(-50%) rotate(225deg);
 }
-.office-banter[data-side="side"] .office-banter-card::after { display: none; }
+.office-banter[data-side="left"] .office-banter-card::after,
+.office-banter[data-side="right"] .office-banter-card::after {
+  top: var(--tail-y, 50%);
+  bottom: auto;
+}
+.office-banter[data-side="left"] .office-banter-card::after {
+  left: auto;
+  right: -7px;
+  transform: translateY(-50%) rotate(-45deg);
+}
+.office-banter[data-side="right"] .office-banter-card::after {
+  left: -7px;
+  transform: translateY(-50%) rotate(135deg);
+}
 .office-banter.is-leaving .office-banter-card {
   animation: none;
   opacity: 0;

@@ -1,6 +1,6 @@
 import { escapeHtml as esc } from "./factory-inspector.js";
-import { fetchFeed, feedSignature, formatLivePtClock, pacificDateKey, startPolling, updateLiveClock } from "./feed.js?v=16";
-import { getCastFor } from "./office-cast.js?v=16";
+import { fetchFeed, feedSignature, formatLivePtClock, pacificDateKey, startPolling, updateLiveClock } from "./feed.js?v=17";
+import { getCastFor } from "./office-cast.js?v=17";
 
 let OrbitalStudio3D;
 let createOfficeBanter;
@@ -10,11 +10,11 @@ let renderFactoryFlow;
 
 const isFloor = document.body.dataset.page === "floor";
 const [studio, data, inspector, flow, banterModule] = await Promise.all([
-  isFloor ? import("./studio3d.js?v=16") : null,
+  isFloor ? import("./studio3d.js?v=17") : null,
   import("./factory-flow-data.js"),
   import("./factory-inspector.js"),
   isFloor ? null : import("./factory-flow.js"),
-  isFloor ? import("./office-banter.js?v=16") : null,
+  isFloor ? import("./office-banter.js?v=17") : null,
 ]);
 if (studio) ({ OrbitalStudio3D } = studio);
 ({ strip, handoffById, nodeById } = data);

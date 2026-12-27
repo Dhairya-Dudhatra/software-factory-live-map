@@ -1,4 +1,4 @@
-import { getCastFor, pickBanter } from "./office-cast.js?v=16";
+import { getCastFor, pickBanter } from "./office-cast.js?v=17";
 
 const SHOW_MS = 5200;
 const FADE_MS = 280;
@@ -160,14 +160,15 @@ export function createOfficeBanter(studio, getFeed) {
     const label = anchor.label;
     const targetX = anchor.x;
     const baseX = clamp(targetX - bw / 2, margin, Math.max(margin, w - bw - margin));
-    const aboveY = Math.min(label.top, anchor.headY) - bh - 12;
+    const aboveY = Math.min(label.top, anchor.headY) - bh - 9;
 
     const obstacles = [];
     for (const key of studio.stations.keys()) {
       const a = studio.getBanterAnchor(key);
       if (!a) continue;
-      obstacles.push({ rect: a.label, weight: key === current.key ? 100 : 8 });
-      obstacles.push({ rect: a.face, weight: 20 });
+      const self = key === current.key;
+      obstacles.push({ rect: a.label, weight: self ? 120 : 3, self });
+      obstacles.push({ rect: a.face, weight: self ? 120 : 10, self });
     }
     if (tray && !tray.hidden) obstacles.push({ rect: tray.getBoundingClientRect(), weight: 100 });
     // Skip candidate scoring and DOM writes when the layout has not changed.
@@ -177,10 +178,6 @@ export function createOfficeBanter(studio, getFeed) {
       const r = o.rect;
       positionKey += "|" + r.left + "," + r.right + "," + r.top + "," + r.bottom + "," + o.weight;
     }
-    if (tray && !tray.hidden) {
-      const r = tray.getBoundingClientRect();
-      positionKey += "|tray," + r.left + "," + r.right + "," + r.top + "," + r.bottom;
-    }
     if (positionKey === lastPositionKey) return;
     lastPositionKey = positionKey;
 
@@ -188,17 +185,29 @@ export function createOfficeBanter(studio, getFeed) {
     const add = (x, y, penalty, side = "above") => {
       const cx = clamp(x, margin, Math.max(margin, w - bw - margin));
       const cy = clamp(y, topSafe, Math.max(topSafe, bottomSafe - bh));
-      candidates.push({ x: cx, y: cy, penalty: penalty + Math.abs(cx - x) * 0.2 + Math.abs(cy - y) * 2, side });
+      const gapX = Math.max(0, cx - label.right, label.left - (cx + bw));
+      const gapY = Math.max(0, cy - label.bottom, label.top - (cy + bh));
+      const distance = Math.hypot(gapX, gapY);
+      candidates.push({
+        x: cx, y: cy,
+        penalty: penalty + Math.abs(cx - x) * 2 + Math.abs(cy - y) * 2 + (distance > 45 ? 100000 + distance * 100 : 0),
+        side,
+      });
     };
-    for (const dy of [0, -24, -48, -76, -104, -132, -160]) {
-      for (const dx of [0, -60, 60, -100, 100]) {
-        add(baseX + dx, aboveY + dy, Math.abs(dx) * 0.35 - dy * 0.8);
+    for (const dy of [0, -10, -22, -36]) {
+      for (const dx of [0, -28, 28, -56, 56]) {
+        add(baseX + dx, aboveY + dy, Math.abs(dx) * 3 - dy * 6);
       }
     }
-    // Fallback for close-up camera views where the character is near the top bar.
-    add(label.right + 14, label.top - bh / 2, 1800, "side");
-    add(label.left - bw - 14, label.top - bh / 2, 1800, "side");
-    add(baseX, anchor.face.bottom + 18, 2200, "below");
+    // Sit directly on the name pill when the projected head anchor is slightly higher.
+    if (anchor.headY < label.top && label.top - anchor.headY <= 12) {
+      add(baseX, label.top - bh - 9, 0);
+    }
+    // Tuck the bubble beside the speaker when nearby labels crowd the space above.
+    const sideY = label.top - bh * 0.35;
+    add(label.right + 10, sideY, 120, "right");
+    add(label.left - bw - 10, sideY, 120, "left");
+    add(baseX, anchor.face.bottom + 9, 2200, "below");
 
     let best = null;
     let bestScore = Infinity;
@@ -206,7 +215,12 @@ export function createOfficeBanter(studio, getFeed) {
       const c = candidates[i];
       const rect = { left: c.x, top: c.y, right: c.x + bw, bottom: c.y + bh + (c.side === "above" ? 9 : 0) };
       let score = c.penalty;
-      for (const o of obstacles) score += overlap(rect, o.rect, 3) * o.weight;
+      let selfOverlap = 0;
+      for (const o of obstacles) {
+        score += overlap(rect, o.rect, 3) * o.weight;
+        if (o.self) selfOverlap += overlap(rect, o.rect);
+      }
+      if (selfOverlap > 0) score += 1000000 + selfOverlap * 120;
       if (placement !== null && i === placement) score -= 35;
       if (score < bestScore) {
         bestScore = score;
@@ -218,9 +232,15 @@ export function createOfficeBanter(studio, getFeed) {
     if (root.style.transform !== transform) root.style.transform = transform;
     if (root.dataset.side !== best.side) root.dataset.side = best.side;
     const tail = clamp(targetX - best.x, 18, bw - 18);
-    const tailValue = `${tail.toFixed(1)}px`;
+    const tailValue = tail.toFixed(1) + "px";
     if (card.style.getPropertyValue("--tail-x") !== tailValue) card.style.setProperty("--tail-x", tailValue);
-    const origin = `${tail.toFixed(1)}px 100%`;
+    const side = best.side === "left" || best.side === "right";
+    const tailY = clamp((label.top + label.bottom) / 2 - best.y, 16, Math.max(16, bh - 16));
+    const tailYValue = tailY.toFixed(1) + "px";
+    if (card.style.getPropertyValue("--tail-y") !== tailYValue) card.style.setProperty("--tail-y", tailYValue);
+    const origin = side
+      ? (best.side === "right" ? "0% " : "100% ") + tailYValue
+      : tailValue + (best.side === "below" ? " 0%" : " 100%");
     if (card._tailOrigin !== origin) { card._tailOrigin = origin; card.style.transformOrigin = origin; }
   }
 

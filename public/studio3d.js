@@ -1,6 +1,6 @@
 import { handoffsBetween, handoffById } from "./factory-flow-data.js";
 import { escapeHtml } from "./factory-inspector.js";
-import { OFFICE_CAST } from "./office-cast.js?v=16";
+import { OFFICE_CAST } from "./office-cast.js?v=17";
 import * as THREE from "https://esm.sh/three@0.170.0";
 import { OrbitControls } from "https://esm.sh/three@0.170.0/examples/jsm/controls/OrbitControls.js";
 import { GLTFLoader } from "https://esm.sh/three@0.170.0/examples/jsm/loaders/GLTFLoader.js";
