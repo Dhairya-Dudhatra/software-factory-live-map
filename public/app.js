@@ -10,7 +10,7 @@ let renderFactoryFlow;
 
 const isFloor = document.body.dataset.page === "floor";
 const [studio, data, inspector, flow, banterModule] = await Promise.all([
-  isFloor ? import("./studio3d.js?v=17") : null,
+  isFloor ? import("./studio3d.js?v=18") : null,
   import("./factory-flow-data.js"),
   import("./factory-inspector.js"),
   isFloor ? null : import("./factory-flow.js"),
