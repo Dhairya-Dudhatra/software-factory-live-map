@@ -293,6 +293,204 @@ function createContactShadowTexture() {
   return new THREE.CanvasTexture(c);
 }
 
+function createHonedFloorTexture() {
+  const size = 1024;
+  const c = document.createElement("canvas");
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext("2d");
+  const cx = size / 2;
+  const cy = size / 2;
+
+  // Deep warm honed-travertine / smoked-oak base gradient
+  const base = ctx.createRadialGradient(cx, cy, 40, cx, cy, size * 0.52);
+  base.addColorStop(0.0, "#29231f");
+  base.addColorStop(0.38, "#211c19");
+  base.addColorStop(0.75, "#191513");
+  base.addColorStop(1.0, "#13100e");
+  ctx.fillStyle = base;
+  ctx.fillRect(0, 0, size, size);
+
+  // Subtle organic travertine mineral veining
+  for (let i = 0; i < 160; i++) {
+    const y = (i / 160) * size + Math.sin(i * 1.7) * 5;
+    ctx.strokeStyle = i % 3 === 0 ? "rgba(210, 185, 152, 0.028)" : "rgba(8, 6, 5, 0.055)";
+    ctx.lineWidth = i % 5 === 0 ? 2.2 : 1.0;
+    ctx.beginPath();
+    for (let x = 0; x <= size; x += 24) {
+      const yy = y + Math.sin(x * 0.014 + i * 0.43) * 3.5 + Math.cos(x * 0.031 + i) * 1.4;
+      if (x === 0) ctx.moveTo(x, yy);
+      else ctx.lineTo(x, yy);
+    }
+    ctx.stroke();
+  }
+
+  // Subtle architectural stone-slab radial & concentric hairline seams
+  ctx.strokeStyle = "rgba(196, 165, 118, 0.055)";
+  ctx.lineWidth = 1.0;
+  [105, 175, 255, 340, 425].forEach((r) => {
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.stroke();
+  });
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(a) * 105, cy + Math.sin(a) * 105);
+    ctx.lineTo(cx + Math.cos(a) * 460, cy + Math.sin(a) * 460);
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}
+
+function createFloorAlphaMap() {
+  const size = 512;
+  const c = document.createElement("canvas");
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext("2d");
+  const g = ctx.createRadialGradient(size / 2, size / 2, size * 0.28, size / 2, size / 2, size * 0.49);
+  g.addColorStop(0.0, "#ffffff");
+  g.addColorStop(0.55, "#f0f0f0");
+  g.addColorStop(0.82, "#686868");
+  g.addColorStop(1.0, "#000000");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, size, size);
+  return new THREE.CanvasTexture(c);
+}
+
+function createFlutedWalnutTexture() {
+  const w = 512;
+  const h = 512;
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext("2d");
+
+  const grad = ctx.createLinearGradient(0, 0, w, 0);
+  grad.addColorStop(0.0, "#3b2618");
+  grad.addColorStop(0.5, "#4a3120");
+  grad.addColorStop(1.0, "#342114");
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
+
+  for (let i = 0; i < 90; i++) {
+    const xBase = (i / 90) * w;
+    ctx.strokeStyle = i % 3 === 0 ? "rgba(22, 12, 6, 0.24)" : "rgba(180, 134, 88, 0.08)";
+    ctx.lineWidth = i % 4 === 0 ? 2.0 : 1.1;
+    ctx.beginPath();
+    for (let y = 0; y <= h; y += 16) {
+      const x = xBase + Math.sin(y * 0.018 + i * 0.6) * 2.4;
+      if (y === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}
+
+function createPenthouseSkylineTexture() {
+  const w = 2048;
+  const h = 768;
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext("2d");
+
+  // Moody twilight warm-golden penthouse horizon gradient
+  const sky = ctx.createLinearGradient(0, 0, 0, h);
+  sky.addColorStop(0.0, "#121013");
+  sky.addColorStop(0.42, "#1c1716");
+  sky.addColorStop(0.68, "#2b2019");
+  sky.addColorStop(0.78, "#3e2b1d");
+  sky.addColorStop(0.86, "#221914");
+  sky.addColorStop(1.0, "#120f0d");
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, w, h);
+
+  // Subtle golden evening horizon atmospheric band
+  const horizonGlow = ctx.createRadialGradient(w * 0.5, h * 0.77, 40, w * 0.5, h * 0.77, w * 0.48);
+  horizonGlow.addColorStop(0.0, "rgba(255, 198, 120, 0.22)");
+  horizonGlow.addColorStop(0.45, "rgba(235, 165, 92, 0.09)");
+  horizonGlow.addColorStop(1.0, "rgba(0, 0, 0, 0)");
+  ctx.fillStyle = horizonGlow;
+  ctx.fillRect(0, 0, w, h);
+
+  // Deterministic pseudo-random helper for clean architectural skyline silhouettes & soft bokeh
+  let seed = 4219;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+
+  // Far background mist towers
+  ctx.fillStyle = "rgba(22, 18, 17, 0.65)";
+  for (let i = 0; i < 42; i++) {
+    const bw = 26 + rand() * 58;
+    const bh = 70 + rand() * 190;
+    const bx = rand() * w;
+    ctx.fillRect(bx, h * 0.80 - bh, bw, bh + h * 0.22);
+  }
+
+  // Midground sleek glass-tower silhouettes
+  for (let i = 0; i < 34; i++) {
+    const bw = 22 + rand() * 52;
+    const bh = 55 + rand() * 165;
+    const bx = (i / 34) * w + (rand() - 0.5) * 38;
+    const by = h * 0.82 - bh;
+    ctx.fillStyle = "rgba(16, 13, 13, 0.86)";
+    ctx.fillRect(bx, by, bw, bh + h * 0.2);
+
+    // Subtle warm golden lit window rows (sparse, refined, never cluttered)
+    const cols = Math.max(2, Math.floor(bw / 11));
+    const rows = Math.max(3, Math.floor(bh / 14));
+    for (let r = 1; r < rows - 1; r++) {
+      if (rand() > 0.42) continue;
+      for (let col = 0; col < cols; col++) {
+        if (rand() > 0.34) continue;
+        const wx = bx + 4 + col * ((bw - 8) / cols);
+        const wy = by + 6 + r * 13;
+        const alpha = 0.14 + rand() * 0.26;
+        ctx.fillStyle = rand() > 0.2
+          ? `rgba(255, 212, 146, ${alpha.toFixed(2)})`
+          : `rgba(195, 224, 248, ${(alpha * 0.7).toFixed(2)})`;
+        ctx.fillRect(wx, wy, 4.5, 2.5);
+      }
+    }
+  }
+
+  // Soft out-of-focus warm evening bokeh orbs near horizon
+  for (let i = 0; i < 58; i++) {
+    const bx = rand() * w;
+    const by = h * 0.64 + rand() * (h * 0.22);
+    const br = 4 + rand() * 16;
+    const bg = ctx.createRadialGradient(bx, by, 0, bx, by, br);
+    const warm = rand() > 0.22;
+    bg.addColorStop(0.0, warm ? "rgba(255, 220, 158, 0.22)" : "rgba(186, 226, 255, 0.14)");
+    bg.addColorStop(0.55, warm ? "rgba(255, 190, 110, 0.08)" : "rgba(160, 208, 245, 0.05)");
+    bg.addColorStop(1.0, "rgba(0, 0, 0, 0)");
+    ctx.fillStyle = bg;
+    ctx.beginPath();
+    ctx.arc(bx, by, br, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}
+
 function createPolarRingCapGeometry(innerR, outerR, segments = 128, flipDown = false) {
   const geom = new THREE.RingGeometry(innerR, outerR, segments, 1);
   geom.rotateX(flipDown ? Math.PI / 2 : -Math.PI / 2);
@@ -442,6 +640,11 @@ export class OrbitalStudio3D {
     const pitSpot = new THREE.PointLight(0xffe6c2, 0.65, 7.5, 1.7);
     pitSpot.position.set(0.5, 2.1, 1.2);
     this.scene.add(pitSpot);
+
+    // Subtle warm rim bounce light separating Creed & Dwight's shoulders from the architectural backdrop
+    const castRimBounce = new THREE.DirectionalLight(0xffdaa3, 0.56);
+    castRimBounce.position.set(6.8, 4.6, -5.8);
+    this.scene.add(castRimBounce);
   }
 
   _buildMaterials() {
@@ -467,18 +670,53 @@ export class OrbitalStudio3D {
         metalness: 0.9,
       }),
       obsidian: new THREE.MeshPhysicalMaterial({
-        color: 0x141312,
-        roughness: 0.44,
-        metalness: 0.18,
-        clearcoat: 0.36,
-        clearcoatRoughness: 0.26,
+        color: 0x151312,
+        roughness: 0.48,
+        metalness: 0.14,
+        clearcoat: 0.16,
+        clearcoatRoughness: 0.42,
+        envMapIntensity: 0.45,
       }),
       obsidianStep: new THREE.MeshPhysicalMaterial({
-        color: 0x1b1918,
+        color: 0x1b1817,
+        roughness: 0.46,
+        metalness: 0.12,
+        clearcoat: 0.10,
+        clearcoatRoughness: 0.48,
+        envMapIntensity: 0.42,
+      }),
+      darkWalnut: new THREE.MeshStandardMaterial({
+        map: createFlutedWalnutTexture(),
         roughness: 0.42,
-        metalness: 0.2,
-        clearcoat: 0.28,
-        clearcoatRoughness: 0.3,
+        metalness: 0.05,
+      }),
+      leatherDark: new THREE.MeshStandardMaterial({
+        color: 0x1c1512,
+        roughness: 0.78,
+        metalness: 0.04,
+      }),
+      leatherCognac: new THREE.MeshStandardMaterial({
+        color: 0x3b2518,
+        roughness: 0.62,
+        metalness: 0.05,
+      }),
+      paperCream: new THREE.MeshStandardMaterial({
+        color: 0xe8dfd0,
+        roughness: 0.85,
+        metalness: 0.0,
+      }),
+      coveGlow: new THREE.MeshStandardMaterial({
+        color: 0xffe8c2,
+        emissive: 0xffc878,
+        emissiveIntensity: 0.76,
+        roughness: 0.22,
+      }),
+      frostedLamp: new THREE.MeshStandardMaterial({
+        color: 0xfff3de,
+        emissive: 0xffc97a,
+        emissiveIntensity: 0.82,
+        roughness: 0.26,
+        metalness: 0.02,
       }),
       bowlSlate: new THREE.MeshStandardMaterial({
         color: 0x12100f,
@@ -670,16 +908,20 @@ export class OrbitalStudio3D {
     this.root.add(pitInnerBrass);
 
     const shadowDisc = new THREE.Mesh(
-      new THREE.PlaneGeometry(9.6, 9.6),
+      new THREE.PlaneGeometry(10.4, 10.4),
       new THREE.MeshBasicMaterial({
         map: createContactShadowTexture(),
         transparent: true,
+        opacity: 0.76,
         depthWrite: false,
       })
     );
     shadowDisc.rotation.x = -Math.PI / 2;
-    shadowDisc.position.y = -1.78;
+    shadowDisc.position.y = -1.712;
     this.root.add(shadowDisc);
+
+    /* ---- 1b. Luxury Architectural Penthouse Floor & Curved Glass/Walnut Backdrop ---- */
+    this._buildPenthouseEnvironment();
 
     /* ---- 2. Elevated Seamless Walnut Mezzanine Ring ---- */
     const ringY = 2.48;
@@ -963,6 +1205,170 @@ export class OrbitalStudio3D {
     });
   }
 
+  _buildPenthouseEnvironment() {
+    const floorY = -1.72;
+    const envGroup = new THREE.Group();
+    this.root.add(envGroup);
+
+    /* ---- A. Honed Architectural Studio Floor (24m radius, seamless radial fade) ---- */
+    const floorMat = new THREE.MeshStandardMaterial({
+      map: createHonedFloorTexture(),
+      alphaMap: createFloorAlphaMap(),
+      transparent: true,
+      roughness: 0.72,
+      metalness: 0.06,
+    });
+    const studioFloor = new THREE.Mesh(new THREE.CircleGeometry(24, 128), floorMat);
+    studioFloor.rotation.x = -Math.PI / 2;
+    studioFloor.position.y = floorY;
+    studioFloor.receiveShadow = true;
+    envGroup.add(studioFloor);
+
+    // Grounded architectural pedestal plinth anchoring the central obsidian bowl to the floor
+    const bowlPlinth = new THREE.Mesh(
+      new THREE.CylinderGeometry(2.12, 2.42, 0.24, 72),
+      this.mat.obsidianStep
+    );
+    bowlPlinth.position.y = floorY + 0.12;
+    bowlPlinth.receiveShadow = true;
+    envGroup.add(bowlPlinth);
+
+    const plinthCollar = new THREE.Mesh(
+      new THREE.TorusGeometry(2.43, 0.018, 12, 96),
+      this.mat.antiqueGold
+    );
+    plinthCollar.rotation.x = Math.PI / 2;
+    plinthCollar.position.y = floorY + 0.018;
+    envGroup.add(plinthCollar);
+
+    // Crisp hairline concentric brushed-brass floor inlays
+    [4.4, 6.8, 9.4, 10.95].forEach((r) => {
+      const inlay = new THREE.Mesh(
+        new THREE.TorusGeometry(r, 0.013, 8, 128),
+        this.mat.antiqueGold
+      );
+      inlay.rotation.x = Math.PI / 2;
+      inlay.position.y = floorY + 0.008;
+      envGroup.add(inlay);
+    });
+
+    /* ---- B. Curved Penthouse Glass & Fluted-Walnut Architectural Backdrop ---- */
+    const arcR = 11.4;
+    const arcH = 6.9;
+    const arcCenterY = floorY + arcH * 0.5;
+    const totalSpan = 2.66; // ~152 deg centered at rear (-Z, theta = PI)
+    const thetaStart = Math.PI - totalSpan * 0.5;
+    const wingSpan = 0.42; // ~24 deg fluted dark-walnut wing piers on each end
+    const glassStart = thetaStart + wingSpan;
+    const glassSpan = totalSpan - wingSpan * 2; // ~104 deg grand penthouse glass window arc
+
+    // 1. Moody warm-golden evening skyline / bokeh horizon behind the smoked glass (inner-facing BackSide)
+    const skylineMat = new THREE.MeshBasicMaterial({
+      map: createPenthouseSkylineTexture(),
+      side: THREE.BackSide,
+    });
+    const skylineCyl = new THREE.Mesh(
+      new THREE.CylinderGeometry(arcR + 0.28, arcR + 0.28, arcH - 0.08, 72, 1, true, glassStart - 0.04, glassSpan + 0.08),
+      skylineMat
+    );
+    skylineCyl.position.y = arcCenterY;
+    envGroup.add(skylineCyl);
+
+    // 2. Sleek floor-to-ceiling smoked penthouse glass window arc
+    const penthouseGlassMat = new THREE.MeshPhysicalMaterial({
+      color: 0x20272c,
+      roughness: 0.14,
+      metalness: 0.10,
+      transparent: true,
+      opacity: 0.24,
+      clearcoat: 0.9,
+      clearcoatRoughness: 0.1,
+      side: THREE.BackSide,
+      depthWrite: false,
+    });
+    const windowGlass = new THREE.Mesh(
+      new THREE.CylinderGeometry(arcR, arcR, arcH - 0.16, 64, 1, true, glassStart, glassSpan),
+      penthouseGlassMat
+    );
+    windowGlass.position.y = arcCenterY;
+    envGroup.add(windowGlass);
+
+    // 3. Brushed-brass window mullions & horizontal transoms (base, mezzanine height, crown)
+    const mullionCount = 7;
+    for (let i = 0; i <= mullionCount; i++) {
+      const theta = glassStart + (i / mullionCount) * glassSpan;
+      const mx = Math.sin(theta) * (arcR - 0.03);
+      const mz = Math.cos(theta) * (arcR - 0.03);
+      const mullion = new THREE.Mesh(
+        new THREE.BoxGeometry(0.042, arcH - 0.08, 0.055),
+        this.mat.antiqueGold
+      );
+      mullion.position.set(mx, arcCenterY, mz);
+      mullion.rotation.y = theta;
+      envGroup.add(mullion);
+    }
+
+    // Horizontal architectural rails along the full 152° penthouse arc
+    const torusStart = Math.PI * 0.5 - (thetaStart + totalSpan);
+    [
+      [floorY + 0.06, 0.045, this.mat.obsidianStep],
+      [2.48, 0.022, this.mat.antiqueGold],
+      [floorY + arcH - 0.05, 0.055, this.mat.obsidianStep],
+      [floorY + arcH - 0.09, 0.018, this.mat.brass],
+    ].forEach(([ry, tube, mat]) => {
+      const rail = new THREE.Mesh(
+        new THREE.TorusGeometry(arcR - 0.04, tube, 10, 96, totalSpan),
+        mat
+      );
+      rail.rotation.x = Math.PI / 2;
+      rail.rotation.z = torusStart;
+      rail.position.y = ry;
+      envGroup.add(rail);
+    });
+
+    // 4. Symmetrical Fluted Warm Dark-Walnut Architectural Wall Fin Piers (left & right wings)
+    const walnutBackMat = this.mat.darkWalnut.clone();
+    walnutBackMat.side = THREE.BackSide;
+    [
+      [thetaStart, wingSpan],
+      [thetaStart + totalSpan - wingSpan, wingSpan],
+    ].forEach(([wStart, wSpan]) => {
+      const backing = new THREE.Mesh(
+        new THREE.CylinderGeometry(arcR + 0.08, arcR + 0.08, arcH - 0.06, 24, 1, true, wStart, wSpan),
+        walnutBackMat
+      );
+      backing.position.y = arcCenterY;
+      envGroup.add(backing);
+
+      const finCount = 11;
+      for (let i = 0; i <= finCount; i++) {
+        const theta = wStart + (i / finCount) * wSpan;
+        const fx = Math.sin(theta) * (arcR - 0.04);
+        const fz = Math.cos(theta) * (arcR - 0.04);
+        const fin = new THREE.Mesh(
+          new THREE.BoxGeometry(0.115, arcH - 0.14, 0.16),
+          this.mat.darkWalnut
+        );
+        fin.position.set(fx, arcCenterY, fz);
+        fin.rotation.y = theta;
+        fin.receiveShadow = true;
+        envGroup.add(fin);
+      }
+    });
+
+    // 5. Recessed Warm Architectural Cove Uplight Strips (floor cove & crown cove — subtle warm glow)
+    [floorY + 0.095, floorY + arcH - 0.13].forEach((cy) => {
+      const cove = new THREE.Mesh(
+        new THREE.TorusGeometry(arcR - 0.12, 0.015, 8, 96, totalSpan - 0.04),
+        this.mat.coveGlow
+      );
+      cove.rotation.x = Math.PI / 2;
+      cove.rotation.z = torusStart + 0.02;
+      cove.position.y = cy;
+      envGroup.add(cove);
+    });
+  }
+
   /* ============================================================================
    * REAL 360° TEXTURED 3D HUMAN GLB LOADER & HOLOGRAPHIC PROPS
    * ========================================================================== */
@@ -1120,13 +1526,231 @@ export class OrbitalStudio3D {
       deskGroup.add(leg);
     });
 
-    // Laptop seated flush on top of the curved obsidian desk (desk top surface y = 0.57, laptop bottom = -0.011)
+    const deskSurfaceY = 0.570;
+
+    // 1. Thin dark leather executive desk blotter seated 100% inside the curved desk top (y = 0.570 -> top 0.574)
+    const blotter = new THREE.Mesh(
+      new THREE.BoxGeometry(0.46, 0.004, 0.275),
+      this.mat.leatherDark
+    );
+    blotter.position.set(0.0, deskSurfaceY + 0.002, 0.875);
+    blotter.receiveShadow = true;
+    deskGroup.add(blotter);
+
+    const blotterTrim = new THREE.Mesh(
+      new THREE.BoxGeometry(0.468, 0.0025, 0.283),
+      this.mat.antiqueGold
+    );
+    blotterTrim.position.set(0.0, deskSurfaceY + 0.00125, 0.875);
+    deskGroup.add(blotterTrim);
+
+    // 2. Laptop seated flush on top of the leather blotter (blotter top = 0.574, laptop bottom = -0.011)
     const laptop = this._createHoloLaptop(0x62f0ff, 0.92);
-    laptop.position.set(0.0, 0.581, 0.88);
+    laptop.position.set(0.0, deskSurfaceY + 0.004 + 0.011, 0.88);
     laptop.rotation.y = Math.PI; // screen faces Michael, glowing back visible to viewers
     deskGroup.add(laptop);
 
+    // 3. Sleek low-profile brushed-brass architectural desk lamp on left wing (100% flush at y = 0.570)
+    const lampGroup = new THREE.Group();
+    lampGroup.position.set(-0.56, deskSurfaceY, 0.68);
+    lampGroup.rotation.y = 0.62;
+    deskGroup.add(lampGroup);
+
+    const lampBase = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.066, 0.074, 0.018, 28),
+      this.mat.brass
+    );
+    lampBase.position.y = 0.009;
+    lampBase.castShadow = true;
+    lampBase.receiveShadow = true;
+    lampGroup.add(lampBase);
+
+    const lampStem = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.0085, 0.010, 0.22, 16),
+      this.mat.brass
+    );
+    lampStem.position.set(-0.012, 0.125, 0);
+    lampStem.rotation.z = -0.14;
+    lampStem.castShadow = true;
+    lampGroup.add(lampStem);
+
+    const lampShade = new THREE.Mesh(
+      new THREE.BoxGeometry(0.155, 0.022, 0.052),
+      this.mat.brass
+    );
+    lampShade.position.set(0.045, 0.232, 0);
+    lampShade.rotation.z = -0.08;
+    lampShade.castShadow = true;
+    lampGroup.add(lampShade);
+
+    const lampDiffuser = new THREE.Mesh(
+      new THREE.BoxGeometry(0.135, 0.006, 0.036),
+      this.mat.frostedLamp
+    );
+    lampDiffuser.position.set(0.045, 0.219, 0);
+    lampDiffuser.rotation.z = -0.08;
+    lampGroup.add(lampDiffuser);
+
+    const deskLampLight = new THREE.PointLight(0xffd28a, 0.52, 1.9, 2.0);
+    deskLampLight.position.set(0.06, 0.18, 0.02);
+    lampGroup.add(deskLampLight);
+
+    // 4. Neat closed cognac-leather executive notebook + brushed-brass pen on right wing (100% flush at y = 0.570)
+    const nbGroup = new THREE.Group();
+    nbGroup.position.set(0.51, deskSurfaceY, 0.66);
+    nbGroup.rotation.y = -0.68;
+    deskGroup.add(nbGroup);
+
+    const nbCover = new THREE.Mesh(
+      new THREE.BoxGeometry(0.17, 0.018, 0.22),
+      this.mat.leatherCognac
+    );
+    nbCover.position.y = 0.009;
+    nbCover.castShadow = true;
+    nbCover.receiveShadow = true;
+    nbGroup.add(nbCover);
+
+    const nbPages = new THREE.Mesh(
+      new THREE.BoxGeometry(0.162, 0.011, 0.212),
+      this.mat.paperCream
+    );
+    nbPages.position.set(0.005, 0.009, 0);
+    nbGroup.add(nbPages);
+
+    const nbBand = new THREE.Mesh(
+      new THREE.BoxGeometry(0.014, 0.0195, 0.224),
+      this.mat.antiqueGold
+    );
+    nbBand.position.set(0.052, 0.009, 0);
+    nbGroup.add(nbBand);
+
+    const execPen = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.0045, 0.004, 0.155, 12),
+      this.mat.brass
+    );
+    execPen.rotation.z = Math.PI / 2;
+    execPen.rotation.y = 0.24;
+    execPen.position.set(-0.012, 0.0225, 0.01);
+    execPen.castShadow = true;
+    nbGroup.add(execPen);
+
     return deskGroup;
+  }
+
+  _createDavidSideTable() {
+    const g = new THREE.Group();
+
+    const shadow = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.58, 0.58),
+      new THREE.MeshBasicMaterial({
+        map: this._contactShadowTex,
+        transparent: true,
+        opacity: 0.72,
+        depthWrite: false,
+      })
+    );
+    shadow.rotation.x = -Math.PI / 2;
+    shadow.position.y = 0.004;
+    g.add(shadow);
+
+    // Weighted brushed-brass base flush at y = 0
+    const base = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.155, 0.175, 0.024, 32),
+      this.mat.brass
+    );
+    base.position.y = 0.012;
+    base.castShadow = true;
+    base.receiveShadow = true;
+    g.add(base);
+
+    // Cylindrical dark-walnut pedestal column
+    const col = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.132, 0.142, 0.50, 32),
+      this.mat.darkWalnut
+    );
+    col.position.y = 0.274;
+    col.castShadow = true;
+    col.receiveShadow = true;
+    g.add(col);
+
+    // Subtle upper brass neck collar
+    const collar = new THREE.Mesh(
+      new THREE.TorusGeometry(0.138, 0.009, 10, 36),
+      this.mat.brass
+    );
+    collar.rotation.x = Math.PI / 2;
+    collar.position.y = 0.518;
+    g.add(collar);
+
+    // Circular honed-obsidian tabletop (top surface y = 0.556)
+    const top = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.24, 0.23, 0.032, 36),
+      this.mat.obsidian
+    );
+    top.position.y = 0.540;
+    top.castShadow = true;
+    top.receiveShadow = true;
+    g.add(top);
+
+    const topRim = new THREE.Mesh(
+      new THREE.TorusGeometry(0.242, 0.0085, 12, 48),
+      this.mat.brass
+    );
+    topRim.rotation.x = Math.PI / 2;
+    topRim.position.y = 0.544;
+    g.add(topRim);
+
+    const topY = 0.556;
+
+    // Warm frosted-glass ambient accent lamp (flush at topY)
+    const lampBase = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.068, 0.072, 0.022, 24),
+      this.mat.brass
+    );
+    lampBase.position.set(-0.065, topY + 0.011, -0.045);
+    g.add(lampBase);
+
+    const lampGlass = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.060, 0.064, 0.165, 24),
+      this.mat.frostedLamp
+    );
+    lampGlass.position.set(-0.065, topY + 0.022 + 0.0825, -0.045);
+    g.add(lampGlass);
+
+    const lampCap = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.062, 0.062, 0.012, 24),
+      this.mat.brass
+    );
+    lampCap.position.set(-0.065, topY + 0.022 + 0.165 + 0.006, -0.045);
+    g.add(lampCap);
+
+    const tableLampLight = new THREE.PointLight(0xffd699, 0.44, 2.5, 2.0);
+    tableLampLight.position.set(-0.065, topY + 0.16, -0.045);
+    g.add(tableLampLight);
+
+    // Neat cognac-leather executive portfolio resting flush at topY
+    const folio = new THREE.Group();
+    folio.position.set(0.075, topY, 0.065);
+    folio.rotation.y = 0.34;
+    g.add(folio);
+
+    const folioBody = new THREE.Mesh(
+      new THREE.BoxGeometry(0.155, 0.016, 0.205),
+      this.mat.leatherCognac
+    );
+    folioBody.position.y = 0.008;
+    folioBody.castShadow = true;
+    folioBody.receiveShadow = true;
+    folio.add(folioBody);
+
+    const folioClasp = new THREE.Mesh(
+      new THREE.BoxGeometry(0.012, 0.0175, 0.065),
+      this.mat.brass
+    );
+    folioClasp.position.set(0.074, 0.0085, 0);
+    folio.add(folioClasp);
+
+    return g;
   }
 
   _mount3DCharacter({
@@ -1243,6 +1867,11 @@ export class OrbitalStudio3D {
     const davidLight = new THREE.PointLight(0xffe8c8, 0.55, 4.2, 1.7);
     davidLight.position.set(0.35, 1.65, 1.15);
     cos.group.add(davidLight);
+
+    // Grounded walnut-and-brass executive side table on cosShelf beside David's armchair (0.93m clear)
+    const davidSideTable = this._createDavidSideTable();
+    davidSideTable.position.set(-0.46, 2.668, -2.38);
+    this.root.add(davidSideTable);
 
     this._registerStation(
       "2639a317",
@@ -1754,12 +2383,22 @@ export class OrbitalStudio3D {
         });
       }
 
-      padPositions.push(new THREE.Vector3(px, py + 0.22, pz));
+      // Inner brass rim anchor (radius 0.78 toward center pit, y = py + 0.055) — never touches Dwight's shoes!
+      const rimRadius = 0.78;
+      const toCenterX = -Math.cos(angle);
+      const toCenterZ = -Math.sin(angle);
+      const rimAnchor = new THREE.Vector3(
+        px + toCenterX * rimRadius,
+        py + 0.055,
+        pz + toCenterZ * rimRadius
+      );
+      padPositions.push({ center: new THREE.Vector3(px, py, pz), rim: rimAnchor });
 
-      const start = new THREE.Vector3(Math.cos(angle) * 1.18, 0.35, Math.sin(angle) * 1.18);
-      const end = new THREE.Vector3(px, py + 0.08, pz);
+      // Launch cleanly from the central pit's outer brass rim (r = 2.68, y = 0.015) to Dwight's inner brass pad rim
+      const start = new THREE.Vector3(Math.cos(angle) * 2.68, 0.015, Math.sin(angle) * 2.68);
+      const end = rimAnchor.clone();
       const mid = start.clone().lerp(end, 0.5);
-      mid.y = Math.max(start.y, end.y) + 0.34;
+      mid.y = Math.max(start.y, end.y) + 0.28;
 
       const arc = this._createArc(start, mid, end, {
         id: `el-cloud-${idx}`,
@@ -1779,10 +2418,18 @@ export class OrbitalStudio3D {
           ? [[0, 1], [2, 3]]
           : padPositions.map((_, i) => [i, (i + 1) % padPositions.length]);
       pairs.forEach(([a, b], idx) => {
-        const p1 = padPositions[a];
-        const p2 = padPositions[b];
+        const c1 = padPositions[a].center;
+        const c2 = padPositions[b].center;
+        const dx = c2.x - c1.x;
+        const dz = c2.z - c1.z;
+        const dist = Math.hypot(dx, dz) || 1;
+        const ux = dx / dist;
+        const uz = dz / dist;
+        // Anchor outer pad-to-pad links cleanly on each pad's brass rim facing the other pad
+        const p1 = new THREE.Vector3(c1.x + ux * 0.785, c1.y + 0.055, c1.z + uz * 0.785);
+        const p2 = new THREE.Vector3(c2.x - ux * 0.785, c2.y + 0.055, c2.z - uz * 0.785);
         const mid = p1.clone().lerp(p2, 0.5).multiplyScalar(1.06);
-        mid.y = Math.min(p1.y, p2.y) - 0.16;
+        mid.y = Math.min(p1.y, p2.y) - 0.14;
         const link = this._createArc(p1, mid, p2, {
           id: `cloud-link-${idx}`,
           handoffIds: [],

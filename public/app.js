@@ -1,4 +1,4 @@
-import { OrbitalStudio3D } from "./studio3d.js";
+import { OrbitalStudio3D } from "./studio3d.js?v=8";
 import { strip, handoffById, nodeById } from "./factory-flow-data.js";
 import { openHandoff, closeFactoryInspector, updateFactoryFeed } from "./factory-inspector.js";
 import { renderFactoryFlow } from "./factory-flow.js";
