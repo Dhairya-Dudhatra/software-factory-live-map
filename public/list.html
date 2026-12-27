@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Roster · StackGen</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body data-page="list" class="page-sub">
+  <header class="top-overlay">
+    <div class="pill-glass">
+      <span class="brand-word">StackGen</span>
+      <span id="livePill" class="live-pill"><span class="live-dot"></span>LIVE</span>
+      <span class="meta-divider"></span>
+      <span id="countPill" class="meta-text">3 Core · 0 Cloud</span>
+      <span class="meta-divider"></span>
+      <span id="timePill" class="meta-time">PT</span>
+    </div>
+
+    <nav class="nav-pill" aria-label="Views">
+      <a class="nav-link" href="./index.html">Floor</a>
+      <a class="nav-link" href="./constellation.html">Flow</a>
+      <a class="nav-link active" href="./list.html">Roster</a>
+    </nav>
+  </header>
+
+  <main class="sub-main"><div id="rosterRoot"></div></main>
+
+  <aside id="inspectorCard" class="inspector-card" aria-label="Station Inspector">
+    <div class="insp-head">
+      <div>
+        <div id="inspTitle" class="insp-title"></div>
+        <div id="inspSub" class="insp-sub"></div>
+      </div>
+      <button id="inspClose" class="insp-close" aria-label="Close">×</button>
+    </div>
+    <div id="inspBody"></div>
+  </aside>
+
+  <script src="./config.js"></script>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

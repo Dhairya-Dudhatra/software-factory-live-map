@@ -1,0 +1,74 @@
+{
+  "rooms": [
+    {
+      "id": "ops",
+      "name": "Corner Ops Office",
+      "subtitle": "Priorities & Routing",
+      "kind": "core",
+      "accent": "violet",
+      "bot_prefixes": [
+        "2639a317"
+      ]
+    },
+    {
+      "id": "lead",
+      "name": "Command War Room",
+      "subtitle": "Execution & Cloud Agents",
+      "kind": "core",
+      "accent": "sky",
+      "bot_prefixes": [
+        "7f85b4f3"
+      ]
+    },
+    {
+      "id": "review",
+      "name": "Code Review Booth",
+      "subtitle": "PR Audits & Quality",
+      "kind": "core",
+      "accent": "emerald",
+      "bot_prefixes": [
+        "b108bc00"
+      ]
+    },
+    {
+      "id": "cloud_active",
+      "name": "Engineering Bullpen",
+      "subtitle": "Live, PR-Open & Alerting Cloud Agents",
+      "kind": "cloud_active",
+      "accent": "cyan",
+      "bot_prefixes": []
+    }
+  ],
+  "bot_roles": {
+    "2639a317": {
+      "display_name": "Chief of Staff",
+      "role": "Operations & Routing Lead",
+      "room": "ops",
+      "active_label": "Routing",
+      "recent_label": "Coordinating",
+      "idle_label": "Standby",
+      "summary": "Sets priorities, routes work across the floor, and tracks completion.",
+      "routine_count": 2
+    },
+    "7f85b4f3": {
+      "display_name": "Engineering Lead",
+      "role": "Engineering Command",
+      "room": "lead",
+      "active_label": "Dispatching",
+      "recent_label": "Checking CI",
+      "idle_label": "Monitoring",
+      "summary": "Breaks down tasks into Cloud Agents, tracks CI, and unblocks merges.",
+      "routine_count": 3
+    },
+    "b108bc00": {
+      "display_name": "PR Reviewer",
+      "role": "Automated Code Reviewer",
+      "room": "review",
+      "active_label": "Reviewing",
+      "recent_label": "Auditing PRs",
+      "idle_label": "Standby",
+      "summary": "Performs full-reread design and correctness reviews on open pull requests.",
+      "routine_count": 2
+    }
+  }
+}

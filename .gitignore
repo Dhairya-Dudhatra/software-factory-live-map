@@ -1,0 +1,11 @@
+.env
+.env.*
+!.env.example
+state/
+public/status.json
+preview.png
+preview-*.png
+__pycache__/
+*.pyc
+.DS_Store
+.vercel/
