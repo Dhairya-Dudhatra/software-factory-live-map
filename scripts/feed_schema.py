@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Strict fail-closed schema and privacy validator for StackGen Live Bot Map feed."""
+"""Strict fail-closed schema and privacy validator for Live Bot Map feed."""
 
 from __future__ import annotations
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read-only feed generator for StackGen Engineering Floor Live Bot Map.
+"""Read-only feed generator for Software Factory Floor Live Bot Map.
 
 Reads ONLY allowlisted core bot metadata and message timestamps/roles (never message text)
 using O_NOATIME (falling back to O_RDONLY), merges ONLY active/PR-open/errored cloud agents
@@ -224,7 +224,7 @@ def build_feed() -> dict[str, Any]:
                 "room": room,
                 "status": status,
                 "doing_now": doing_now,
-                "summary": sanitize_title(role_meta.get("summary", "Core StackGen operations agent."), 140),
+                "summary": sanitize_title(role_meta.get("summary", "Core Software Factory operations agent."), 140),
                 "last_active_ms": last_ms,
                 "last_active_pt": format_pt(last_ms, tz, tz_abbr),
                 "messages_24h": int(act["messages_24h"]),
@@ -356,7 +356,7 @@ def build_feed() -> dict[str, Any]:
         "generated_at_ms": now_ms,
         "tz": tz_name,
         "tz_abbr": tz_abbr,
-        "floor_title": "StackGen Engineering Floor",
+        "floor_title": "Software Factory Floor",
         "clusters": clusters_out,
         "bots": bots,
         "cloud_agents": cloud_agents,

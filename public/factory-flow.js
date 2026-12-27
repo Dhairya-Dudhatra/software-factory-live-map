@@ -164,7 +164,7 @@ export function renderFactoryFlow(feed) {
     ).join("");
 
     root.innerHTML =
-      '<div class="flow-heading"><div><div class="flow-eyebrow">StackGen</div><h1>Software Factory Flow</h1></div>' +
+      '<div class="flow-heading"><div><div class="flow-eyebrow">Software Factory</div><h1>Software Factory Flow</h1></div>' +
       '<div class="flow-legend"><span><i></i>Handoff</span><span><i class="dashed"></i>Context or optional</span><span class="flow-hint">Select a participant or connection to inspect</span></div></div>' +
       '<div class="flow-panel"><div class="flow-scroll"><div class="flow-canvas"><svg viewBox="0 0 1400 720" aria-label="Software Factory Flow"><defs>' +
       markers + '</defs>' + edgeHtml + labels + '</svg>' + nodeHtml + '</div></div></div>';

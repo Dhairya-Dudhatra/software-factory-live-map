@@ -2,6 +2,7 @@ import { handoffsBetween, handoffById } from "./factory-flow-data.js";
 import { OFFICE_CAST } from "./office-cast.js";
 import * as THREE from "https://esm.sh/three@0.170.0";
 import { OrbitControls } from "https://esm.sh/three@0.170.0/examples/jsm/controls/OrbitControls.js";
+import { GLTFLoader } from "https://esm.sh/three@0.170.0/examples/jsm/loaders/GLTFLoader.js";
 import { EffectComposer } from "https://esm.sh/three@0.170.0/examples/jsm/postprocessing/EffectComposer.js";
 import { RenderPass } from "https://esm.sh/three@0.170.0/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "https://esm.sh/three@0.170.0/examples/jsm/postprocessing/UnrealBloomPass.js";
@@ -319,6 +320,7 @@ export class OrbitalStudio3D {
 
     this.stations = new Map();
     this.tiles = [];
+    this.holoFloaters = [];
     this.cloudEntries = [];
     this.dockingMedallions = [];
     this.arcs = [];
@@ -330,10 +332,15 @@ export class OrbitalStudio3D {
     this.pointer = new THREE.Vector2(-9, -9);
     this.downPos = { x: 0, y: 0 };
     this.texLoader = new THREE.TextureLoader();
+    this.gltfLoader = new GLTFLoader();
+    this.modelCache = new Map();
+    this._pendingModels = 0;
+    this._loadedModelCount = 0;
+    this._contactShadowTex = createContactShadowTexture();
 
-    // Slightly angled 3/4 hero vantage so the physical 3D thickness & relief of every tile shines immediately!
-    this.defaultCamPos = new THREE.Vector3(1.15, 4.45, 13.0);
-    this.defaultTarget = new THREE.Vector3(0.0, 0.98, 0.0);
+    // Hero 3/4 vantage framing seated David, seated Michael, standing Creed, and standing Dwights
+    this.defaultCamPos = new THREE.Vector3(1.05, 4.45, 13.5);
+    this.defaultTarget = new THREE.Vector3(0.0, 1.22, 0.0);
     this.camAnim = null;
 
     this.lgtmGroup = null;
@@ -423,8 +430,12 @@ export class OrbitalStudio3D {
     warmRim.position.set(-7.5, 6.2, -6.5);
     this.scene.add(warmRim);
 
-    const coolFill = new THREE.DirectionalLight(0xd7ecff, 0.46);
+    const coolFill = new THREE.DirectionalLight(0xd7ecff, 0.58);
     coolFill.position.set(-5.0, 3.0, 8.0);
+
+    const rearFill = new THREE.DirectionalLight(0xfff1dc, 1.15);
+    rearFill.position.set(0.5, 5.5, -10.5);
+    this.scene.add(rearFill);
     this.scene.add(coolFill);
 
     const pitSpot = new THREE.PointLight(0xffe6c2, 1.2, 7.5, 1.7);
@@ -947,221 +958,286 @@ export class OrbitalStudio3D {
   }
 
   /* ============================================================================
-   * TRUE SOLID 3D PHYSICALLY-BEVELED SCULPTED RELIEF TILE FACTORY
-   * (Thick extruded architectural slab + hollow beveled brass frame + recessed
-   *  3D LED perimeter strip + 96x96 displaced bas-relief portrait + glass cover
-   *  + engineered louvered backplate — FIXED in 3D space, NEVER 2D billboards!)
+   * REAL 360° TEXTURED 3D HUMAN GLB LOADER & HOLOGRAPHIC PROPS
    * ========================================================================== */
 
-  _create3DSculptedTile({
-    cast,
-    size = 1.12,
-    depth = 0.28,
-    dispScale = 0.18,
-    rimMat,
-    pedestalRadius = 0.50,
+  _loadGLBCached(url) {
+    if (!this.modelCache.has(url)) {
+      const p = this.gltfLoader.loadAsync(url).then((gltf) => {
+        gltf.scene.traverse((obj) => {
+          if (obj.isMesh && obj.material) {
+            const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+            for (const m of mats) {
+              if ("metalness" in m) m.metalness = Math.min(m.metalness ?? 0.08, 0.16);
+              if ("roughness" in m) m.roughness = Math.max(m.roughness ?? 0.65, 0.52);
+              if ("envMapIntensity" in m) m.envMapIntensity = 1.18;
+              m.needsUpdate = true;
+            }
+          }
+        });
+        return gltf.scene;
+      });
+      this.modelCache.set(url, p);
+    }
+    return this.modelCache.get(url);
+  }
+
+  _updateGlbsReadyFlag() {
+    if (typeof window !== "undefined") {
+      window.__GLBS_READY = this._pendingModels === 0 && this._loadedModelCount >= 3;
+    }
+  }
+
+  _createHoloLaptop(accentHex = 0x5aeaff, scale = 1.0) {
+    const g = new THREE.Group();
+    g.scale.setScalar(scale);
+
+    // Sleek dark obsidian laptop base
+    const base = new THREE.Mesh(
+      new THREE.BoxGeometry(0.42, 0.018, 0.28),
+      this.mat.obsidianStep
+    );
+    base.castShadow = true;
+    g.add(base);
+
+    // Glowing cyan keyboard deck
+    const kb = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.36, 0.18),
+      new THREE.MeshBasicMaterial({
+        color: accentHex,
+        transparent: true,
+        opacity: 0.35,
+        side: THREE.DoubleSide,
+      })
+    );
+    kb.rotation.x = -Math.PI / 2;
+    kb.position.set(0, 0.011, 0.01);
+    g.add(kb);
+
+    // Angled translucent holographic screen
+    const screenGroup = new THREE.Group();
+    screenGroup.position.set(0, 0.01, -0.13);
+    screenGroup.rotation.x = -0.34;
+    g.add(screenGroup);
+
+    const frame = new THREE.Mesh(
+      new THREE.BoxGeometry(0.43, 0.27, 0.014),
+      this.mat.gunmetal
+    );
+    frame.position.y = 0.135;
+    screenGroup.add(frame);
+
+    const glow = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.39, 0.23),
+      new THREE.MeshBasicMaterial({
+        color: accentHex,
+        transparent: true,
+        opacity: 0.78,
+        side: THREE.DoubleSide,
+      })
+    );
+    glow.position.set(0, 0.135, 0.009);
+    screenGroup.add(glow);
+
+    // Subtle brass rim under base
+    const trim = new THREE.Mesh(
+      new THREE.BoxGeometry(0.435, 0.008, 0.295),
+      this.mat.brass
+    );
+    trim.position.y = -0.008;
+    g.add(trim);
+
+    return g;
+  }
+
+  _createMichaelDesk() {
+    const deskGroup = new THREE.Group();
+
+    // Sleek small curved obsidian executive desk arc (low so Michael's face & mug stay 100% unobstructed)
+    const arcShape = new THREE.Shape();
+    const rOut = 1.06;
+    const rIn = 0.70;
+    const aStart = -Math.PI * 0.32;
+    const aEnd = Math.PI * 0.32;
+    arcShape.absarc(0, 0, rOut, aStart, aEnd, false);
+    arcShape.absarc(0, 0, rIn, aEnd, aStart, true);
+    arcShape.closePath();
+
+    const topGeo = new THREE.ExtrudeGeometry(arcShape, {
+      depth: 0.045,
+      bevelEnabled: true,
+      bevelThickness: 0.01,
+      bevelSize: 0.01,
+      bevelSegments: 2,
+      curveSegments: 28,
+    });
+    topGeo.rotateX(Math.PI / 2);
+    // Rotate so the curve sits in front (+Z) of Michael
+    topGeo.rotateY(-Math.PI / 2);
+
+    const deskTop = new THREE.Mesh(topGeo, this.mat.obsidian);
+    deskTop.position.y = 0.56;
+    deskTop.castShadow = true;
+    deskTop.receiveShadow = true;
+    deskGroup.add(deskTop);
+
+    // Brushed-brass front trim accent along the desk arc
+    const trimGeo = new THREE.TorusGeometry(rOut + 0.006, 0.011, 10, 40, aEnd - aStart);
+    trimGeo.rotateX(Math.PI / 2);
+    trimGeo.rotateY(-Math.PI / 2 + aStart);
+    const deskTrim = new THREE.Mesh(trimGeo, this.mat.brass);
+    deskTrim.position.y = 0.54;
+    deskGroup.add(deskTrim);
+
+    // Two slim obsidian legs grounding the curved desk on the pit floor
+    [-0.58, 0.58].forEach((lx) => {
+      const leg = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.026, 0.032, 0.54, 16),
+        this.mat.gunmetal
+      );
+      leg.position.set(lx, 0.27, 0.72);
+      leg.castShadow = true;
+      deskGroup.add(leg);
+    });
+
+    // Glowing cyan holographic laptop on the right-front edge of the curved desk
+    const laptop = this._createHoloLaptop(0x62f0ff, 0.92);
+    laptop.position.set(0.0, 0.61, 0.88);
+    laptop.rotation.y = Math.PI; // screen faces Michael, glowing back visible to viewers
+    deskGroup.add(laptop);
+
+    // Small floating holographic telemetry bar just above laptop
+    const holoBar = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.56, 0.09),
+      new THREE.MeshBasicMaterial({
+        color: 0x62f0ff,
+        transparent: true,
+        opacity: 0.42,
+        side: THREE.DoubleSide,
+      })
+    );
+    holoBar.position.set(0.0, 0.92, 0.86);
+    deskGroup.add(holoBar);
+    this.holoFloaters.push({ mesh: holoBar, baseY: 0.92, amp: 0.025, speed: 1.8, phase: 0.5 });
+
+    return deskGroup;
+  }
+
+  _mount3DCharacter({
+    modelUrl,
+    targetHeight = 1.65,
     yaw = 0,
-    tiltX = -0.10,
-    phase = 0,
+    contactRadius = 0.52,
+    hitboxRadius = 0.48,
+    mountY = 0,
   }) {
     const group = new THREE.Group();
 
-    /* 1. Sculpted Obsidian & Brushed-Brass Plinth Cradle */
-    const base = new THREE.Mesh(
-      new THREE.CylinderGeometry(pedestalRadius * 0.90, pedestalRadius, 0.10, 48),
-      this.mat.obsidianStep
+    // Soft grounded contact shadow beneath shoes / chair base
+    const shadow = new THREE.Mesh(
+      new THREE.PlaneGeometry(contactRadius * 2.2, contactRadius * 2.2),
+      new THREE.MeshBasicMaterial({
+        map: this._contactShadowTex,
+        transparent: true,
+        opacity: 0.72,
+        depthWrite: false,
+      })
     );
-    base.position.y = 0.05;
-    base.castShadow = true;
-    base.receiveShadow = true;
-    group.add(base);
+    shadow.rotation.x = -Math.PI / 2;
+    shadow.position.y = mountY + 0.006;
+    group.add(shadow);
 
-    const baseRim = new THREE.Mesh(
-      new THREE.TorusGeometry(pedestalRadius * 0.95, 0.02, 14, 52),
-      this.mat.brass
+    // Synchronous invisible raycast hitbox so clicking/hovering works immediately
+    const hitbox = new THREE.Mesh(
+      new THREE.CylinderGeometry(hitboxRadius, hitboxRadius, targetHeight, 16),
+      new THREE.MeshBasicMaterial({ visible: false })
     );
-    baseRim.rotation.x = Math.PI / 2;
-    baseRim.position.y = 0.095;
-    group.add(baseRim);
+    hitbox.position.y = mountY + targetHeight * 0.5;
+    group.add(hitbox);
 
-    // Machined 3D Cradle Saddle gripping the bottom of the tile
-    const cradle = new THREE.Group();
-    cradle.position.y = 0.14;
-    cradle.rotation.y = yaw;
-    group.add(cradle);
+    // Container for the loaded real 3D .glb human mesh
+    const modelSlot = new THREE.Group();
+    modelSlot.position.y = mountY;
+    modelSlot.rotation.y = yaw;
+    group.add(modelSlot);
 
-    const saddle = new THREE.Mesh(
-      new THREE.BoxGeometry(size * 0.72, 0.11, depth + 0.16),
-      this.mat.gunmetal
-    );
-    saddle.castShadow = true;
-    cradle.add(saddle);
+    this._pendingModels += 1;
+    this._updateGlbsReadyFlag();
 
-    const saddleBrass = new THREE.Mesh(
-      new THREE.BoxGeometry(size * 0.76, 0.032, depth + 0.19),
-      this.mat.brass
-    );
-    saddleBrass.position.y = -0.04;
-    cradle.add(saddleBrass);
+    this._loadGLBCached(modelUrl)
+      .then((templateScene) => {
+        // Guard in case cloud agent pad was cleared while loading
+        if (!group.parent) return;
 
-    /* 2. Thick Physically-Beveled 3D Architectural Slab (Fixed in 3D space!) */
-    const tileY = 0.18 + size * 0.5 + 0.06;
-    const tileGroup = new THREE.Group();
-    tileGroup.position.y = tileY;
-    tileGroup.rotation.y = yaw;
-    tileGroup.rotation.x = tiltX;
-    group.add(tileGroup);
+        const clone = templateScene.clone(true);
 
-    const cornerR = size * 0.14;
-    const bodyShape = createRoundedRectShape(size, size, cornerR);
-    const bodyGeo = new THREE.ExtrudeGeometry(bodyShape, {
-      depth,
-      bevelEnabled: true,
-      bevelThickness: 0.055,
-      bevelSize: 0.048,
-      bevelSegments: 5,
-      curveSegments: 24,
-    });
-    bodyGeo.translate(0, 0, -depth / 2);
+        // Normalize scale & ground cleanly at Y=0 inside modelSlot
+        const box = new THREE.Box3().setFromObject(clone);
+        const size = new THREE.Vector3();
+        const center = new THREE.Vector3();
+        box.getSize(size);
+        box.getCenter(center);
 
-    const bodyMesh = new THREE.Mesh(bodyGeo, this.mat.tileBody);
-    bodyMesh.castShadow = true;
-    bodyMesh.receiveShadow = true;
-    tileGroup.add(bodyMesh);
+        const scale = size.y > 0.001 ? targetHeight / size.y : 1.0;
+        clone.scale.setScalar(scale);
+        clone.position.set(
+          -center.x * scale,
+          -box.min.y * scale,
+          -center.z * scale
+        );
 
-    /* 3. Recessed Emissive 3D LED Perimeter Channel wrapping the tile's mid-seam */
-    const ledOuter = createRoundedRectShape(size + 0.11, size + 0.11, cornerR + 0.05);
-    const ledInner = createRoundedRectPath(size + 0.02, size + 0.02, cornerR + 0.01);
-    ledOuter.holes.push(ledInner);
-    const ledGeo = new THREE.ExtrudeGeometry(ledOuter, {
-      depth: 0.036,
-      bevelEnabled: false,
-      curveSegments: 24,
-    });
-    ledGeo.translate(0, 0, -0.018);
-    const ledMesh = new THREE.Mesh(ledGeo, rimMat);
-    tileGroup.add(ledMesh);
+        const pickMeta = hitbox.userData || {};
+        clone.traverse((obj) => {
+          if (obj.isMesh) {
+            obj.castShadow = true;
+            obj.receiveShadow = true;
+            if (pickMeta.pickId) {
+              obj.userData.pickType = pickMeta.pickType;
+              obj.userData.pickId = pickMeta.pickId;
+              obj.userData.quoteText = pickMeta.quoteText;
+              obj.userData.charName = pickMeta.charName;
+              this.pickables.push(obj);
+            }
+          }
+        });
 
-    /* 4. Hollow Beveled Brushed-Brass Front Picture Frame */
-    const framePad = size * 0.085;
-    const winSize = size - framePad * 2;
-    const frameShape = createRoundedRectShape(size + 0.04, size + 0.04, cornerR + 0.02);
-    frameShape.holes.push(createRoundedRectPath(winSize, winSize, cornerR * 0.65));
+        modelSlot.add(clone);
+        this._loadedModelCount += 1;
+      })
+      .catch((err) => {
+        console.error("[Studio3D] Failed to load GLB:", modelUrl, err);
+      })
+      .finally(() => {
+        this._pendingModels = Math.max(0, this._pendingModels - 1);
+        this._updateGlbsReadyFlag();
+      });
 
-    const frameGeo = new THREE.ExtrudeGeometry(frameShape, {
-      depth: 0.10,
-      bevelEnabled: true,
-      bevelThickness: 0.032,
-      bevelSize: 0.028,
-      bevelSegments: 4,
-      curveSegments: 24,
-    });
-    frameGeo.translate(0, 0, depth / 2 + 0.01);
-    const frameMesh = new THREE.Mesh(frameGeo, this.mat.brass);
-    frameMesh.castShadow = true;
-    tileGroup.add(frameMesh);
-
-    // Machined brushed-brass side ribs & corner brackets along the 3D sides
-    [-1, 1].forEach((sx) => {
-      const sideRib = new THREE.Mesh(
-        new THREE.BoxGeometry(0.038, size * 0.56, depth * 0.74),
-        this.mat.brass
-      );
-      sideRib.position.set(sx * (size / 2 + 0.052), 0, 0);
-      tileGroup.add(sideRib);
-    });
-
-    const cOff = size / 2 - cornerR * 0.35;
-    [
-      [-cOff, cOff],
-      [cOff, cOff],
-      [-cOff, -cOff],
-      [cOff, -cOff],
-    ].forEach(([cx, cy]) => {
-      const stud = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.026, 0.026, 0.04, 16),
-        this.mat.antiqueGold
-      );
-      stud.rotation.x = Math.PI / 2;
-      stud.position.set(cx, cy, depth / 2 + 0.13);
-      tileGroup.add(stud);
-    });
-
-    /* 5. Real 3D Bas-Relief Portrait Surface (96x96 subdivided mesh + displacement + normalMap!) */
-    const colorTex = this.texLoader.load(cast.tile);
-    colorTex.colorSpace = THREE.SRGBColorSpace;
-    colorTex.anisotropy = 8;
-
-    const depthTex = this.texLoader.load(cast.depth);
-    const normalTex = this.texLoader.load(cast.normal);
-
-    const reliefGeo = new THREE.PlaneGeometry(winSize * 1.02, winSize * 1.02, 96, 96);
-    const reliefMat = new THREE.MeshPhysicalMaterial({
-      map: colorTex,
-      displacementMap: depthTex,
-      displacementScale: dispScale,
-      displacementBias: -0.02,
-      normalMap: normalTex,
-      normalScale: new THREE.Vector2(1.4, 1.4),
-      roughness: 0.58,
-      metalness: 0.04,
-      clearcoat: 0.12,
-      clearcoatRoughness: 0.38,
-    });
-    const reliefMesh = new THREE.Mesh(reliefGeo, reliefMat);
-    reliefMesh.position.z = depth / 2 + 0.015;
-    reliefMesh.castShadow = true;
-    reliefMesh.receiveShadow = true;
-    tileGroup.add(reliefMesh);
-
-    /* 6. Translucent 3D Chamfered Protective Glass Cover */
-    const glassGeo = new THREE.ShapeGeometry(createRoundedRectShape(winSize, winSize, cornerR * 0.65), 16);
-    const glassCover = new THREE.Mesh(glassGeo, this.mat.tileCoverGlass);
-    glassCover.position.z = depth / 2 + dispScale + 0.012;
-    tileGroup.add(glassCover);
-
-    /* 7. Engineered Metallic Backplate (looks intentionally sculpted when orbited 180°!) */
-    const backBadge = new THREE.Mesh(
-      new THREE.BoxGeometry(size * 0.62, size * 0.62, 0.03),
-      this.mat.gunmetal
-    );
-    backBadge.position.z = -depth / 2 - 0.055;
-    tileGroup.add(backBadge);
-
-    for (let i = -1.5; i <= 1.5; i += 1) {
-      const louver = new THREE.Mesh(
-        new THREE.BoxGeometry(size * 0.48, 0.032, 0.028),
-        this.mat.brass
-      );
-      louver.position.set(0, i * (size * 0.13), -depth / 2 - 0.072);
-      tileGroup.add(louver);
-    }
-
-    this.tiles.push({ mesh: tileGroup, baseY: tileY, baseYaw: yaw, phase });
-    return { group, tileGroup, topY: tileY + size * 0.56 };
+    return { group, modelSlot, topY: mountY + targetHeight };
   }
 
   /* ============================================================================
-   * Core Cast 3D Sculpted Tiles (David Wallace, Michael Scott, Creed Bratton)
+   * Core Cast Real 3D Human Models (David Wallace, Michael Scott, Creed Bratton)
    * ========================================================================== */
 
   _buildCoreCast() {
-    // 1. Chief of Staff -> David Wallace (Upper Walnut Executive Glass Shelf)
+    // 1. Chief of Staff -> David Wallace (Seated in leather & brass armchair on upper walnut ring)
     const cosCast = OFFICE_CAST["2639a317"];
     const cosPos = new THREE.Vector3(-1.38, 2.65, -2.26);
-    const cos = this._create3DSculptedTile({
-      cast: cosCast,
-      size: 1.06,
-      depth: 0.26,
-      dispScale: 0.17,
-      rimMat: this.mat.goldGlow,
-      pedestalRadius: 0.48,
-      yaw: 0.28,
-      tiltX: -0.09,
-      phase: 0.2,
+    const cos = this._mount3DCharacter({
+      modelUrl: "./assets/models/david-wallace.glb",
+      targetHeight: 1.54,
+      yaw: 0.34,
+      contactRadius: 0.66,
+      hitboxRadius: 0.56,
     });
     cos.group.position.copy(cosPos);
     this.root.add(cos.group);
+
+    // Warm executive key fill so David's face, suit & gold tablet read crisply
+    const davidLight = new THREE.PointLight(0xffe8c8, 1.35, 4.2, 1.7);
+    davidLight.position.set(0.35, 1.65, 1.15);
+    cos.group.add(davidLight);
+
     this._registerStation(
       "2639a317",
       "bot",
@@ -1173,27 +1249,32 @@ export class OrbitalStudio3D {
       cosCast.accent
     );
 
-    // 2. Engineering Lead -> Michael Scott (Hero Centerpiece 3D Relief Slab in Sunken Pit!)
+    // 2. Engineering Lead -> Michael Scott (Seated in swivel chair in central sunken obsidian pit!)
     const elCast = OFFICE_CAST["7f85b4f3"];
-    const elPos = new THREE.Vector3(0.0, -0.60, 0.02);
-    const el = this._create3DSculptedTile({
-      cast: elCast,
-      size: 1.48,
-      depth: 0.34,
-      dispScale: 0.23,
-      rimMat: this.mat.cyanGlow,
-      pedestalRadius: 0.68,
-      yaw: -0.22,
-      tiltX: -0.11,
-      phase: 1.4,
+    const elPos = new THREE.Vector3(0.0, -0.58, -0.14);
+    const el = this._mount3DCharacter({
+      modelUrl: "./assets/models/michael-scott.glb",
+      targetHeight: 1.76,
+      yaw: -0.14,
+      contactRadius: 0.78,
+      hitboxRadius: 0.64,
     });
     el.group.position.copy(elPos);
     this.root.add(el.group);
 
-    const cyanLight = new THREE.PointLight(0x5aeaff, 1.65, 4.8, 1.8);
-    cyanLight.position.set(0, 0.28, 0.55);
+    // Small curved obsidian desk + glowing cyan holographic laptop in front of Michael
+    const michaelDesk = this._createMichaelDesk();
+    michaelDesk.rotation.y = -0.14;
+    el.group.add(michaelDesk);
+
+    const cyanLight = new THREE.PointLight(0x5aeaff, 1.05, 4.8, 1.8);
+    cyanLight.position.set(0, 0.85, 0.95);
     el.group.add(cyanLight);
     this.elPitLight = cyanLight;
+
+    const michaelFaceLight = new THREE.PointLight(0xffe8cc, 0.55, 4.2, 1.8);
+    michaelFaceLight.position.set(0.55, 1.85, 1.35);
+    el.group.add(michaelFaceLight);
 
     this._registerStation(
       "7f85b4f3",
@@ -1202,35 +1283,32 @@ export class OrbitalStudio3D {
       elCast.botRole,
       elCast.quotes[0],
       el.group,
-      new THREE.Vector3(0, elPos.y + el.topY + 0.26, 0.05),
+      new THREE.Vector3(0, elPos.y + el.topY + 0.30, -0.05),
       elCast.accent
     );
 
-    // 3. PR Reviewer -> Creed Bratton (Cantilevered Frosted-Glass Balcony + 3D Extruded LGTM Slab)
+    // 3. PR Reviewer -> Creed Bratton (Standing on cantilevered frosted-glass right balcony)
     const prrCast = OFFICE_CAST["b108bc00"];
-    const prrPos = new THREE.Vector3(3.74, 2.10, 0.38);
-    const prr = this._create3DSculptedTile({
-      cast: prrCast,
-      size: 1.04,
-      depth: 0.26,
-      dispScale: 0.17,
-      rimMat: this.mat.emeraldGlow,
-      pedestalRadius: 0.46,
-      yaw: -0.46,
-      tiltX: -0.09,
-      phase: 2.5,
+    const prrPos = new THREE.Vector3(3.62, 2.10, 0.36);
+    const prr = this._mount3DCharacter({
+      modelUrl: "./assets/models/creed-bratton.glb",
+      targetHeight: 1.68,
+      yaw: -0.45,
+      contactRadius: 0.44,
+      hitboxRadius: 0.42,
     });
     prr.group.position.copy(prrPos);
     this.root.add(prr.group);
 
-    const emLight = new THREE.PointLight(0x34d399, 0.95, 3.2, 2);
-    emLight.position.set(0.1, 1.75, -0.35);
+    const emLight = new THREE.PointLight(0x34d399, 0.60, 3.2, 1.8);
+    emLight.position.set(0.45, 1.55, 0.45);
     prr.group.add(emLight);
 
-    /* True 3D Extruded Frosted Emerald-Glass LGTM Slab */
+    /* True 3D Extruded Frosted Emerald-Glass LGTM Hologram beside Creed */
     const lgtmGroup = new THREE.Group();
-    lgtmGroup.position.set(0.06, prr.topY + 0.56, -0.14);
+    lgtmGroup.position.set(0.92, 1.38, -0.18);
     lgtmGroup.rotation.y = -0.38;
+    lgtmGroup.scale.setScalar(0.76);
     prr.group.add(lgtmGroup);
     this.lgtmGroup = lgtmGroup;
 
@@ -1247,7 +1325,6 @@ export class OrbitalStudio3D {
     lgtmSlabGeo.translate(0, 0, -0.0375);
     lgtmGroup.add(new THREE.Mesh(lgtmSlabGeo, this.mat.lgtmGlass));
 
-    // Glowing mint-emerald 3D perimeter trim around the LGTM slab
     const lgtmRimOuter = createRoundedRectShape(lgtmW + 0.055, lgtmH + 0.055, 0.11);
     lgtmRimOuter.holes.push(createRoundedRectPath(lgtmW + 0.005, lgtmH + 0.005, 0.09));
     const lgtmRimGeo = new THREE.ExtrudeGeometry(lgtmRimOuter, {
@@ -1258,7 +1335,6 @@ export class OrbitalStudio3D {
     lgtmRimGeo.translate(0, 0, -0.014);
     lgtmGroup.add(new THREE.Mesh(lgtmRimGeo, this.mat.emeraldGlow));
 
-    // Crisp LGTM graphic on both front & back faces of the 3D glass slab
     const lgtmTex = createLgtmTexture();
     const lgtmTextMat = new THREE.MeshBasicMaterial({
       map: lgtmTex,
@@ -1281,28 +1357,27 @@ export class OrbitalStudio3D {
       prrCast.officeTitle,
       prrCast.quotes[0],
       prr.group,
-      prrPos.clone().add(new THREE.Vector3(0.06, prr.topY + 1.08, 0)),
+      prrPos.clone().add(new THREE.Vector3(0.04, prr.topY + 0.28, 0)),
       prrCast.accent
     );
   }
 
   /* ============================================================================
-   * Floating Orbital Pads for Dwight Schrute 3D Sculpted Tiles
+   * Floating Orbital Pads for Standing Dwight Schrute 3D Human Models
    * ========================================================================== */
 
   _createDwightOrbitalPad(idx, angle) {
-    const cloudCast = OFFICE_CAST.cloud;
     const group = new THREE.Group();
 
     const underSaucer = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.72, 0.36, 0.15, 44),
+      new THREE.CylinderGeometry(0.76, 0.38, 0.15, 44),
       this.mat.bowlSlate
     );
     underSaucer.position.y = -0.075;
     group.add(underSaucer);
 
     const padTop = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.74, 0.74, 0.06, 44),
+      new THREE.CylinderGeometry(0.78, 0.78, 0.06, 44),
       this.mat.obsidian
     );
     padTop.position.y = 0.028;
@@ -1310,7 +1385,7 @@ export class OrbitalStudio3D {
     group.add(padTop);
 
     const outerBrass = new THREE.Mesh(
-      new THREE.TorusGeometry(0.75, 0.024, 14, 52),
+      new THREE.TorusGeometry(0.79, 0.024, 14, 52),
       this.mat.brass
     );
     outerBrass.rotation.x = Math.PI / 2;
@@ -1318,30 +1393,37 @@ export class OrbitalStudio3D {
     group.add(outerBrass);
 
     const glowHalo = new THREE.Mesh(
-      new THREE.TorusGeometry(0.62, 0.01, 10, 48),
+      new THREE.TorusGeometry(0.65, 0.01, 10, 48),
       this.mat.padGoldRing
     );
     glowHalo.rotation.x = Math.PI / 2;
     glowHalo.position.y = 0.06;
     group.add(glowHalo);
 
-    // Fixed 3D angle facing gently toward front-center so side thickness is unmistakably visible!
-    const tileYaw = Math.cos(angle) < 0 ? 0.38 : -0.42;
-    const tile = this._create3DSculptedTile({
-      cast: cloudCast,
-      size: 0.88,
-      depth: 0.24,
-      dispScale: 0.15,
-      rimMat: this.mat.padGoldRing,
-      pedestalRadius: 0.38,
-      yaw: tileYaw,
-      tiltX: -0.10,
-      phase: idx * 1.25 + 0.5,
+    // Face gently inward-front so Dwight's mustard shirt, tie, and right-hip revolver holster are clearly visible
+    const charYaw = Math.cos(angle) < 0 ? 0.38 : -0.38;
+    const dwight = this._mount3DCharacter({
+      modelUrl: "./assets/models/dwight-schrute.glb",
+      targetHeight: 1.62,
+      yaw: charYaw,
+      contactRadius: 0.42,
+      hitboxRadius: 0.44,
+      mountY: 0.058,
     });
-    tile.group.position.y = 0.04;
-    group.add(tile.group);
+    group.add(dwight.group);
 
-    return { group, tileGroup: tile.tileGroup, topY: 0.04 + tile.topY };
+    // Small floating cyan holographic console offset slightly to Dwight's left-front so his right-hip holster stays clear
+    const laptop = this._createHoloLaptop(0x62f0ff, 0.62);
+    const fwdX = Math.sin(charYaw);
+    const fwdZ = Math.cos(charYaw);
+    const leftX = Math.cos(charYaw);
+    const leftZ = -Math.sin(charYaw);
+    laptop.position.set(fwdX * 0.44 + leftX * 0.24, 0.94, fwdZ * 0.44 + leftZ * 0.24);
+    laptop.rotation.y = charYaw + Math.PI - 0.32;
+    group.add(laptop);
+    this.holoFloaters.push({ mesh: laptop, baseY: 0.94, amp: 0.022, speed: 1.9, phase: idx * 1.1 });
+
+    return { group, tileGroup: dwight.modelSlot, topY: dwight.topY };
   }
 
   /* ============================================================================
@@ -1518,6 +1600,7 @@ export class OrbitalStudio3D {
       this.stations.delete(c.id);
     }
     this.tiles = this.tiles.filter((t) => !removedMeshes.has(t.mesh));
+    this.holoFloaters = this.holoFloaters.filter((hf) => hf.mesh && hf.mesh.parent && !this.cloudEntries.some((c) => c.group === hf.mesh.parent));
     this.cloudEntries = [];
 
     this.arcs = this.arcs.filter((a) => {
@@ -1831,17 +1914,18 @@ export class OrbitalStudio3D {
 
     this.controls.update();
 
-    // Gentle sculptural hover & micro-yaw breathing — NEVER billboarded to camera!
-    for (const tile of this.tiles) {
-      tile.mesh.position.y = tile.baseY + Math.sin(t * 1.35 + tile.phase) * 0.022;
-      tile.mesh.rotation.y = tile.baseYaw + Math.sin(t * 0.55 + tile.phase) * 0.045;
+    // Gentle hover on holographic laptops & telemetry bars (humans stay planted solidly!)
+    for (const hf of this.holoFloaters) {
+      if (hf.mesh && hf.mesh.parent) {
+        hf.mesh.position.y = hf.baseY + Math.sin(t * hf.speed + hf.phase) * hf.amp;
+      }
     }
 
     if (this.elPitLight) {
-      this.elPitLight.intensity = 2.45 + Math.sin(t * 2.8) * 0.25;
+      this.elPitLight.intensity = 1.05 + Math.sin(t * 2.6) * 0.16;
     }
     if (this.lgtmGroup) {
-      this.lgtmGroup.position.y = 1.94 + Math.sin(t * 1.35) * 0.036;
+      this.lgtmGroup.position.y = 1.38 + Math.sin(t * 1.35) * 0.036;
     }
 
     for (const c of this.cloudEntries) {

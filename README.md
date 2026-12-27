@@ -12,15 +12,15 @@ Around them, a dynamic outer orbital ring holds only **active Cloud Agents**: me
 
 ## Live demo
 
-- [Orbital Studio](https://stackgen-live-bot-map.vercel.app) — the 3D floor. Drag to orbit, scroll to zoom, click a bot to inspect it.
-- [Roster](https://stackgen-live-bot-map.vercel.app/list.html) — the same feed as a card list.
-- [Software Factory Flow](https://stackgen-live-bot-map.vercel.app/constellation.html) — an interactive diagram of the complete software factory flow.
+- [Orbital Studio](https://ddudhatr-live-bot-map.vercel.app) — the 3D floor. Drag to orbit, scroll to zoom, click a bot to inspect it.
+- [Roster](https://ddudhatr-live-bot-map.vercel.app/list.html) — the same feed as a card list.
+- [Software Factory Flow](https://ddudhatr-live-bot-map.vercel.app/constellation.html) — an interactive diagram of the complete software factory flow.
 
 The page polls a public read-only feed. Anyone with the link can open it; it is marked `noindex`.
 
 ## Software Factory Flow and handoffs
 
-The [Software Factory Flow](https://stackgen-live-bot-map.vercel.app/constellation.html) view shows every participant and connection, from intake through post-merge checks. Select a participant or connection to see its rules and live status. On the 3D floor, click a handoff arc or a button in the bottom handoff strip to open the same inspector. YAML handoff templates stay hidden until selected and can be copied with one click. Both views share `public/factory-flow-data.js`.
+The [Software Factory Flow](https://ddudhatr-live-bot-map.vercel.app/constellation.html) view shows every participant and connection, from intake through post-merge checks. Select a participant or connection to see its rules and live status. On the 3D floor, click a handoff arc or a button in the bottom handoff strip to open the same inspector. YAML handoff templates stay hidden until selected and can be copied with one click. Both views share `public/factory-flow-data.js`.
 
 ## Architecture and privacy
 

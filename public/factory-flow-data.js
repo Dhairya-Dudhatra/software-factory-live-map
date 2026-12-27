@@ -411,7 +411,7 @@ export const handoffs = [
       "Carries explicit constraints and deadlines.",
       "Action is start, reprioritize, or cancel."
     ],
-    "yaml": "type: intake_handoff\nticket_id: AIOS-XXXX\nrepos: [\"appcd-dev/stackgen-guild\"]\noriginal_user_ask: \"<verbatim requirement from Dhairya>\"\npriority: high | normal\nconstraints: [\"<explicit user constraints or deadlines>\"]\naction: start | reprioritize | cancel"
+    "yaml": "type: intake_handoff\nticket_id: AIOS-XXXX\nrepos: [\"acme/web-app\"]\noriginal_user_ask: \"<verbatim requirement from Dhairya>\"\npriority: high | normal\nconstraints: [\"<explicit user constraints or deadlines>\"]\naction: start | reprioritize | cancel"
   },
   {
     "id": "prebuild_test_plan_request",
@@ -424,7 +424,7 @@ export const handoffs = [
       "PR Reviewer privately stores one to three held-back edge-case probes.",
       "May return non-secret test plan notes."
     ],
-    "yaml": "type: prebuild_test_plan_request\nticket_id: AIOS-XXXX\nrepos: [\"appcd-dev/stackgen-guild\"]\ncurrent_spec: \"<rewritten Current Spec from Linear>\"\nacceptance_criteria:\n  - \"AC1: ...\"\n  - \"AC2: ...\""
+    "yaml": "type: prebuild_test_plan_request\nticket_id: AIOS-XXXX\nrepos: [\"acme/web-app\"]\ncurrent_spec: \"<rewritten Current Spec from Linear>\"\nacceptance_criteria:\n  - \"AC1: ...\"\n  - \"AC2: ...\""
   },
   {
     "id": "held_back_probes",
@@ -448,7 +448,7 @@ export const handoffs = [
       "Draft pull request only; the builder never merges.",
       "Builder self-audits every acceptance criterion before handoff."
     ],
-    "yaml": "type: build_brief\nticket_id: AIOS-XXXX\nrepo: appcd-dev/stackgen-guild\nbase_branch: main\ncurrent_spec: \"<Current Spec + numbered ACs>\"\ncontext_pack: \"<output of cg.py brief --ticket AIOS-XXXX (~1500 tokens)>\"\nskills_to_follow:\n  - boot-stackgen-guild # or boot-infraops\n  - capture-pr-demo\nevidence_checklist:\n  screenshots: [\"<screen/state before & after>\"]\n  demo_video_scenarios: [\"AC1 happy path\", \"AC2 edge case\", \"reload persistence\"]\nrules:\n  - \"Draft PR only; auto-merge OFF; never merge\"\n  - \"Run builder self-audit against every AC before handoff\"\n  - \"Upload screenshots/MP4/manifest.json to Linear/PR; never commit binaries\""
+    "yaml": "type: build_brief\nticket_id: AIOS-XXXX\nrepo: acme/web-app\nbase_branch: main\ncurrent_spec: \"<Current Spec + numbered ACs>\"\ncontext_pack: \"<output of cg.py brief --ticket AIOS-XXXX (~1500 tokens)>\"\nskills_to_follow:\n  - boot-app # or boot-services\n  - capture-pr-demo\nevidence_checklist:\n  screenshots: [\"<screen/state before & after>\"]\n  demo_video_scenarios: [\"AC1 happy path\", \"AC2 edge case\", \"reload persistence\"]\nrules:\n  - \"Draft PR only; auto-merge OFF; never merge\"\n  - \"Run builder self-audit against every AC before handoff\"\n  - \"Upload screenshots/MP4/manifest.json to Linear/PR; never commit binaries\""
   },
   {
     "id": "build_complete",
@@ -461,7 +461,7 @@ export const handoffs = [
       "Includes self-audit results and reversible decisions.",
       "Evidence includes before and after screenshots, a 30–90 second H.264 video, and manifest.json."
     ],
-    "yaml": "type: build_complete\nticket_id: AIOS-XXXX\npr_url: \"https://github.com/appcd-dev/.../pull/NNN\"\nbase_sha: \"<sha>\"\nhead_sha: \"<sha>\"\nrisk_tier: low-risk | medium-risk | high-risk\nci_status: green\nself_audit:\n  invariants_verified: [\"...\"]\n  risky_areas: [\"...\"]\n  commands_run: [\"...\"]\ndecisions_logged: [\"<2-way-door decisions + reversibility>\"]\nevidence_packet:\n  manifest_url: \"<Linear/PR attachment>\"\n  screenshots: [\"before.png\", \"after.png\"]\n  demo_video: \"demo.mp4 (30-90s H.264, 1440x900)\""
+    "yaml": "type: build_complete\nticket_id: AIOS-XXXX\npr_url: \"https://github.com/acme/web-app/pull/NNN\"\nbase_sha: \"<sha>\"\nhead_sha: \"<sha>\"\nrisk_tier: low-risk | medium-risk | high-risk\nci_status: green\nself_audit:\n  invariants_verified: [\"...\"]\n  risky_areas: [\"...\"]\n  commands_run: [\"...\"]\ndecisions_logged: [\"<2-way-door decisions + reversibility>\"]\nevidence_packet:\n  manifest_url: \"<Linear/PR attachment>\"\n  screenshots: [\"before.png\", \"after.png\"]\n  demo_video: \"demo.mp4 (30-90s H.264, 1440x900)\""
   },
   {
     "id": "review_request",
@@ -473,7 +473,7 @@ export const handoffs = [
       "Sends the pull request, head commit, ticket, and evidence link.",
       "Every push requires a full reread of all changed files."
     ],
-    "yaml": "type: review_request\nticket_id: AIOS-XXXX\npr_url: \"https://github.com/appcd-dev/.../pull/NNN\"\nhead_sha: \"<sha>\"\nreview_round: 1 # full reread of all changed files on every push (PR #2876 rule)\nevidence_packet_url: \"<link>\""
+    "yaml": "type: review_request\nticket_id: AIOS-XXXX\npr_url: \"https://github.com/acme/web-app/pull/NNN\"\nhead_sha: \"<sha>\"\nreview_round: 1 # full reread of all changed files on every push (PR #2876 rule)\nevidence_packet_url: \"<link>\""
   },
   {
     "id": "spawn_reviewer",
@@ -520,7 +520,7 @@ export const handoffs = [
       "Review comments are inline GitHub comments only.",
       "Engineering Lead records posted comments on Linear."
     ],
-    "yaml": "type: review_result\nticket_id: AIOS-XXXX\npr_url: \"https://github.com/appcd-dev/.../pull/NNN\"\nhead_sha: \"<sha>\"\nverdict: approved | changes_requested\ninline_comment_count: 2\none_way_door_flags: []"
+    "yaml": "type: review_result\nticket_id: AIOS-XXXX\npr_url: \"https://github.com/acme/web-app/pull/NNN\"\nhead_sha: \"<sha>\"\nverdict: approved | changes_requested\ninline_comment_count: 2\none_way_door_flags: []"
   },
   {
     "id": "scoped_fix",
@@ -544,7 +544,7 @@ export const handoffs = [
       "Includes the specification, acceptance criteria, head commit, logs, and demo evidence.",
       "Chief of Staff verifies acceptance criteria end to end."
     ],
-    "yaml": "type: demo_packet\nticket_id: AIOS-XXXX\npr_url: \"https://github.com/appcd-dev/.../pull/NNN\"\nhead_sha: \"<sha>\"\nrisk_tier: low-risk | medium-risk | high-risk\ncurrent_spec_and_acs: [\"AC1: ...\", \"AC2: ...\"]\nci_and_test_logs: \"<links>\"\nscreenshots: [\"before.png\", \"after.png\"]\ndemo_video: \"demo.mp4\"\nmanifest_json: \"<AC-to-timestamp map>\""
+    "yaml": "type: demo_packet\nticket_id: AIOS-XXXX\npr_url: \"https://github.com/acme/web-app/pull/NNN\"\nhead_sha: \"<sha>\"\nrisk_tier: low-risk | medium-risk | high-risk\ncurrent_spec_and_acs: [\"AC1: ...\", \"AC2: ...\"]\nci_and_test_logs: \"<links>\"\nscreenshots: [\"before.png\", \"after.png\"]\ndemo_video: \"demo.mp4\"\nmanifest_json: \"<AC-to-timestamp map>\""
   },
   {
     "id": "verification_request",
