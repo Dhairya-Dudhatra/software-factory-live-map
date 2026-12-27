@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="44%" r="62%">
+      <stop offset="0%" stop-color="#3d342e"/>
+      <stop offset="65%" stop-color="#221d1a"/>
+      <stop offset="100%" stop-color="#14110f"/>
+    </radialGradient>
+    <linearGradient id="brass" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f3d6a4"/>
+      <stop offset="48%" stop-color="#cfa060"/>
+      <stop offset="100%" stop-color="#8b6232"/>
+    </linearGradient>
+    <radialGradient id="cyanGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#e0fbff"/>
+      <stop offset="45%" stop-color="#5cecff"/>
+      <stop offset="100%" stop-color="#5cecff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="goldGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#fff4d6"/>
+      <stop offset="55%" stop-color="#f2c472"/>
+      <stop offset="100%" stop-color="#f2c472" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="emeraldGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#d1fae5"/>
+      <stop offset="55%" stop-color="#34d399"/>
+      <stop offset="100%" stop-color="#34d399" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <!-- Warm obsidian rounded sculptural tile -->
+  <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#bg)" stroke="url(#brass)" stroke-opacity="0.32" stroke-width="1.2"/>
+
+  <!-- Subtle outer orbital halo -->
+  <ellipse cx="32" cy="34" rx="22.5" ry="12.5" fill="none" stroke="url(#brass)" stroke-opacity="0.38" stroke-width="1"/>
+
+  <!-- Sculptural brushed-brass mezzanine ring -->
+  <ellipse cx="32" cy="30" rx="18" ry="10.2" fill="none" stroke="url(#brass)" stroke-width="2.6"/>
+  <ellipse cx="32" cy="30" rx="14.2" ry="7.4" fill="none" stroke="#f5deb3" stroke-opacity="0.32" stroke-width="0.7"/>
+
+  <!-- Delicate golden handoff filaments -->
+  <path d="M 21 21.5 Q 26 28 32 35" fill="none" stroke="#f6d28b" stroke-opacity="0.85" stroke-width="1.15" stroke-linecap="round"/>
+  <path d="M 32 35 Q 41 34 48.5 29.5" fill="none" stroke="#f6d28b" stroke-opacity="0.85" stroke-width="1.15" stroke-linecap="round"/>
+
+  <!-- Glowing cyan center core (Engineering Lead pit) -->
+  <circle cx="32" cy="35" r="9" fill="url(#cyanGlow)" opacity="0.78"/>
+  <circle cx="32" cy="35" r="3.6" fill="#c9f8ff" stroke="#5cecff" stroke-width="1.1"/>
+
+  <!-- Chief of Staff top-left warm gold node -->
+  <circle cx="20.5" cy="20.5" r="5.5" fill="url(#goldGlow)" opacity="0.82"/>
+  <circle cx="20.5" cy="20.5" r="2.6" fill="#f7f2ea" stroke="#e2b676" stroke-width="1"/>
+
+  <!-- PR Reviewer right emerald node -->
+  <circle cx="49" cy="29.5" r="5.5" fill="url(#emeraldGlow)" opacity="0.85"/>
+  <circle cx="49" cy="29.5" r="2.5" fill="#d1fae5" stroke="#34d399" stroke-width="1"/>
+</svg>

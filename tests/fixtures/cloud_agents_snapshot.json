@@ -1,0 +1,9 @@
+{
+  "captured_at": "2026-12-26T20:00:00-08:00",
+  "agents": [
+    {"id": "bc-aa11bb22", "title": "Fix https://evil.com/leak /Users/dd/foo ghp_1234567890", "status": "running", "pr_status": null},
+    {"id": "bc-cc33dd44", "title": "Open PR for logging cleanup", "status": "finished", "pr_status": "open"},
+    {"id": "bc-ee55ff66", "title": "Failing build triage", "status": "error", "pr_status": null},
+    {"id": "bc-11223344", "title": "Shipped feature", "status": "finished", "pr_status": "merged"}
+  ]
+}
