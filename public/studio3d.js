@@ -7,6 +7,8 @@ import { OrbitControls } from "https://esm.sh/three@0.170.0/examples/jsm/control
 import { installCameraNavigation } from "./camera-navigation.js?v=31";
 import { buildNewYorkHQ, createChartTexture } from "./new-york-hq.js?v=31";
 import { IdleDwightController } from "./idle-dwight.js?v=31";
+import { buildReception, decorateSalesClump, buildAccountingNook, buildWallDetails, salesSlotOverride } from "./scranton-expansion.js?v=32";
+import { AmbientCoworkers } from "./ambient-coworkers.js?v=32";
 import { GLTFLoader } from "https://esm.sh/three@0.170.0/examples/jsm/loaders/GLTFLoader.js";
 
 /* ============================================================================
@@ -599,6 +601,7 @@ export class OrbitalStudio3D {
     this.roomW = 13.8;
     this.roomD = 12.6;
     this.bullpenSlots = [];
+    this._salesClump = null;
     this.coreAnchors = {};
 
     // Classic elevated isometric cutaway vantage matching Option A
@@ -634,6 +637,7 @@ export class OrbitalStudio3D {
     });
     this.root.add(this.idleDwight.root);
 
+    this.ambientCoworkers = new AmbientCoworkers(this);
     this._applyLayoutTier(0, true);
     this._buildCoreCast();
     this._positionCoreCast();
@@ -1025,6 +1029,7 @@ export class OrbitalStudio3D {
     // Fit both offices into the area between the header and bottom controls.
     this._fitOverview();
     this._rebuildNYHighlight();
+    this.ambientCoworkers?.layout();
 
     if (immediateCamera) {
       this.camera.position.copy(this.defaultCamPos);
@@ -1164,7 +1169,9 @@ export class OrbitalStudio3D {
     this._buildMichaelOffice(g, halfW, halfD);
 
     // 8. Reception & Break Corner (Far-left foreground: coat rack, water cooler, plant, copier, curved reception desk)
-    this._buildReceptionCorner(g, halfW, halfD);
+    buildReception(this, g, halfW, halfD);
+    buildAccountingNook(this, g, halfW, halfD);
+    buildWallDetails(this, g, halfW, halfD);
 
     // 9. Creed Bratton's Quality Assurance Corner (Far-right along Z = -halfD)
     this._buildCreedCorner(g, halfW, halfD);
@@ -2024,7 +2031,7 @@ export class OrbitalStudio3D {
     const deskW = 1.48;
     const deskD = 0.84;
     const deskH = 0.74;
-    const divH = 1.16;
+    const divH = 0.94;
 
     // Cross-shaped low grey fabric privacy dividers
     const divLong = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, deskW * 2 + 0.12, divH, 0.065), this.mat.dividerFabric);
@@ -2115,6 +2122,7 @@ export class OrbitalStudio3D {
     clearGroup(this.bullpenGroup);
 
     this.bullpenSlots = [];
+    this._salesClump = null;
 
     // Center the bullpen grid in the open floor clear of Michael's office, Conference Room, Reception, and Creed QA
     const spacingX = 4.45;
@@ -2129,9 +2137,22 @@ export class OrbitalStudio3D {
         const cx = centerX + (c - (cols - 1) / 2) * spacingX;
         const cz = centerZ + (r - (rows - 1) / 2) * spacingZ;
         const { group, slots } = this._createBullpenQuadClump(cx, cz);
+        const sales = Math.hypot(cx - 0.72, cz - 1.05) < 0.2 || this._salesClump == null;
+        if (sales && (this._salesClump == null || Math.hypot(cx - 0.72, cz - 1.05) < Math.hypot(this._salesClump.cx - 0.72, this._salesClump.cz - 1.05))) {
+          this._salesClump = { cx, cz, group };
+        }
+        decorateSalesClump(this, group, cx, cz);
         this.bullpenGroup.add(group);
+        slots.forEach((slot, i) => { slot.clump = { cx, cz }; slot.indexInClump = i; });
         this.bullpenSlots.push(...slots);
         built++;
+      }
+    }
+    if (this._salesClump) {
+      for (const slot of this.bullpenSlots) {
+        if (slot.clump && Math.abs(slot.clump.cx - this._salesClump.cx) < 0.01 && Math.abs(slot.clump.cz - this._salesClump.cz) < 0.01) {
+          salesSlotOverride(slot, slot.clump.cx, slot.clump.cz, slot.indexInClump);
+        }
       }
     }
   }
@@ -2924,6 +2945,7 @@ export class OrbitalStudio3D {
       }
     }
 
+    if (this.ambientCoworkers) this.ambientCoworkers.update(dt, this.camera);
     if (this.idleDwight?.active) {
       this.idleDwight.update(dt);
       const st = this.stations.get("idle:dwight-standby");
