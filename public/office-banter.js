@@ -1,4 +1,4 @@
-import { getCastFor, pickBanter } from "./office-cast.js?v=31";
+import { getCastFor, pickBanter } from "./office-cast.js?v=33";
 
 const SHOW_MS = 5200;
 const FADE_MS = 280;
@@ -160,15 +160,15 @@ export function createOfficeBanter(studio, getFeed) {
     const label = anchor.label;
     const targetX = anchor.x;
     const baseX = clamp(targetX - bw / 2, margin, Math.max(margin, w - bw - margin));
-    const aboveY = Math.min(label.top, anchor.headY) - bh - 9;
+    const aboveY = Math.min(label.top, anchor.headY) - bh - 12;
 
     const obstacles = [];
     for (const key of studio.stations.keys()) {
       const a = studio.getBanterAnchor(key);
       if (!a) continue;
       const self = key === current.key;
-      obstacles.push({ rect: a.label, weight: self ? 120 : 3, self });
-      obstacles.push({ rect: a.face, weight: self ? 120 : 10, self });
+      obstacles.push({ rect: a.label, weight: self ? 500 : 300, self, isLabel: true });
+      obstacles.push({ rect: a.face, weight: self ? 160 : 18, self });
     }
     if (tray && !tray.hidden) obstacles.push({ rect: tray.getBoundingClientRect(), weight: 100 });
     // Skip candidate scoring and DOM writes when the layout has not changed.
@@ -199,15 +199,15 @@ export function createOfficeBanter(studio, getFeed) {
         add(baseX + dx, aboveY + dy, Math.abs(dx) * 3 - dy * 6);
       }
     }
-    // Sit directly on the name pill when the projected head anchor is slightly higher.
+    // Sit cleanly above the name pill when the projected head anchor is slightly higher.
     if (anchor.headY < label.top && label.top - anchor.headY <= 12) {
-      add(baseX, label.top - bh - 9, 0);
+      add(baseX, label.top - bh - 12, 0);
     }
     // Tuck the bubble beside the speaker when nearby labels crowd the space above.
     const sideY = label.top - bh * 0.35;
-    add(label.right + 10, sideY, 120, "right");
-    add(label.left - bw - 10, sideY, 120, "left");
-    add(baseX, anchor.face.bottom + 9, 2200, "below");
+    add(label.right + 14, sideY, 120, "right");
+    add(label.left - bw - 14, sideY, 120, "left");
+    add(baseX, anchor.face.bottom + 12, 2200, "below");
 
     let best = null;
     let bestScore = Infinity;
@@ -217,8 +217,11 @@ export function createOfficeBanter(studio, getFeed) {
       let score = c.penalty;
       let selfOverlap = 0;
       for (const o of obstacles) {
-        score += overlap(rect, o.rect, 3) * o.weight;
-        if (o.self) selfOverlap += overlap(rect, o.rect);
+        const pad = o.isLabel ? 8 : 3;
+        const ov = overlap(rect, o.rect, pad);
+        score += ov * o.weight;
+        if (o.isLabel && ov > 0) score += 250000 + ov * 80;
+        if (o.self) selfOverlap += overlap(rect, o.rect, pad);
       }
       if (selfOverlap > 0) score += 1000000 + selfOverlap * 120;
       if (placement !== null && i === placement) score -= 35;

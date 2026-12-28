@@ -1531,7 +1531,10 @@ body.page-roster .rs-inspector-top img { background: #F4F1EA; }
   z-index: 40;
   width: max-content;
   max-width: min(250px, calc(100vw - 24px));
-  pointer-events: none;
+  pointer-events: none !important;
+}
+.office-banter * {
+  pointer-events: none !important;
 }
 .office-banter[hidden] { display: none !important; }
 .office-banter-card {

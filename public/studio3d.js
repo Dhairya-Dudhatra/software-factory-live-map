@@ -1,14 +1,14 @@
-import { handoffsBetween, handoffById } from "./factory-flow-data.js?v=31";
-import { escapeHtml } from "./factory-inspector.js?v=31";
-import { OFFICE_CAST } from "./office-cast.js?v=31";
-import { personFor, plainStatus, plainHandoff, plainNode, builderStatus } from "./floor-copy.js?v=31";
+import { handoffsBetween, handoffById } from "./factory-flow-data.js?v=33";
+import { escapeHtml } from "./factory-inspector.js?v=33";
+import { OFFICE_CAST } from "./office-cast.js?v=33";
+import { personFor, plainStatus, plainHandoff, plainNode, builderStatus } from "./floor-copy.js?v=33";
 import * as THREE from "https://esm.sh/three@0.170.0";
 import { OrbitControls } from "https://esm.sh/three@0.170.0/examples/jsm/controls/OrbitControls.js";
-import { installCameraNavigation } from "./camera-navigation.js?v=31";
-import { buildNewYorkHQ, createChartTexture } from "./new-york-hq.js?v=31";
-import { IdleDwightController } from "./idle-dwight.js?v=31";
-import { buildReception, decorateSalesClump, buildAccountingNook, buildWallDetails, salesSlotOverride } from "./scranton-expansion.js?v=32";
-import { AmbientCoworkers } from "./ambient-coworkers.js?v=32";
+import { installCameraNavigation } from "./camera-navigation.js?v=33";
+import { buildNewYorkHQ, createChartTexture } from "./new-york-hq.js?v=33";
+import { IdleDwightController } from "./idle-dwight.js?v=33";
+import { buildReception, decorateSalesClump, buildAccountingNook, buildWallDetails, salesSlotOverride } from "./scranton-expansion.js?v=33";
+import { AmbientCoworkers } from "./ambient-coworkers.js?v=33";
 import { GLTFLoader } from "https://esm.sh/three@0.170.0/examples/jsm/loaders/GLTFLoader.js";
 
 /* ============================================================================
@@ -678,7 +678,7 @@ export class OrbitalStudio3D {
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     Object.assign(this.controls, {
       enableDamping: true,
-      dampingFactor: 0.25,
+      dampingFactor: 0.35,
       enablePan: true,
       autoRotate: false,
       mouseButtons: { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE },
@@ -686,11 +686,11 @@ export class OrbitalStudio3D {
       screenSpacePanning: false,
       minAzimuthAngle: -Infinity,
       maxAzimuthAngle: Infinity,
-      minDistance: 1.2,
-      maxDistance: 46,
-      minPolarAngle: 0.32,
-      maxPolarAngle: Math.PI / 2 - 0.08,
-      rotateSpeed: 0.78,
+      minDistance: 3.4,
+      maxDistance: 42,
+      minPolarAngle: 0.35,
+      maxPolarAngle: Math.PI / 2 - 0.12,
+      rotateSpeed: 0.72,
       panSpeed: 1,
       zoomSpeed: 0.9,
     });
@@ -2437,6 +2437,12 @@ export class OrbitalStudio3D {
     const initialStatus = type === "bot" && person ? "Getting started" : statusText;
     el.innerHTML = '<span class="st-dot" style="background:' + accentHex + '"></span><span class="st-copy"><span class="st-name">' +
       this._esc(name) + '</span><span class="st-status">' + this._esc((type === "bot" && person ? person.role + " · " : "") + initialStatus) + '</span></span>';
+    el.addEventListener("pointerdown", (ev) => {
+      ev.stopPropagation();
+    });
+    el.addEventListener("pointerup", (ev) => {
+      ev.stopPropagation();
+    });
     el.addEventListener("click", (ev) => {
       ev.stopPropagation();
       this.onSelect(type, id);
@@ -2807,7 +2813,11 @@ export class OrbitalStudio3D {
       updatePointer(ev);
       this.raycaster.setFromCamera(this.pointer, this.camera);
       const hits = this.raycaster.intersectObjects(this.pickables, false);
-      const hit = hits[0]?.object;
+      const charHit = hits.find((h) => {
+        const t = h.object.userData?.pickType;
+        return t === "bot" || t === "cloud" || t === "idle";
+      });
+      const hit = (charHit || hits[0])?.object;
 
       if (hit && hit.userData.pickType === "handoff") {
         dom.style.cursor = "pointer";
@@ -2869,7 +2879,11 @@ export class OrbitalStudio3D {
       updatePointer(ev);
       this.raycaster.setFromCamera(this.pointer, this.camera);
       const hits = this.raycaster.intersectObjects(this.pickables, false);
-      const hit = hits[0]?.object;
+      const charHit = hits.find((h) => {
+        const t = h.object.userData?.pickType;
+        return t === "bot" || t === "cloud" || t === "idle";
+      });
+      const hit = (charHit || hits[0])?.object;
       if (!hit || !hit.userData.pickType) return;
 
       if (hit.userData.pickType === "handoff") {
@@ -3295,16 +3309,16 @@ export class OrbitalStudio3D {
     if (header) {
       for (const child of header.children) {
         const r = child.getBoundingClientRect();
-        if (r.height) top = Math.max(top, r.bottom + 16);
+        if (r.height) top = Math.max(top, r.bottom + 8);
       }
     }
     const controls = document.querySelector(".bottom-dock-controls");
-    let bottom = h - 76;
+    let bottom = h - 68;
     if (controls) {
       const r = controls.getBoundingClientRect();
-      if (r.height) bottom = Math.min(bottom, r.top - 16);
+      if (r.height) bottom = Math.min(bottom, r.top - 8);
     }
-    return { left: w < 700 ? 12 : 30, right: w - (w < 700 ? 12 : 30), top, bottom, w, h };
+    return { left: w < 700 ? 10 : 18, right: w - (w < 700 ? 10 : 18), top, bottom, w, h };
   }
 
   _fitPoints(points, rect) {
@@ -3313,7 +3327,7 @@ export class OrbitalStudio3D {
     cam.aspect = w / h;
     cam.clearViewOffset();
     cam.updateProjectionMatrix();
-    const dir = new THREE.Vector3(12.45, 11.15, 12.75).normalize();
+    const dir = new THREE.Vector3(11.6, 10.6, 12.6).normalize();
     const center = new THREE.Box3().setFromPoints(points).getCenter(new THREE.Vector3());
 
     const solve = (dist) => {
@@ -3366,31 +3380,31 @@ export class OrbitalStudio3D {
   _nyBounds() {
     const n = this.nyLayout;
     const pts = [];
-    for (const x of [n.x - n.W / 2 - 0.2, n.x + n.W / 2 + 0.2]) {
-      for (const z of [n.z - n.D / 2 - 0.2, n.z + n.D / 2 + 0.2]) {
-        for (const y of [n.y - 0.85, n.y + n.H + 0.12]) pts.push(new THREE.Vector3(x, y, z));
+    for (const x of [n.x - n.W / 2, n.x + n.W / 2]) {
+      for (const z of [n.z - n.D / 2, n.z + n.D / 2]) {
+        for (const y of [n.y - 0.15, n.y + n.H]) pts.push(new THREE.Vector3(x, y, z));
       }
     }
     return pts;
   }
 
   _fitOverview() {
-    const hw = this.roomW / 2 + 0.3, hd = this.roomD / 2 + 0.3;
+    const hw = this.roomW / 2, hd = this.roomD / 2;
     const pts = this._nyBounds();
     for (const x of [-hw, hw]) {
       for (const z of [-hd, hd]) {
-        pts.push(new THREE.Vector3(x, -0.65, z));
+        pts.push(new THREE.Vector3(x, -0.1, z));
       }
     }
-    pts.push(new THREE.Vector3(-hw, 3.05, -hd));
-    pts.push(new THREE.Vector3(-hw, 3.05, hd));
-    pts.push(new THREE.Vector3(hw, 3.05, -hd));
+    pts.push(new THREE.Vector3(-hw, 2.65, -hd));
+    pts.push(new THREE.Vector3(-hw, 2.65, hd));
+    pts.push(new THREE.Vector3(hw, 2.65, -hd));
     const view = this._fitPoints(pts, this._safeViewport());
     this.defaultCamPos.copy(view.pos);
     this.defaultTarget.copy(view.target);
     this.camera.far = Math.max(140, view.pos.distanceTo(view.target) * 3);
     this.camera.updateProjectionMatrix();
-    this.controls.maxDistance = Math.max(46, view.pos.distanceTo(view.target) * 1.15);
+    this.controls.maxDistance = Math.min(46, Math.max(26, view.pos.distanceTo(view.target) * 1.25));
   }
 
   _nyFocusView() {
