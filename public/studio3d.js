@@ -1873,7 +1873,7 @@ export class OrbitalStudio3D {
     // 3. Creed Bratton (PR Reviewer) — Standing at Quality Assurance corner desk
     const prrCast = OFFICE_CAST["b108bc00"];
     this.prrRig = this._mount3DCharacter({
-      modelUrl: "./assets/models/creed-bratton.glb?v=7",
+      modelUrl: "./assets/models/creed-bratton.glb?v=20",
       targetHeight: 1.78,
       yaw: 0.28,
       contactRadius: 0.46,
@@ -2166,7 +2166,7 @@ export class OrbitalStudio3D {
       };
 
       const rig = this._mount3DCharacter({
-        modelUrl: "./assets/models/dwight-schrute.glb?v=19",
+        modelUrl: "./assets/models/dwight-schrute.glb?v=20",
         targetHeight: 1.76,
         yaw: slot.yaw,
         contactRadius: 0.44,
