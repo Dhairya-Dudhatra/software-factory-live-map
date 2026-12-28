@@ -1,4 +1,4 @@
-import { getCastFor } from "./office-cast.js?v=17";
+import { getCastFor } from "./office-cast.js?v=22";
 import { fetchFeed, feedSignature, startPolling, updateLiveClock as updateClock } from "./feed.js?v=21";
 
 const root = document.getElementById("rosterRoot");

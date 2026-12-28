@@ -1,6 +1,7 @@
 import { handoffsBetween, handoffById } from "./factory-flow-data.js?v=21";
-import { escapeHtml } from "./factory-inspector.js?v=21";
-import { OFFICE_CAST } from "./office-cast.js?v=17";
+import { escapeHtml } from "./factory-inspector.js?v=22";
+import { OFFICE_CAST } from "./office-cast.js?v=22";
+import { personFor, plainStatus, plainHandoff, plainNode, builderStatus } from "./floor-copy.js?v=22";
 import * as THREE from "https://esm.sh/three@0.170.0";
 import { OrbitControls } from "https://esm.sh/three@0.170.0/examples/jsm/controls/OrbitControls.js";
 import { GLTFLoader } from "https://esm.sh/three@0.170.0/examples/jsm/loaders/GLTFLoader.js";
@@ -175,7 +176,7 @@ function createMichaelPlaqueTexture() {
 
   ctx.fillStyle = "#d8c3a0";
   ctx.font = "600 28px Inter, -apple-system, BlinkMacSystemFont, sans-serif";
-  ctx.fillText("REGIONAL MANAGER", 256, 130);
+  ctx.fillText("TEAM LEAD", 256, 130);
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -200,7 +201,7 @@ function createQaTentTexture() {
   ctx.textBaseline = "middle";
   ctx.font = "700 34px Inter, -apple-system, sans-serif";
   ctx.fillText("Quality", 128, 60);
-  ctx.fillText("Assurance", 128, 106);
+  ctx.fillText("Checker", 128, 106);
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -227,12 +228,12 @@ function createLgtmMonitorTexture() {
   ctx.fillStyle = "#ecfdf5";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.font = "800 96px Inter, -apple-system, sans-serif";
-  ctx.fillText("LGTM", 256, 142);
+  ctx.font = "800 72px Inter, -apple-system, sans-serif";
+  ctx.fillText("APPROVED", 256, 142);
 
   ctx.fillStyle = "rgba(236,253,245,0.85)";
   ctx.font = "600 24px Inter, -apple-system, sans-serif";
-  ctx.fillText("PR APPROVED · QUABITY CHECK", 256, 224);
+  ctx.fillText("CHECKED AND READY", 256, 224);
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -1843,7 +1844,7 @@ export class OrbitalStudio3D {
       "2639a317",
       "bot",
       cosCast.character,
-      cosCast.botRole,
+      personFor("bot", "2639a317").role,
       this.cosRig.group,
       new THREE.Vector3(0, this.cosRig.topY + 0.28, 0),
       cosCast.accent
@@ -1864,7 +1865,7 @@ export class OrbitalStudio3D {
       "7f85b4f3",
       "bot",
       elCast.character,
-      elCast.botRole,
+      personFor("bot", "7f85b4f3").role,
       this.elRig.group,
       new THREE.Vector3(0, this.elRig.topY + 0.28, 0),
       elCast.accent
@@ -1885,7 +1886,7 @@ export class OrbitalStudio3D {
       "b108bc00",
       "bot",
       prrCast.character,
-      prrCast.botRole,
+      personFor("bot", "b108bc00").role,
       this.prrRig.group,
       new THREE.Vector3(0, this.prrRig.topY + 0.28, 0),
       prrCast.accent
@@ -1925,7 +1926,10 @@ export class OrbitalStudio3D {
     el.type = "button";
     el.className = "station-label";
     el.dataset.key = key;
-    el.innerHTML = `<span class="st-dot" style="background:${accentHex}"></span><span class="st-name">${this._esc(name)}</span><span class="st-status">${this._esc(statusText)}</span>`;
+    const person = personFor(type, id);
+    const initialStatus = type === "bot" && person ? "Getting started" : statusText;
+    el.innerHTML = '<span class="st-dot" style="background:' + accentHex + '"></span><span class="st-copy"><span class="st-name">' +
+      this._esc(name) + '</span><span class="st-status">' + this._esc((type === "bot" && person ? person.role + " · " : "") + initialStatus) + '</span></span>';
     el.addEventListener("click", (ev) => {
       ev.stopPropagation();
       this.onSelect(type, id);
@@ -2115,7 +2119,9 @@ export class OrbitalStudio3D {
     for (const bot of feed.bots || []) {
       const st = this.stations.get(`bot:${bot.id}`);
       if (!st) continue;
-      const statusText = bot.doing_now || bot.role || st.statusText;
+      const person = personFor("bot", bot.id);
+      const activity = plainStatus(bot.doing_now, "Available");
+      const statusText = person ? person.role + " · " + activity : activity;
       st.statusText = statusText;
       const sEl = st.el.querySelector(".st-status");
       if (sEl && sEl.textContent !== statusText) sEl.textContent = statusText;
@@ -2177,14 +2183,12 @@ export class OrbitalStudio3D {
 
       const isRunning = agent.status === "running";
       const accent = isRunning ? "#1f8a5b" : "#b87a35";
-      const shortTitle = (agent.title || agent.name || "Cloud Agent").replace(/^\[[^\]]+\]\s*/, "");
-      const labelTitle = shortTitle.length > 26 ? `${shortTitle.slice(0, 25)}…` : shortTitle;
-      const statusText = isRunning ? "Running" : agent.pr_status === "open" ? "PR Open" : agent.status || "Active";
+      const statusText = "Builder · " + builderStatus(agent);
 
       this._registerStation(
         agent.id,
         "cloud",
-        `Dwight · ${labelTitle}`,
+        "Dwight Schrute",
         statusText,
           rig.group,
         slot.pos.clone().add(new THREE.Vector3(0, rig.topY + 0.26, 0)),
@@ -2278,7 +2282,7 @@ export class OrbitalStudio3D {
         dom.style.cursor = "pointer";
         if (this.tooltipEl) {
           const h = handoffById[hit.userData.handoffId];
-          this.tooltipEl.textContent = `${hit.userData.fromName} ↔ ${hit.userData.toName} · ${h ? h.label : hit.userData.handoffId}`;
+          this.tooltipEl.textContent = h ? plainNode(h.source) + " → " + plainNode(h.target) + " · " + plainHandoff(h.id).title : "See how work is shared";
           this.tooltipEl.hidden = false;
           setStyle(this.tooltipEl, "transform", "translate3d(" + Math.min(window.innerWidth - 320, ev.clientX + 14) + "px, " + Math.max(16, ev.clientY - 18) + "px, 0)");
         }
@@ -2287,7 +2291,7 @@ export class OrbitalStudio3D {
         if (this.tooltipEl && this.banter) {
           this.tooltipEl.hidden = true;
         } else if (this.tooltipEl) {
-          this.tooltipEl.textContent = `Inspect ${hit.userData.charName}`;
+          this.tooltipEl.textContent = "Click to learn about " + hit.userData.charName;
           this.tooltipEl.hidden = false;
           setStyle(this.tooltipEl, "transform", "translate3d(" + Math.min(window.innerWidth - 320, ev.clientX + 14) + "px, " + Math.max(16, ev.clientY - 18) + "px, 0)");
         }

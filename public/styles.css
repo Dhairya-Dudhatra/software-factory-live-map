@@ -1697,3 +1697,179 @@ body.page-roster .rs-card {
   content-visibility: auto;
   contain-intrinsic-size: auto 190px;
 }
+
+/* Floor: clear, everyday descriptions */
+body.page-floor .station-label {
+  padding: 5px 11px 5px 9px;
+  border-radius: 12px;
+  gap: 7px;
+  text-align: left;
+}
+body.page-floor .station-label .st-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+body.page-floor .station-label .st-name {
+  max-width: 220px;
+  font-size: 11.5px;
+}
+body.page-floor .station-label .st-status,
+body.page-floor .station-label:hover .st-status {
+  display: block;
+  max-width: none;
+  opacity: 1;
+  margin-left: 0;
+  font-size: 10.5px;
+  line-height: 1.2;
+  color: #53606d;
+  transition: none;
+}
+body.page-floor .handoff-tray {
+  width: min(960px, calc(100vw - 32px));
+  max-height: calc(100dvh - 120px);
+  overflow-y: auto;
+  padding: 18px;
+  box-sizing: border-box;
+}
+body.page-floor .handoff-tray-head {
+  align-items: flex-end;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+body.page-floor .handoff-tray-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -.02em;
+  text-transform: none;
+  color: #1e242b;
+}
+body.page-floor .handoff-tray-intro {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: #5c6672;
+}
+body.page-floor .handoff-tray-hint { font-size: 11.5px; color: #5c6672; }
+body.page-floor .handoff-tray-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+body.page-floor .handoff-item {
+  padding: 12px;
+  gap: 7px;
+  background: #faf8f4;
+  border-color: #e8e1d5;
+  font-family: var(--font-sans);
+}
+body.page-floor .handoff-item:hover {
+  background: #fff;
+  border-color: #b58a5d;
+}
+body.page-floor .handoff-item.active {
+  background: #f6eddf;
+  border-color: #a86f38;
+}
+body.page-floor .handoff-item-route {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  font-size: 10.5px;
+  line-height: 1.4;
+  letter-spacing: 0;
+  color: #8c5826;
+}
+body.page-floor .handoff-step {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 17px;
+  height: 17px;
+  margin-right: 3px;
+  border-radius: 50%;
+  background: #eee3d2;
+  font-size: 10px;
+  flex-shrink: 0;
+}
+body.page-floor .handoff-item-name {
+  font-family: var(--font-sans);
+  font-size: 13.5px;
+  line-height: 1.3;
+  font-weight: 650;
+  color: #1e242b;
+}
+body.page-floor .handoff-item-description {
+  font-size: 12px;
+  line-height: 1.45;
+  color: #53606d;
+}
+body.page-floor .handoff-tray-aux {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top-color: #e8e1d5;
+  gap: 8px;
+}
+body.page-floor .handoff-aux-btn {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  padding: 9px 12px;
+  background: #faf8f4;
+  border-color: #e8e1d5;
+  color: #8c5826;
+  font-size: 11px;
+  text-align: left;
+}
+body.page-floor .handoff-aux-btn strong {
+  color: #1e242b;
+  font-size: 12px;
+  font-weight: 600;
+}
+body.page-floor .person-intro {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+body.page-floor .person-intro p,
+body.page-floor .person-rhythm {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text-primary);
+}
+body.page-floor .person-flow {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 7px;
+}
+body.page-floor .person-flow li {
+  display: grid;
+  grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr);
+  gap: 10px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+body.page-floor .person-flow-who {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+body.page-floor .person-related { margin-top: 10px; }
+body.page-floor .inspector-card .work-section-head h2,
+body.page-floor .schedule-drawer .work-section-head h2 {
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 12.5px;
+}
+@media (max-width: 1000px) {
+  body.page-floor .handoff-tray-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 600px) {
+  body.page-floor .handoff-tray { padding: 12px; }
+  body.page-floor .handoff-tray-grid { grid-template-columns: 1fr; }
+  body.page-floor .handoff-tray-hint { display: none; }
+  body.page-floor .handoff-tray-aux { flex-direction: column; align-items: stretch; }
+}

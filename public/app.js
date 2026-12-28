@@ -1,6 +1,10 @@
-import { escapeHtml as esc } from "./factory-inspector.js?v=21";
+import { escapeHtml as esc } from "./factory-inspector.js?v=22";
 import { fetchFeed, feedSignature, formatLivePtClock, pacificDateKey, startPolling, updateLiveClock } from "./feed.js?v=21";
-import { getCastFor } from "./office-cast.js?v=17";
+import { getCastFor } from "./office-cast.js?v=22";
+import {
+  PEOPLE, personFor, plainNode, plainHandoff, plainText, plainTask, plainWorkTitle,
+  plainStatus, plainRoutine, builderStatus, FLOOR_HANDOFF_ORDER, FLOOR_EXTRA_HANDOFFS,
+} from "./floor-copy.js?v=22";
 
 let OrbitalStudio3D;
 let createOfficeBanter;
@@ -10,11 +14,11 @@ let renderFactoryFlow;
 
 const isFloor = document.body.dataset.page === "floor";
 const [studio, data, inspector, flow, banterModule] = await Promise.all([
-  isFloor ? import("./studio3d.js?v=21") : null,
+  isFloor ? import("./studio3d.js?v=22") : null,
   import("./factory-flow-data.js?v=21"),
-  import("./factory-inspector.js?v=21"),
-  isFloor ? null : import("./factory-flow.js?v=21"),
-  isFloor ? import("./office-banter.js?v=17") : null,
+  import("./factory-inspector.js?v=22"),
+  isFloor ? null : import("./factory-flow.js?v=22"),
+  isFloor ? import("./office-banter.js?v=22") : null,
 ]);
 if (studio) ({ OrbitalStudio3D } = studio);
 ({ strip, handoffById, nodeById } = data);
@@ -27,18 +31,6 @@ const POLL_MS = window.POLL_INTERVAL_MS || 60000;
 
 const params = new URLSearchParams(window.location.search);
 const demoCount = Math.max(0, Math.min(12, parseInt(params.get("demo") || "0", 10) || 0));
-
-const SHORT_NODE = {
-  COS: "David Wallace",
-  EL: "Michael Scott",
-  PRR: "Creed Bratton",
-  CA: "Dwight Schrute",
-  RCA: "Rev Agent",
-  VCA: "Verifier",
-  CG: "Context Graph",
-  MAIN: "Main CI",
-  U: "Dhairya",
-};
 
 let currentFeed = null;
 let lastSig = "";
@@ -89,12 +81,14 @@ function renderTopPill(feed) {
   if (liveEl) {
     liveEl.classList.toggle("stale", isStale && !demoCount);
     liveEl.innerHTML = demoCount
-      ? '<span class="live-dot"></span>DEMO'
-      : `<span class="live-dot"></span>${isStale ? "STALE" : "LIVE"}`;
+      ? '<span class="live-dot"></span>' + (isFloor ? "SAMPLE" : "DEMO")
+      : `<span class="live-dot"></span>${isStale ? (isFloor ? "NOT UPDATED" : "STALE") : "LIVE"}`;
   }
   const countEl = document.getElementById("countPill");
   if (countEl) {
-    countEl.textContent = `${s.core_bots} Core · ${s.total_cloud} Cloud`;
+    countEl.textContent = isFloor
+      ? `${s.core_bots} Team ${s.core_bots === 1 ? "Lead" : "Leads"} · ${s.total_cloud} ${s.total_cloud === 1 ? "Builder" : "Builders"}`
+      : `${s.core_bots} Core · ${s.total_cloud} Cloud`;
   }
   updateLiveClock();
 }
@@ -113,42 +107,39 @@ function renderHandoffDock() {
   if (!tray || !trigger || tray.dataset.ready) return;
   tray.dataset.ready = "true";
 
-  const primaryIds = strip.slice(0, 8);
-  const auxIds = strip.slice(8);
+  const primaryIds = FLOOR_HANDOFF_ORDER;
+  const auxIds = FLOOR_EXTRA_HANDOFFS;
 
   const primaryHtml = primaryIds
-    .map((id) => {
+    .map((id, index) => {
       const h = handoffById[id];
-      const src = SHORT_NODE[h.source] || nodeById[h.source]?.name || h.source;
-      const dst = SHORT_NODE[h.target] || nodeById[h.target]?.name || h.target;
-      return `
-        <button type="button" class="handoff-item" data-strip-handoff="${esc(id)}" aria-pressed="false">
-          <span class="handoff-item-route">${esc(src)} → ${esc(dst)}</span>
-          <span class="handoff-item-name">${esc(h.label)}</span>
-        </button>
-      `;
+      const copy = plainHandoff(id);
+      return [
+        '<button type="button" class="handoff-item" data-strip-handoff="' + esc(id) + '" aria-pressed="false">',
+        '<span class="handoff-item-route"><span class="handoff-step">' + (index + 1) + '</span>' + esc(plainNode(h.source)) + ' → ' + esc(plainNode(h.target)) + '</span>',
+        '<span class="handoff-item-name">' + esc(copy.title) + '</span>',
+        '<span class="handoff-item-description">' + esc(copy.description) + '</span>',
+        '</button>'
+      ].join("");
     })
     .join("");
 
   const auxHtml = auxIds
     .map((id) => {
       const h = handoffById[id];
-      return `
-        <button type="button" class="handoff-aux-btn" data-strip-handoff="${esc(id)}" aria-pressed="false">
-          ${esc(h.label)}
-        </button>
-      `;
+      return '<button type="button" class="handoff-aux-btn" data-strip-handoff="' + esc(id) + '" aria-pressed="false">' +
+        '<span>' + esc(plainNode(h.source)) + ' → ' + esc(plainNode(h.target)) + '</span>' +
+        '<strong>' + esc(plainHandoff(id).title) + '</strong></button>';
     })
     .join("");
 
-  tray.innerHTML = `
-    <div class="handoff-tray-head">
-      <span class="handoff-tray-title">Software Factory Handoffs</span>
-      <span class="handoff-tray-hint">Click any route or 3D golden arc</span>
-    </div>
-    <div class="handoff-tray-grid">${primaryHtml}</div>
-    <div class="handoff-tray-aux">${auxHtml}</div>
-  `;
+  tray.innerHTML =
+    '<div class="handoff-tray-head"><div>' +
+    '<h2 class="handoff-tray-title">How work moves through the office</h2>' +
+    '<p class="handoff-tray-intro">From a new idea to a finished update, step by step.</p></div>' +
+    '<span class="handoff-tray-hint">Select a step to learn more</span></div>' +
+    '<div class="handoff-tray-grid">' + primaryHtml + '</div>' +
+    '<div class="handoff-tray-aux">' + auxHtml + '</div>';
 
   trigger.addEventListener("click", (ev) => {
     ev.stopPropagation();
@@ -173,37 +164,44 @@ function renderHandoffDock() {
 }
 
 function workBadge(status) {
-  const labels = { running: "Running", pr_open: "PR Open", error: "Needs attention" };
-  return `<span class="work-badge work-${esc(status)}"><i aria-hidden="true"></i>${esc(labels[status] || "Active")}</span>`;
+  return '<span class="work-badge work-' + esc(status) + '"><i aria-hidden="true"></i>' + esc(builderStatus({ status })) + '</span>';
 }
 
 function workItem(ca, relation = "") {
-  const title = ca.working_on?.title || ca.title;
-  return `
-    <div class="work-item">
-      <div class="work-item-top">
-        ${workBadge(ca.status)}
-        ${relation ? `<span class="work-relation">${esc(relation)}</span>` : ""}
-      </div>
-      <button type="button" class="work-item-title" data-work-type="cloud" data-work-id="${esc(ca.id)}">${esc(title)}</button>
-    </div>`;
+  const title = plainTask(ca);
+  return '<div class="work-item"><div class="work-item-top">' + workBadge(ca.status) +
+    (relation ? '<span class="work-relation">' + esc(plainStatus(relation)) + '</span>' : '') +
+    '</div><button type="button" class="work-item-title" data-work-type="cloud" data-work-id="' + esc(ca.id) + '">' +
+    esc(title) + '</button></div>';
 }
 
 function routineMeta(r) {
   if (!r.enabled) return '<span class="routine-paused">Paused</span>';
-  if (r.next_run_pt) return `<span class="routine-next">Next: ${esc(r.next_run_pt)}</span>`;
-  if (r.trigger_type === "event") return '<span class="routine-next">Runs when triggered</span>';
+  if (r.next_run_pt) return '<span class="routine-next">Next: ' + esc(r.next_run_pt) + '</span>';
   return "";
 }
 
 function routineHtml(r) {
-  return `
-    <li class="routine-item ${r.enabled ? "" : "is-paused"}">
-      <div class="routine-name">${esc(r.name)}${r.trigger_type === "handoff" ? '<span class="routine-kind">Team handoff</span>' : ""}</div>
-      <div class="routine-schedule">${esc(r.schedule_label)}</div>
-      <p>${esc(r.summary)}</p>
-      ${routineMeta(r)}
-    </li>`;
+  const copy = plainRoutine(r);
+  return '<li class="routine-item ' + (r.enabled ? "" : "is-paused") + '">' +
+    '<div class="routine-name">' + esc(copy.name) + '</div>' +
+    '<div class="routine-schedule">' + esc(copy.when) + '</div>' +
+    '<p>' + esc(copy.summary) + '</p>' + routineMeta(r) + '</li>';
+}
+
+function personIntro(person, cast, fallback) {
+  return '<section class="work-section person-intro">' +
+    '<img class="work-avatar" src="' + esc(cast.avatar) + '" alt="" style="--ring:' + esc(cast.accent) + '">' +
+    '<p>' + esc(person?.intro || plainText(fallback)) + '</p></section>';
+}
+
+function personHandoffs(person) {
+  if (!person) return "";
+  const rows = (items, direction) => items.map(([name, what]) =>
+    '<li><span class="person-flow-who">' + direction + ' ' + esc(name) + '</span><span>' + esc(what) + '</span></li>'
+  ).join("");
+  return '<section class="work-section"><div class="work-section-head"><h2>How they work with others</h2></div>' +
+    '<ul class="person-flow">' + rows(person.receives, "From") + rows(person.sends, "To") + '</ul></section>';
 }
 
 function renderFloorInspector(type, id) {
@@ -212,6 +210,7 @@ function renderFloorInspector(type, id) {
   const subEl = document.getElementById("inspSub");
   const bodyEl = document.getElementById("inspBody");
   const cast = getCastFor(type, id);
+  const person = personFor(type, id);
   const cloudById = new Map((currentFeed.cloud_agents || []).map((c) => [c.id, c]));
 
   if (type === "bot") {
@@ -222,37 +221,32 @@ function renderFloorInspector(type, id) {
     const active = routines.filter((r) => r.enabled);
     const paused = routines.filter((r) => !r.enabled);
     const related = (work.agents || []).filter((a) => cloudById.has(a.id));
-    titleEl.textContent = bot.name;
-    subEl.textContent = `${cast.character} · ${bot.role}`;
-    bodyEl.innerHTML = `
-      <section class="work-section">
-        <div class="work-section-head"><h2>Working On</h2></div>
-        <div class="work-lead">
-          <img class="work-avatar" src="${esc(cast.avatar)}" alt="" style="--ring:${esc(cast.accent)}">
-          <div>
-            <h3>${esc(work.title)}</h3>
-            ${work.detail ? `<p>${esc(work.detail)}</p>` : ""}
-          </div>
-        </div>
-        ${related.length ? `<div class="work-items">${related.map((a) => workItem(cloudById.get(a.id), a.relation)).join("")}</div>` : ""}
-        ${(work.recent || []).length ? `
-          <div class="work-recent">
-            <h4>Recent activity</h4>
-            <ul>${work.recent.slice(0, 2).map((r) => `<li><span>${esc(r.text)}</span><time>${esc(r.at_pt)}</time></li>`).join("")}</ul>
-          </div>` : ""}
-      </section>
-      <section class="work-section">
-        <div class="work-section-head">
-          <h2>Schedule &amp; Routines</h2>
-          <button type="button" class="work-text-button" data-open-schedule>View full day →</button>
-        </div>
-        ${active.length ? `<ul class="routine-list">${active.map(routineHtml).join("")}</ul>` : '<p class="work-empty">No enabled routines.</p>'}
-        ${paused.length ? `
-          <details class="paused-routines" ${card.dataset.openId === id && bodyEl.querySelector(".paused-routines")?.open ? "open" : ""}>
-            <summary>Paused routines (${paused.length})</summary>
-            <ul class="routine-list">${paused.map(routineHtml).join("")}</ul>
-          </details>` : ""}
-      </section>`;
+    const title = plainWorkTitle(work, plainText(bot.summary));
+    const detail = plainText(work.detail);
+    const repeatsRole = String(work.detail || "").replace(/[.]$/, "") === String(bot.summary || "").replace(/[.]$/, "");
+    const recent = [];
+    for (const r of work.recent || []) {
+      const text = plainText(r.text);
+      if (text && text !== title && !recent.some((x) => x.text === text)) recent.push({ ...r, text });
+    }
+    titleEl.textContent = person?.name || plainText(bot.name, "Teammate");
+    subEl.textContent = person?.role || "Team member";
+    bodyEl.innerHTML = personIntro(person, cast, bot.summary) +
+      '<section class="work-section"><div class="work-section-head"><h2>What they&rsquo;re working on now</h2></div>' +
+      '<div class="work-cloud"><h3>' + esc(title) + '</h3>' +
+      (detail && detail !== title && !repeatsRole ? '<p>' + esc(detail) + '</p>' : '') + '</div>' +
+      (related.length ? '<div class="work-items person-related">' + related.map((a) => workItem(cloudById.get(a.id), a.relation)).join("") + '</div>' : '') +
+      (recent.length ? '<div class="work-recent"><h4>Recently</h4><ul>' +
+        recent.slice(0, 2).map((r) => '<li><span>' + esc(r.text) + '</span><time>' + esc(r.at_pt) + '</time></li>').join("") +
+        '</ul></div>' : '') + '</section>' +
+      personHandoffs(person) +
+      '<section class="work-section"><div class="work-section-head"><h2>Their daily rhythm</h2>' +
+      '<button type="button" class="work-text-button" data-open-schedule>See the full day →</button></div>' +
+      (active.length ? '<ul class="routine-list">' + active.map(routineHtml).join("") + '</ul>' : '<p class="work-empty">No regular check-ins are scheduled right now.</p>') +
+      (paused.length ? '<details class="paused-routines" ' +
+        (card.dataset.openId === id && bodyEl.querySelector(".paused-routines")?.open ? "open" : "") + '>' +
+        '<summary>Paused for now (' + paused.length + ')</summary><ul class="routine-list">' +
+        paused.map(routineHtml).join("") + '</ul></details>' : '') + '</section>';
   } else {
     const ca = cloudById.get(id);
     if (!ca) return false;
@@ -261,21 +255,18 @@ function renderFloorInspector(type, id) {
       (b.working_on?.agents || []).some((a) => a.id === ca.id && ["Overseeing", "Verifying", "Reviewing"].includes(a.relation))
     );
     if (!owner) owner = currentFeed.bots.find((b) => b.id === ca.owner_bot);
-    titleEl.textContent = "Cloud Agent";
-    subEl.textContent = `${cast.character}${owner ? " · " + owner.name : ""}`;
-    bodyEl.innerHTML = `
-      <section class="work-section">
-        <div class="work-section-head"><h2>Working On</h2>${workBadge(ca.status)}</div>
-        <div class="work-cloud">
-          <h3>${esc(work.title)}</h3>
-          ${work.detail ? `<p>${esc(work.detail)}</p>` : ""}
-        </div>
-        ${owner ? `
-          <div class="work-owner">
-            <span>Overseen by</span>
-            <button type="button" class="work-text-button" data-work-type="bot" data-work-id="${esc(owner.id)}">${esc(owner.name)} →</button>
-          </div>` : ""}
-      </section>`;
+    titleEl.textContent = cast.character;
+    subEl.textContent = PEOPLE.cloud.role;
+    bodyEl.innerHTML = personIntro(person, cast, "") +
+      '<section class="work-section"><div class="work-section-head"><h2>What they&rsquo;re working on now</h2>' + workBadge(ca.status) + '</div>' +
+      '<div class="work-cloud"><h3>' + esc(plainTask(ca)) + '</h3>' +
+      (work.detail ? '<p>' + esc(plainText(work.detail)) + '</p>' : '') + '</div>' +
+      (owner ? '<div class="work-owner"><span>Guided by</span><button type="button" class="work-text-button" data-work-type="bot" data-work-id="' +
+        esc(owner.id) + '">' + esc(PEOPLE[owner.id]?.name || plainText(owner.name)) + ' →</button></div>' : '') + '</section>' +
+      personHandoffs(person) +
+      '<section class="work-section"><div class="work-section-head"><h2>Their daily rhythm</h2>' +
+      '<button type="button" class="work-text-button" data-open-schedule>See the full day →</button></div>' +
+      '<p class="person-rhythm">Starts when a team lead assigns a task, builds it, and hands it back for review. If changes are needed, Dwight makes the fixes and sends it back again.</p></section>';
   }
   return true;
 }
@@ -297,19 +288,15 @@ function setScheduleOpen(open) {
 }
 
 function scheduleEntry(r) {
-  return `
-    <li class="day-entry ${r.enabled ? "" : "is-paused"}">
-      <div class="day-time">${esc(r.trigger_type === "event" ? "Event" : r.time_label.replace(/ PT$/, ""))}</div>
-      <div class="day-content">
-        <div class="day-entry-top">
-          <strong>${esc(r.name)}</strong>
-          <button type="button" class="day-bot" data-work-type="bot" data-work-id="${esc(r.bot_id)}">${esc(r.bot_name)}</button>
-        </div>
-        <div class="routine-schedule">${esc(r.schedule_label)}${r.trigger_type === "handoff" ? " · Team handoff" : ""}</div>
-        <p>${esc(r.summary)}</p>
-        ${routineMeta(r)}
-      </div>
-    </li>`;
+  const copy = plainRoutine(r);
+  const time = r.trigger_type === "event" ? "Anytime" : String(r.time_label || "").replace(/ PT$/, "").replace(/^Recurring$/, "Repeats");
+  return '<li class="day-entry ' + (r.enabled ? "" : "is-paused") + '">' +
+    '<div class="day-time">' + esc(time) + '</div><div class="day-content"><div class="day-entry-top">' +
+    '<strong>' + esc(copy.name) + '</strong>' +
+    '<button type="button" class="day-bot" data-work-type="bot" data-work-id="' + esc(r.bot_id) + '">' +
+    esc(PEOPLE[r.bot_id]?.name || plainText(r.bot_name)) + '</button></div>' +
+    '<div class="routine-schedule">' + esc(copy.when) + '</div>' +
+    '<p>' + esc(copy.summary) + '</p>' + routineMeta(r) + '</div></li>';
 }
 
 function renderSchedule() {
@@ -339,39 +326,39 @@ function renderSchedule() {
     <div class="day-toolbar">
       <div class="day-tabs" role="group" aria-label="Schedule range">
         <button type="button" data-schedule-mode="today" aria-pressed="${scheduleMode === "today"}">Today</button>
-        <button type="button" data-schedule-mode="all" aria-pressed="${scheduleMode === "all"}">All recurring</button>
+        <button type="button" data-schedule-mode="all" aria-pressed="${scheduleMode === "all"}">The whole week</button>
       </div>
       <span>California time</span>
     </div>
-    ${fallbackDay ? '<p class="day-notice">No routines are scheduled for today. Below is the regular recurring schedule, with the next run for each routine.</p>' : ""}
+    ${fallbackDay ? '<p class="day-notice">Nothing is on the calendar for today. Here is the usual schedule and when each activity happens next.</p>' : ""}
     <div class="day-columns">
       <div>
         <section class="day-section">
-          <div class="work-section-head"><h2>${scheduleMode === "today" && !fallbackDay ? "Today's timeline" : "Recurring timeline"}</h2></div>
-          ${shown.length ? `<ol class="day-timeline">${shown.map(scheduleEntry).join("")}</ol>` : '<p class="work-empty">No scheduled routines.</p>'}
+          <div class="work-section-head"><h2>${scheduleMode === "today" && !fallbackDay ? "Throughout the day" : "The usual week"}</h2></div>
+          ${shown.length ? `<ol class="day-timeline">${shown.map(scheduleEntry).join("")}</ol>` : '<p class="work-empty">Nothing is scheduled.</p>'}
         </section>
         <section class="day-section">
-          <div class="work-section-head"><h2>Event-driven</h2></div>
-          ${events.length ? `<ol class="day-timeline">${events.map(scheduleEntry).join("")}</ol>` : '<p class="work-empty">No event-driven routines.</p>'}
+          <div class="work-section-head"><h2>When something comes up</h2></div>
+          ${events.length ? `<ol class="day-timeline">${events.map(scheduleEntry).join("")}</ol>` : '<p class="work-empty">Nothing else is set to happen automatically.</p>'}
         </section>
         ${paused.length ? `
           <details class="paused-routines day-paused" ${pausedOpen ? "open" : ""}>
-            <summary>Paused routines (${paused.length})</summary>
+            <summary>Paused for now (${paused.length})</summary>
             <ol class="day-timeline">${paused.map(scheduleEntry).join("")}</ol>
           </details>` : ""}
       </div>
       <div>
         <section class="day-section">
-          <div class="work-section-head"><h2>Cloud agent work</h2><span class="day-count">${clouds.length}</span></div>
-          ${clouds.length ? `<div class="work-items">${clouds.map((c) => workItem(c)).join("")}</div>` : '<p class="work-empty">No active cloud agents.</p>'}
+          <div class="work-section-head"><h2>What the builders are doing</h2><span class="day-count">${clouds.length}</span></div>
+          ${clouds.length ? `<div class="work-items">${clouds.map((c) => workItem(c)).join("")}</div>` : '<p class="work-empty">No builders have a task right now.</p>'}
         </section>
         <section class="day-section">
-          <div class="work-section-head"><h2>Core team</h2></div>
+          <div class="work-section-head"><h2>Meet the team leads</h2></div>
           <div class="day-team">
             ${(currentFeed.bots || []).map((b) => `
               <button type="button" class="day-team-item" data-work-type="bot" data-work-id="${esc(b.id)}">
-                <strong>${esc(b.name)}</strong>
-                <span>${esc(b.working_on?.title || b.summary)}</span>
+                <strong>${esc(PEOPLE[b.id]?.name || plainText(b.name))}</strong>
+                <span>${esc(plainWorkTitle(b.working_on, plainText(b.summary)))}</span>
               </button>`).join("")}
           </div>
         </section>
