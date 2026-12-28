@@ -34,5 +34,10 @@
         }
       ]
     }
-  ]
+  ],
+  "functions": {
+    "api/owner.js": {
+      "maxDuration": 15
+    }
+  }
 }

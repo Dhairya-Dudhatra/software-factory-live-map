@@ -1,5 +1,5 @@
-import { nodeById, handoffById, handoffsForNode, commonRules } from "./factory-flow-data.js?v=21";
-import { PLAIN_NODES, plainNode, plainHandoff, plainStatus, plainTask, builderStatus } from "./floor-copy.js?v=22";
+import { nodeById, handoffById, handoffsForNode, commonRules } from "./factory-flow-data.js?v=23";
+import { PLAIN_NODES, plainNode, plainHandoff, plainStatus, plainTask, builderStatus } from "./floor-copy.js?v=23";
 
 export function escapeHtml(value) {
   return String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");

@@ -5,7 +5,8 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TMP_OUT="$(mktemp /tmp/botmap-predeploy-XXXXXX.json)"
 TMP_SNAP="$(mktemp /tmp/botmap-predeploy-snap-XXXXXX.json)"
 TMP_OUT2="$(mktemp /tmp/botmap-predeploy-e2e-XXXXXX.json)"
-trap 'rm -f "$TMP_OUT" "$TMP_SNAP" "$TMP_OUT2"' EXIT
+TMP_OWNER_DIR="$(mktemp -d /tmp/botmap-predeploy-owner-XXXXXX)"
+trap 'rm -f "$TMP_OUT" "$TMP_SNAP" "$TMP_OUT2"; rm -rf "$TMP_OWNER_DIR"' EXIT
 
 generate_fixture() {
   PUBLIC_PR_OWNERS="" \
@@ -17,6 +18,7 @@ generate_fixture() {
   BOT_MAP_PROJECTS="$ROOT_DIR/projects.json" \
   BOT_MAP_PUBLISHED_PROJECTS="$ROOT_DIR/published_projects.json" \
   BOT_MAP_OUTPUT="$2" \
+  BOT_MAP_OWNER_OUTPUT="$TMP_OWNER_DIR/$(basename "$2")" \
   python3 "$ROOT_DIR/scripts/generate.py"
 }
 

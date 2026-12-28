@@ -1,5 +1,6 @@
-import { getCastFor } from "./office-cast.js?v=22";
-import { fetchFeed, feedSignature, startPolling, updateLiveClock as updateClock } from "./feed.js?v=21";
+import { ownerLinks, mergeOwnerFeed } from "./owner.js?v=23";
+import { getCastFor } from "./office-cast.js?v=23";
+import { fetchFeed, feedSignature, startPolling, updateLiveClock as updateClock } from "./feed.js?v=23";
 
 const root = document.getElementById("rosterRoot");
 const inspector = document.getElementById("inspectorCard");
@@ -115,6 +116,7 @@ function cardHtml(e) {
     '<div class="rs-work"><div class="rs-label">Current work</div>' +
     '<button type="button" class="rs-title" title="' + esc(e.title) + '">' + esc(e.title) + '</button>' +
     '</div>' +
+    ownerLinks(e.item) +
     '<div class="rs-footer">' + footer + '</div>';
 }
 
@@ -188,9 +190,9 @@ function renderInspector() {
   const related = e.related.map((a) => entries.find((x) => x.type === "cloud" && x.id === a.id)).filter(Boolean);
   const html = '<div class="rs-inspector-top"><img src="' + esc(e.cast.avatar) + '" alt="" width="52" height="52" style="--ring:' + esc(e.cast.accent) + '">' + badge(e.status) + '</div>' +
     '<div class="rs-label">Current work</div><h3 class="rs-inspector-title">' + esc(e.title) + '</h3>' +
-    (e.detail ? '<p class="rs-inspector-detail">' + esc(e.detail) + '</p>' : '') +
+    (e.detail ? '<p class="rs-inspector-detail">' + esc(e.detail) + '</p>' : '') + ownerLinks(e.item) +
     (related.length ? '<div class="rs-related"><div class="rs-label">Linked cloud agents</div>' + related.map((r) =>
-      '<div class="rs-related-item"><button type="button" class="rs-related-title" data-rs-open="' + esc(r.key) + '">' + esc(r.title) + '</button><div class="rs-related-bottom">' + badge(r.status) + '</div></div>'
+      '<div class="rs-related-item"><button type="button" class="rs-related-title" data-rs-open="' + esc(r.key) + '">' + esc(r.title) + '</button><div class="rs-related-bottom">' + badge(r.status) + '</div>' + ownerLinks(r.item) + '</div></div>'
     ).join("") + '</div>' : '');
   const body = document.getElementById("inspBody");
   if (body._html !== html) {
@@ -241,7 +243,7 @@ async function poll() {
   try {
     const text = await fetchFeed(feedUrl);
     if (text !== lastText) {
-      const next = addDemo(JSON.parse(text));
+      const next = mergeOwnerFeed(addDemo(JSON.parse(text)));
       if (!Array.isArray(next.bots) || !Array.isArray(next.cloud_agents)) throw new Error("Invalid roster feed");
       const signature = feedSignature(next);
       feed = next;
@@ -276,6 +278,16 @@ async function poll() {
     polling = false;
   }
 }
+
+document.addEventListener("owner:change", () => {
+  if (!feed) return;
+  feed = mergeOwnerFeed(feed);
+  entries = buildEntries(feed);
+  reconcile(document.getElementById("rosterCore"), entries.filter((e) => e.type === "bot"));
+  reconcile(document.getElementById("rosterCloud"), entries.filter((e) => e.type === "cloud"));
+  applyFilters();
+  renderInspector();
+});
 
 function initRoster() {
   const search = document.getElementById("rosterSearch");

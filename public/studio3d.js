@@ -1,7 +1,7 @@
-import { handoffsBetween, handoffById } from "./factory-flow-data.js?v=21";
-import { escapeHtml } from "./factory-inspector.js?v=22";
-import { OFFICE_CAST } from "./office-cast.js?v=22";
-import { personFor, plainStatus, plainHandoff, plainNode, builderStatus } from "./floor-copy.js?v=22";
+import { handoffsBetween, handoffById } from "./factory-flow-data.js?v=23";
+import { escapeHtml } from "./factory-inspector.js?v=23";
+import { OFFICE_CAST } from "./office-cast.js?v=23";
+import { personFor, plainStatus, plainHandoff, plainNode, builderStatus } from "./floor-copy.js?v=23";
 import * as THREE from "https://esm.sh/three@0.170.0";
 import { OrbitControls } from "https://esm.sh/three@0.170.0/examples/jsm/controls/OrbitControls.js";
 import { GLTFLoader } from "https://esm.sh/three@0.170.0/examples/jsm/loaders/GLTFLoader.js";
@@ -1832,7 +1832,7 @@ export class OrbitalStudio3D {
     // 1. David Wallace (Chief of Staff) — Seated at Conference Room table
     const cosCast = OFFICE_CAST["2639a317"];
     this.cosRig = this._mount3DCharacter({
-      modelUrl: "./assets/models/david-wallace.glb?v=7",
+      modelUrl: "./assets/models/david-wallace.glb?v=23",
       targetHeight: 1.62,
       yaw: 0.58,
       contactRadius: 0.62,
@@ -1853,7 +1853,7 @@ export class OrbitalStudio3D {
     // 2. Michael Scott (Engineering Lead) — Seated behind desk in glass Manager's Office
     const elCast = OFFICE_CAST["7f85b4f3"];
     this.elRig = this._mount3DCharacter({
-      modelUrl: "./assets/models/michael-scott.glb?v=7",
+      modelUrl: "./assets/models/michael-scott.glb?v=23",
       targetHeight: 1.66,
       yaw: 1.32,
       contactRadius: 0.66,
@@ -1874,7 +1874,7 @@ export class OrbitalStudio3D {
     // 3. Creed Bratton (PR Reviewer) — Standing at Quality Assurance corner desk
     const prrCast = OFFICE_CAST["b108bc00"];
     this.prrRig = this._mount3DCharacter({
-      modelUrl: "./assets/models/creed-bratton.glb?v=20",
+      modelUrl: "./assets/models/creed-bratton.glb?v=23",
       targetHeight: 1.78,
       yaw: 0.28,
       contactRadius: 0.46,
@@ -2172,7 +2172,7 @@ export class OrbitalStudio3D {
       };
 
       const rig = this._mount3DCharacter({
-        modelUrl: "./assets/models/dwight-schrute.glb?v=20",
+        modelUrl: "./assets/models/dwight-schrute.glb?v=23",
         targetHeight: 1.76,
         yaw: slot.yaw,
         contactRadius: 0.44,

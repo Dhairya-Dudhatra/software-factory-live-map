@@ -1,10 +1,11 @@
-import { escapeHtml as esc } from "./factory-inspector.js?v=22";
-import { fetchFeed, feedSignature, formatLivePtClock, pacificDateKey, startPolling, updateLiveClock } from "./feed.js?v=21";
-import { getCastFor } from "./office-cast.js?v=22";
+import { ownerLinks, mergeOwnerFeed, isOwner } from "./owner.js?v=23";
+import { escapeHtml as esc } from "./factory-inspector.js?v=23";
+import { fetchFeed, feedSignature, formatLivePtClock, pacificDateKey, startPolling, updateLiveClock } from "./feed.js?v=23";
+import { getCastFor } from "./office-cast.js?v=23";
 import {
   PEOPLE, personFor, plainNode, plainHandoff, plainText, plainTask, plainWorkTitle,
   plainStatus, plainRoutine, builderStatus, FLOOR_HANDOFF_ORDER, FLOOR_EXTRA_HANDOFFS,
-} from "./floor-copy.js?v=22";
+} from "./floor-copy.js?v=23";
 
 let OrbitalStudio3D;
 let createOfficeBanter;
@@ -14,11 +15,11 @@ let renderFactoryFlow;
 
 const isFloor = document.body.dataset.page === "floor";
 const [studio, data, inspector, flow, banterModule] = await Promise.all([
-  isFloor ? import("./studio3d.js?v=22") : null,
-  import("./factory-flow-data.js?v=21"),
-  import("./factory-inspector.js?v=22"),
-  isFloor ? null : import("./factory-flow.js?v=22"),
-  isFloor ? import("./office-banter.js?v=22") : null,
+  isFloor ? import("./studio3d.js?v=23") : null,
+  import("./factory-flow-data.js?v=23"),
+  import("./factory-inspector.js?v=23"),
+  isFloor ? null : import("./factory-flow.js?v=23"),
+  isFloor ? import("./office-banter.js?v=23") : null,
 ]);
 if (studio) ({ OrbitalStudio3D } = studio);
 ({ strip, handoffById, nodeById } = data);
@@ -172,7 +173,7 @@ function workItem(ca, relation = "") {
   return '<div class="work-item"><div class="work-item-top">' + workBadge(ca.status) +
     (relation ? '<span class="work-relation">' + esc(plainStatus(relation)) + '</span>' : '') +
     '</div><button type="button" class="work-item-title" data-work-type="cloud" data-work-id="' + esc(ca.id) + '">' +
-    esc(title) + '</button></div>';
+    esc(title) + '</button>' + (isFloor ? ownerLinks(ca) : '') + '</div>';
 }
 
 function routineMeta(r) {
@@ -234,8 +235,11 @@ function renderFloorInspector(type, id) {
     bodyEl.innerHTML = personIntro(person, cast, bot.summary) +
       '<section class="work-section"><div class="work-section-head"><h2>What they&rsquo;re working on now</h2></div>' +
       '<div class="work-cloud"><h3>' + esc(title) + '</h3>' +
-      (detail && detail !== title && !repeatsRole ? '<p>' + esc(detail) + '</p>' : '') + '</div>' +
-      (related.length ? '<div class="work-items person-related">' + related.map((a) => workItem(cloudById.get(a.id), a.relation)).join("") + '</div>' : '') +
+      (detail && detail !== title && !repeatsRole ? '<p>' + esc(detail) + '</p>' : '') + ownerLinks(bot) + '</div>' +
+      ((related.length || (isOwner() && bot.id === "7f85b4f3" && cloudById.size)) ? '<div class="work-items person-related">' +
+        (isOwner() && bot.id === "7f85b4f3"
+          ? [...related, ...[...cloudById.keys()].filter((cid) => !related.some((a) => a.id === cid)).map((cid) => ({ id: cid, relation: "" }))]
+          : related).map((a) => workItem(cloudById.get(a.id), a.relation)).join("") + '</div>' : '') +
       (recent.length ? '<div class="work-recent"><h4>Recently</h4><ul>' +
         recent.slice(0, 2).map((r) => '<li><span>' + esc(r.text) + '</span><time>' + esc(r.at_pt) + '</time></li>').join("") +
         '</ul></div>' : '') + '</section>' +
@@ -260,7 +264,7 @@ function renderFloorInspector(type, id) {
     bodyEl.innerHTML = personIntro(person, cast, "") +
       '<section class="work-section"><div class="work-section-head"><h2>What they&rsquo;re working on now</h2>' + workBadge(ca.status) + '</div>' +
       '<div class="work-cloud"><h3>' + esc(plainTask(ca)) + '</h3>' +
-      (work.detail ? '<p>' + esc(plainText(work.detail)) + '</p>' : '') + '</div>' +
+      (work.detail ? '<p>' + esc(plainText(work.detail)) + '</p>' : '') + ownerLinks(ca) + '</div>' +
       (owner ? '<div class="work-owner"><span>Guided by</span><button type="button" class="work-text-button" data-work-type="bot" data-work-id="' +
         esc(owner.id) + '">' + esc(PEOPLE[owner.id]?.name || plainText(owner.name)) + ' →</button></div>' : '') + '</section>' +
       personHandoffs(person) +
@@ -454,7 +458,7 @@ async function pollFeed() {
   try {
     const text = await fetchFeed(FEED_URL);
     if (text !== lastSig) {
-      const next = applyOptionalDemoCloudAgents(JSON.parse(text));
+      const next = mergeOwnerFeed(applyOptionalDemoCloudAgents(JSON.parse(text)));
       const signature = feedSignature(next);
       currentFeed = next;
       if (signature !== lastContentSig) {
@@ -483,6 +487,18 @@ async function pollFeed() {
   }
   feedRetryCount = 0;
 }
+
+document.addEventListener("owner:change", () => {
+  if (!isFloor || !currentFeed) return;
+  currentFeed = mergeOwnerFeed(currentFeed);
+  const card = document.getElementById("inspectorCard");
+  if (card?.classList.contains("open")) {
+    const scroll = card.scrollTop;
+    if (renderFloorInspector(card.dataset.openType, card.dataset.openId)) card.scrollTop = scroll;
+    else card.classList.remove("open");
+  }
+  renderSchedule();
+});
 
 function init() {
   const page = document.body.dataset.page;

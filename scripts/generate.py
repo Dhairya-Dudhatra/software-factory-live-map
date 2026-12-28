@@ -31,6 +31,7 @@ if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
 from feed_schema import strip_public_links, validate_feed_schema
+from owner_links import build_owner_feed
 from operations import clean_text, enrich_feed, load_messages  # noqa: E402
 
 O_NOATIME = getattr(os, "O_NOATIME", 0)
@@ -156,7 +157,11 @@ def activity_from_connection(con: sqlite3.Connection | None, allowed_prefixes: s
     return stats
 
 
+_owner_inputs: tuple | None = None
+
+
 def build_feed() -> dict[str, Any]:
+    global _owner_inputs
     tz_name = os.environ.get("BOT_MAP_TZ", "America/Los_Angeles")
     tz_abbr = os.environ.get("BOT_MAP_TZ_ABBR", "PT")
     tz = ZoneInfo(tz_name)
@@ -400,6 +405,7 @@ def build_feed() -> dict[str, Any]:
 
     feed = strip_public_links(feed)
     validate_feed_schema(feed, allowed_bot_prefixes=allowed_set)
+    _owner_inputs = (cloud_raw, operations_fallback, work_messages)
     return feed
 
 
@@ -423,8 +429,26 @@ def atomic_write_json(path: Path, data: dict[str, Any]) -> None:
 
 def main() -> int:
     output_path = Path(os.environ.get("BOT_MAP_OUTPUT", str(ROOT_DIR / "state/status.json")))
+    owner_path = Path(os.environ.get("BOT_MAP_OWNER_OUTPUT", str(output_path.parent / "status-owner.json")))
+    if owner_path.resolve() == output_path.resolve():
+        raise ValueError("Public and owner feed outputs must be different files")
+    public_dir = (ROOT_DIR / "public").resolve()
+    if owner_path.resolve() == public_dir or public_dir in owner_path.resolve().parents:
+        raise ValueError("Owner feed must not be written to the public directory")
     feed = build_feed()
+    previous = {}
+    if owner_path.exists():
+        try:
+            previous = read_json_noatime(owner_path, {}) or {}
+        except (ValueError, OSError):
+            previous = {}
+    if not isinstance(previous, dict):
+        previous = {}
+    assert _owner_inputs is not None
+    owner_feed = build_owner_feed(feed, *_owner_inputs, previous=previous)
     atomic_write_json(output_path, feed)
+    atomic_write_json(owner_path, owner_feed)
+    os.chmod(owner_path, 0o600)
     s = feed["stats"]
     print(
         f"Generated {output_path}: {s['core_bots']} core bots, "

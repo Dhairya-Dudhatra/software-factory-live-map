@@ -25,6 +25,11 @@ if [ -z "${BOT_MAP_BLOB_TOKEN:-}" ] || [ -z "${BOT_MAP_BLOB_PUT_URL:-}" ]; then
   exit 0
 fi
 
+OWNER_UPLOAD_STATUS=0
+if [ -n "${BOT_MAP_OWNER_BLOB_PUT_URL:-}" ]; then
+  python3 "$ROOT_DIR/scripts/publish_owner.py" || OWNER_UPLOAD_STATUS=$?
+fi
+
 SHOULD_UPLOAD="$(python3 - "$ROOT_DIR/state/status.json" "$ROOT_DIR/state/.last_publish.json" "${BOT_MAP_FORCE_PUBLISH:-0}" <<'PY'
 import hashlib, json, sys, time
 from pathlib import Path
@@ -53,7 +58,7 @@ PY
 
 if [ "$SHOULD_UPLOAD" = "SKIP" ]; then
   echo "[refresh] Payload unchanged and last publish < 10 min ago; skipping Blob upload."
-  exit 0
+  exit "$OWNER_UPLOAD_STATUS"
 fi
 
 DIGEST="${SHOULD_UPLOAD#UPLOAD:}"
@@ -80,3 +85,4 @@ Path(sys.argv[1]).write_text(json.dumps({"digest": sys.argv[2], "uploaded_at": t
 PY
 
 echo "[refresh] Blob upload succeeded (HTTP $HTTP_CODE)."
+exit "$OWNER_UPLOAD_STATUS"
