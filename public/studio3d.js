@@ -8,6 +8,7 @@ import { installCameraNavigation } from "./camera-navigation.js?v=34";
 import { buildNewYorkHQ, createChartTexture } from "./new-york-hq.js?v=34";
 import { IdleDwightController } from "./idle-dwight.js?v=34";
 import { buildBlueprintScranton } from "./blueprint-scranton.js?v=34";
+import { installVerifyHook } from "./verify-hook.js?v=34";
 import { AmbientCoworkers } from "./ambient-coworkers.js?v=34";
 import { GLTFLoader } from "https://esm.sh/three@0.170.0/examples/jsm/loaders/GLTFLoader.js";
 
@@ -644,6 +645,7 @@ export class OrbitalStudio3D {
     this._rebuildArcs();
     this._bindEvents();
     this._initCameraNavigation();
+    installVerifyHook(this, THREE);
     this._animate();
   }
 

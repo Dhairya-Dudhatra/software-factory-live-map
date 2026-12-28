@@ -253,3 +253,6 @@ for path in paths:
     assert not PRIVATE_BRAND_RE.search(decoded), f"{path}: private branding leaked"
 print(f"[predeploy] PASS: {len(paths)} feeds checked, 0 leaks, 0 external links.")
 PY
+
+echo "[predeploy] Running automated 3D scene verification gate..."
+node "$ROOT_DIR/scripts/verify_scene.mjs" --local --version "${VERIFY_VERSION:-local}"

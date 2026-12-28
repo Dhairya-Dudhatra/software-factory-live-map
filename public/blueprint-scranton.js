@@ -113,6 +113,24 @@ root.name = "blueprint-scranton";
 // Anchor to the back-left corner so tier expansions grow to the right/front only.
 root.position.set(-halfW + RW / 2, 0, -halfD + RD / 2);
 parent.add(root);
+const ox = -halfW + RW / 2;
+const oz = -halfD + RD / 2;
+const meta = { ox, oz, walls: [], glass: [], desks: [], chairs: [], monitors: [] };
+studio._blueprintMeta = meta;
+function recBox(list, id, cx, cy, cz, w, h, d, extra = {}) {
+  list.push({
+    id,
+    minX: ox + cx - w / 2, maxX: ox + cx + w / 2,
+    minY: cy - h / 2, maxY: cy + h / 2,
+    minZ: oz + cz - d / 2, maxZ: oz + cz + d / 2,
+    ...extra,
+  });
+}
+// Record Scranton perimeter outer walls
+recBox(meta.walls, "outer-north", 0, WALL_H / 2, -hD, RW, WALL_H, 0.16);
+recBox(meta.walls, "outer-south", 0, WALL_H / 2, hD, RW, WALL_H, 0.16);
+recBox(meta.walls, "outer-west", -hW, WALL_H / 2, 0, 0.16, WALL_H, RD);
+recBox(meta.walls, "outer-east", hW, WALL_H / 2, 0, 0.16, WALL_H, RD);
 
 function windowOnBack(x, w) {
   box(w, 1.35, 0.04, M.window, x, 1.62, -hD + 0.02, root, false);
@@ -137,12 +155,14 @@ function glassWall(axis, a0, a1, fixed, h = 2.35, door = null) {
     const mid = (s0 + s1) / 2;
     const gh = h - 0.25;
     if (axis === "x") {
+      recBox(meta.glass, "glass-x-" + meta.glass.length, mid, h / 2, fixed, L, h, 0.10);
       box(L, gh, 0.03, M.glass, mid, 0.12 + gh / 2, fixed, root, false);
       box(L, 0.08, 0.07, M.frame, mid, h, fixed, root, false);
       box(L, 0.1, 0.07, M.frame, mid, 0.06, fixed, root, false);
       for (let p = s0; p <= s1 + 0.01; p += 1.0) box(0.05, h, 0.07, M.frame, Math.min(p, s1), h / 2, fixed, root, false);
       for (let k = 0; k < 9; k++) box(L - 0.04, 0.022, 0.05, M.blind, mid, h - 0.18 - k * 0.1, fixed + 0.05, root, false);
     } else {
+      recBox(meta.glass, "glass-z-" + meta.glass.length, fixed, h / 2, mid, 0.10, h, L);
       box(0.03, gh, L, M.glass, fixed, 0.12 + gh / 2, mid, root, false);
       box(0.07, 0.08, L, M.frame, fixed, h, mid, root, false);
       box(0.07, 0.1, L, M.frame, fixed, 0.06, mid, root, false);
@@ -167,13 +187,19 @@ function solidWall(axis, a0, a1, fixed, h = WALL_H, t = 0.12, mat = M.wall, door
   for (const [s0, s1] of segs) {
     const L = s1 - s0; if (L < 0.02) continue;
     const mid = (s0 + s1) / 2;
-    if (axis === "x") box(L, h, t, mat, mid, h / 2, fixed);
-    else box(t, h, L, mat, fixed, h / 2, mid);
+    if (axis === "x") {
+      recBox(meta.walls, "wall-x-" + meta.walls.length, mid, h / 2, fixed, L, h, t);
+      box(L, h, t, mat, mid, h / 2, fixed);
+    } else {
+      recBox(meta.walls, "wall-z-" + meta.walls.length, fixed, h / 2, mid, t, h, L);
+      box(t, h, L, mat, fixed, h / 2, mid);
+    }
   }
 }
 
 // ---------------------------------------------------------------- furniture
 function chair(x, z, ry, mat = M.fabricBlue, parent = root) {
+  if (parent === root) recBox(meta.chairs, "chair-" + meta.chairs.length, x, 0.44, z, 0.48, 0.88, 0.48, { seatY: 0.48, ry });
   const g = grp(x, 0, z, ry, parent);
   cyl(0.035, 0.035, 0.36, M.charcoal, 0, 0.22, 0, g, 10);
   for (let i = 0; i < 5; i++) {
@@ -188,6 +214,10 @@ function chair(x, z, ry, mat = M.fabricBlue, parent = root) {
 }
 function monitor(parent, x, y, z, ry = 0, w = 0.5) {
   const g = grp(x, y, z, ry, parent);
+  const _wpos = new THREE.Vector3();
+  g.updateMatrixWorld(true);
+  // Defer world-space position extraction until end or compute from parent
+  g.userData._isVerifyMonitor = true;
   box(0.22, 0.015, 0.16, M.charcoal, 0, 0.008, 0, g);
   box(0.04, 0.2, 0.04, M.charcoal, 0, 0.1, -0.02, g);
   box(w, 0.31, 0.025, M.black, 0, 0.36, 0, g);
@@ -222,6 +252,10 @@ function plant(x, z, s = 1) {
 // Desk whose sitter sits on local +Z side, facing -Z (toward local -Z).
 // w = width across the sitter, d = depth.
 function desk(x, z, ry, w = 1.5, d = 0.8, opts = {}) {
+  const isVert = Math.abs(Math.sin(ry)) > 0.5;
+  const bw = isVert ? d : w;
+  const bd = isVert ? w : d;
+  recBox(meta.desks, "desk-" + meta.desks.length, x, 0.38, z, bw, 0.76, bd, { ry });
   const g = grp(x, 0, z, ry);
   box(w, 0.05, d, M.oak, 0, 0.735, 0, g);
   box(0.04, 0.7, d - 0.06, M.oakDark, -w / 2 + 0.03, 0.35, 0, g);
@@ -490,5 +524,21 @@ solidWall("z", 5.95, hD, 0.6, 1.0, 0.1, M.wall);
 box(0.04, 0.7, 1.0, M.oakDark, -hW + 0.03, 1.7, 2.6);
 plant(3.55, 2.75, 0.8);
 plant(-3.4, 5.7, 0.85);
-
+// Record Michael's cherry desk and Reception counter as desk colliders
+recBox(meta.desks, "desk-michael", -3.25, 0.39, -5.35, 1.9, 0.78, 0.85);
+recBox(meta.desks, "desk-reception-curve", RC.x + 0.78, 0.52, RC.z, 0.72, 1.05, 2.2);
+// Collect all monitor world positions
+root.updateMatrixWorld(true);
+const _mp = new THREE.Vector3();
+root.traverse((o) => {
+  if (o.userData && o.userData._isVerifyMonitor) {
+    o.getWorldPosition(_mp);
+    meta.monitors.push({
+      id: "mon-" + meta.monitors.length,
+      minX: _mp.x - 0.25, maxX: _mp.x + 0.25,
+      minY: _mp.y, maxY: _mp.y + 0.45,
+      minZ: _mp.z - 0.25, maxZ: _mp.z + 0.25,
+    });
+  }
+});
 }
