@@ -1,11 +1,11 @@
-import { handoffsBetween, handoffById } from "./factory-flow-data.js?v=28";
-import { escapeHtml } from "./factory-inspector.js?v=28";
-import { OFFICE_CAST } from "./office-cast.js?v=28";
-import { personFor, plainStatus, plainHandoff, plainNode, builderStatus } from "./floor-copy.js?v=28";
+import { handoffsBetween, handoffById } from "./factory-flow-data.js?v=29";
+import { escapeHtml } from "./factory-inspector.js?v=29";
+import { OFFICE_CAST } from "./office-cast.js?v=29";
+import { personFor, plainStatus, plainHandoff, plainNode, builderStatus } from "./floor-copy.js?v=29";
 import * as THREE from "https://esm.sh/three@0.170.0";
 import { OrbitControls } from "https://esm.sh/three@0.170.0/examples/jsm/controls/OrbitControls.js";
-import { installCameraNavigation } from "./camera-navigation.js?v=28";
-import { buildNewYorkHQ, createChartTexture } from "./new-york-hq.js?v=28";
+import { installCameraNavigation } from "./camera-navigation.js?v=29";
+import { buildNewYorkHQ, createChartTexture } from "./new-york-hq.js?v=29";
 import { GLTFLoader } from "https://esm.sh/three@0.170.0/examples/jsm/loaders/GLTFLoader.js";
 
 /* ============================================================================
@@ -335,6 +335,15 @@ function corporateArcMaterial(state) {
     color: state === 1 ? 0x164f78 : 0x285f80,
     transparent: true,
     opacity: state === 0 ? 0.88 : state === 1 ? 1 : 0.16,
+    depthWrite: false,
+  });
+}
+
+function reviewArcMaterial(state) {
+  return sharedMaterial(THREE.MeshBasicMaterial, {
+    color: state === 1 ? 0xb45309 : 0xd97706,
+    transparent: true,
+    opacity: state === 0 ? 0.94 : state === 1 ? 1 : 0.12,
     depthWrite: false,
   });
 }
@@ -2213,10 +2222,10 @@ export class OrbitalStudio3D {
     const pEl = new THREE.Vector3(elPos.x + 1.65, floorY, elPos.z + 0.15);
     const pPrr = new THREE.Vector3(prrPos.x - 0.55, floorY, prrPos.z + 1.35);
 
-    const cosElIds = handoffsBetween("cos", "el").map((h) => h.id);
-    const elPrrIds = handoffsBetween("el", "prr").map((h) => h.id);
-    const cosPrrIds = handoffsBetween("cos", "prr").map((h) => h.id);
-    const elCloudIds = handoffsBetween("el", "cloud").map((h) => h.id);
+    const cosElIds = handoffsBetween("COS", "EL").map((h) => (typeof h === "string" ? h : h.id));
+    const elPrrIds = handoffsBetween("EL", "PRR").map((h) => (typeof h === "string" ? h : h.id));
+    const cosPrrIds = handoffsBetween("COS", "PRR").map((h) => (typeof h === "string" ? h : h.id));
+    const elCloudIds = handoffsBetween("EL", "CLOUD").map((h) => (typeof h === "string" ? h : h.id));
 
     const corporate = this._addWorkflowArc({
       id: "cos-el",
@@ -2248,6 +2257,7 @@ export class OrbitalStudio3D {
     corporate.handoffIds = [...new Set([...cosElIds, ...cosPrrIds])];
     if (corporate.hitMesh) corporate.hitMesh.userData.choices = corporate.handoffIds;
     this._styleCorporateArc(corporate);
+    this._styleReviewArc(this.arcs.find((a) => a.id === "el-prr"));
 
     // Subtle floor lines from Michael's office to active Dwight bullpen bays
     for (const c of this.cloudEntries) {
@@ -2375,7 +2385,7 @@ export class OrbitalStudio3D {
    * ========================================================================== */
 
   focusHandoff(handoff) {
-    this.focusedHandoffId = handoff ? handoff.id : null;
+    this.focusedHandoffId = handoff ? (typeof handoff === "string" ? handoff : handoff.id) : null;
     this._applyArcHighlight();
   }
 
@@ -2388,7 +2398,12 @@ export class OrbitalStudio3D {
     for (const a of this.arcs) {
       const focused = !this.focusedHandoffId || a.handoffIds.includes(this.focusedHandoffId);
       const state = !this.focusedHandoffId ? 0 : focused ? 1 : 2;
-      a.core.material = a.corporate ? corporateArcMaterial(state) : arcMaterial(state);
+      a.core.material = a.corporate ? corporateArcMaterial(state) : a.review ? reviewArcMaterial(state) : arcMaterial(state);
+      if (a.reviewExtras) {
+        for (const extra of a.reviewExtras) {
+          extra.mesh.visible = state !== 2;
+        }
+      }
       a.speed = this.focusedHandoffId && focused ? a.baseSpeed * 1.9 : a.baseSpeed;
       for (const orb of a.orbs) {
         orb.group.visible = focused;
@@ -2805,6 +2820,66 @@ export class OrbitalStudio3D {
       orb.group.children[1].material = sharedMaterial(THREE.SpriteMaterial, {
         map: this._amberSpriteTex, color: 0x75b9dc, transparent: true, depthWrite: false, opacity: 0.65,
       });
+    }
+    a.speed = a.baseSpeed = 0.12;
+  }
+
+  _styleReviewArc(a) {
+    if (!a) return;
+    // Michael -> Creed: lift the handoff into a clear gold arc above the bullpen desks,
+    // matching the raised corporate arc instead of a faint line on the carpet.
+    const from = a.curve.v0.clone();
+    const to = a.curve.v2.clone();
+    from.y = 1.05;
+    to.y = 1.05;
+    const c1 = from.clone().lerp(to, 0.30);
+    const c2 = from.clone().lerp(to, 0.70);
+    c1.y = 3.05;
+    c2.y = 3.05;
+    a.curve = new THREE.CubicBezierCurve3(from, c1, c2, to);
+    a.review = true;
+    a.core.geometry.dispose();
+    a.core.geometry = new THREE.TubeGeometry(a.curve, 96, 0.034, 10, false);
+    a.core.material = reviewArcMaterial(0);
+    if (a.hitMesh) {
+      a.hitMesh.geometry.dispose();
+      a.hitMesh.geometry = new THREE.TubeGeometry(a.curve, 60, 0.17, 8, false);
+    }
+    a.reviewExtras = [];
+    const halo = new THREE.Mesh(
+      new THREE.TubeGeometry(a.curve, 96, 0.09, 10, false),
+      sharedMaterial(THREE.MeshBasicMaterial, { color: 0xf59e0b, transparent: true, opacity: 0.22, depthWrite: false })
+    );
+    this.arcGroup.add(halo);
+    a.reviewExtras.push({ mesh: halo });
+
+    for (const point of [from, to]) {
+      const marker = new THREE.Mesh(
+        sharedGeometry(THREE.SphereGeometry, 0.10, 20, 16),
+        sharedMaterial(THREE.MeshBasicMaterial, { color: 0xd97706 })
+      );
+      marker.position.copy(point);
+      this.arcGroup.add(marker);
+      a.reviewExtras.push({ mesh: marker });
+      const ring = new THREE.Mesh(
+        sharedGeometry(THREE.TorusGeometry, 0.19, 0.024, 8, 40),
+        sharedMaterial(THREE.MeshBasicMaterial, { color: 0xf59e0b, transparent: true, opacity: 0.9, depthWrite: false })
+      );
+      ring.rotation.x = Math.PI / 2;
+      ring.position.copy(point);
+      this.arcGroup.add(ring);
+      a.reviewExtras.push({ mesh: ring });
+    }
+    const second = a.orbs[0].group.clone();
+    this.arcGroup.add(second);
+    a.orbs.push({ group: second, phase: 0.5 });
+    for (const orb of a.orbs) {
+      orb.group.children[0].material = sharedMaterial(THREE.MeshBasicMaterial, { color: 0xfbbf24 });
+      orb.group.children[0].scale.setScalar(1.9);
+      orb.group.children[1].material = sharedMaterial(THREE.SpriteMaterial, {
+        map: this._amberSpriteTex, color: 0xf59e0b, transparent: true, depthWrite: false, opacity: 0.85,
+      });
+      orb.group.children[1].scale.set(0.42, 0.42, 1);
     }
     a.speed = a.baseSpeed = 0.12;
   }

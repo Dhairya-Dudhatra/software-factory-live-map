@@ -1,5 +1,5 @@
-import { nodes, edges, nodeById } from "./factory-flow-data.js?v=28";
-import { escapeHtml as e, openHandoff, openFlowNode } from "./factory-inspector.js?v=28";
+import { nodes, edges, nodeById } from "./factory-flow-data.js?v=29";
+import { escapeHtml as e, openHandoff, openFlowNode } from "./factory-inspector.js?v=29";
 
 const W = 250;
 const H = 84;
