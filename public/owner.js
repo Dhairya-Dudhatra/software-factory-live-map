@@ -182,7 +182,8 @@ function initOwner() {
     }
   });
   document.addEventListener("click", (ev) => {
-    if (!popover.hidden && !popover.contains(ev.target) && !button.contains(ev.target)) closePopover();
+    const path = ev.composedPath();
+    if (!popover.hidden && !path.includes(popover) && !path.includes(button)) closePopover();
   });
 
   form.addEventListener("submit", async (ev) => {
