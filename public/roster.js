@@ -1,5 +1,5 @@
 import { getCastFor } from "./office-cast.js?v=17";
-import { fetchFeed, feedSignature, startPolling, updateLiveClock as updateClock } from "./feed.js?v=17";
+import { fetchFeed, feedSignature, startPolling, updateLiveClock as updateClock } from "./feed.js?v=21";
 
 const root = document.getElementById("rosterRoot");
 const inspector = document.getElementById("inspectorCard");
@@ -34,20 +34,6 @@ function clean(value) {
   text = text.replace(/\b\d{4}-\d{2}-\d{2}T[\d:.]+(?:Z|[+-]\d{2}:?\d{2})?/g, "");
   text = text.replace(/\b\d{1,2}:\d{2}\s*(?:AM|PM)(?:\s*P[SD]?T)?/gi, "");
   return text.replace(/\s+/g, " ").trim();
-}
-
-function validPr(url) {
-  return typeof url === "string" && /^https:\/\/github\.com\/Dhairya-Dudhatra\/[A-Za-z0-9_.-]+\/pull\/[0-9]+$/i.test(url);
-}
-function validAgent(url) {
-  return typeof url === "string" && /^https:\/\/cursor\.com\/agents\/bc-[a-f0-9-]{6,40}$/.test(url);
-}
-function links(c) {
-  if (!c) return "";
-  const pr = validPr(c.pr_url);
-  const agent = validAgent(c.agent_url);
-  return (pr ? '<a class="rs-link rs-link-pr" href="' + esc(c.pr_url) + '" target="_blank" rel="noopener noreferrer">View PR <span aria-hidden="true">↗</span></a>' : "") +
-    (agent ? '<a class="rs-link ' + (pr ? "rs-link-secondary" : "rs-link-agent") + '" href="' + esc(c.agent_url) + '" target="_blank" rel="noopener noreferrer">Open Agent <span aria-hidden="true">↗</span></a>' : "");
 }
 
 function statusOf(item, type) {
@@ -120,7 +106,7 @@ function buildEntries(data) {
 
 function cardHtml(e) {
   const footer = e.type === "cloud"
-    ? '<span class="rs-activity">' + esc(e.activity !== e.status.label ? e.activity : (e.item.pr_status === "open" ? "Awaiting review" : "Cloud Agent")) + '</span><div class="rs-actions">' + links(e.item) + '</div>'
+    ? '<span class="rs-activity">' + esc(e.activity !== e.status.label ? e.activity : (e.item.pr_status === "open" ? "Awaiting review" : "Cloud Agent")) + '</span><button type="button" class="rs-details" aria-label="View details for ' + esc(e.name) + '">View details <span aria-hidden="true">→</span></button>'
     : '<span class="rs-activity">' + esc(e.activity) + (e.related.length ? '<span class="rs-activity-sep">·</span>' + e.related.length + (e.related.length === 1 ? ' linked agent' : ' linked agents') : '') + '</span><button type="button" class="rs-details" aria-label="View details for ' + esc(e.name) + '">View details <span aria-hidden="true">→</span></button>';
   return '<div class="rs-card-head">' +
     '<img class="rs-avatar" src="' + esc(e.cast.avatar) + '" alt="' + esc(e.cast.character) + '" width="52" height="52" decoding="async" style="--ring:' + esc(e.cast.accent) + '">' +
@@ -203,9 +189,8 @@ function renderInspector() {
   const html = '<div class="rs-inspector-top"><img src="' + esc(e.cast.avatar) + '" alt="" width="52" height="52" style="--ring:' + esc(e.cast.accent) + '">' + badge(e.status) + '</div>' +
     '<div class="rs-label">Current work</div><h3 class="rs-inspector-title">' + esc(e.title) + '</h3>' +
     (e.detail ? '<p class="rs-inspector-detail">' + esc(e.detail) + '</p>' : '') +
-    (e.type === "cloud" ? '<div class="rs-actions rs-inspector-actions">' + links(e.item) + '</div>' : '') +
     (related.length ? '<div class="rs-related"><div class="rs-label">Linked cloud agents</div>' + related.map((r) =>
-      '<div class="rs-related-item"><button type="button" class="rs-related-title" data-rs-open="' + esc(r.key) + '">' + esc(r.title) + '</button><div class="rs-related-bottom">' + badge(r.status) + '<div class="rs-actions">' + links(r.item) + '</div></div></div>'
+      '<div class="rs-related-item"><button type="button" class="rs-related-title" data-rs-open="' + esc(r.key) + '">' + esc(r.title) + '</button><div class="rs-related-bottom">' + badge(r.status) + '</div></div>'
     ).join("") + '</div>' : '');
   const body = document.getElementById("inspBody");
   if (body._html !== html) {

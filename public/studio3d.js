@@ -1,5 +1,5 @@
-import { handoffsBetween, handoffById } from "./factory-flow-data.js";
-import { escapeHtml } from "./factory-inspector.js";
+import { handoffsBetween, handoffById } from "./factory-flow-data.js?v=21";
+import { escapeHtml } from "./factory-inspector.js?v=21";
 import { OFFICE_CAST } from "./office-cast.js?v=17";
 import * as THREE from "https://esm.sh/three@0.170.0";
 import { OrbitControls } from "https://esm.sh/three@0.170.0/examples/jsm/controls/OrbitControls.js";

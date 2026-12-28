@@ -23,7 +23,7 @@ generate_fixture() {
 echo "[predeploy] Generating feed from tests/fixtures (with PUBLIC_PR_OWNERS reset to default)..."
 generate_fixture "$ROOT_DIR/tests/fixtures/cloud_agents_snapshot.json" "$TMP_OUT"
 
-echo "[predeploy] Running end-to-end generate.py pr_url allowlist silent-drop test..."
+echo "[predeploy] Running end-to-end generate.py external-link removal test..."
 python3 - "$ROOT_DIR/tests/fixtures/cloud_agents_snapshot.json" "$TMP_SNAP" <<'PY'
 import json, sys
 from pathlib import Path
@@ -34,6 +34,7 @@ for item in snap.get("agents", []):
         item["pr_url"] = "https://github.com/private-org-example/secret-repo/pull/99"
     elif item.get("id") == "bc-cc33dd44":
         item["pr_url"] = "https://github.com/Dhairya-Dudhatra/software-factory-live-map/pull/1"
+        item["agent_url"] = "https://cursor.com/agents/bc-cc33dd44"
 dst.write_text(json.dumps(snap, indent=2), encoding="utf-8")
 PY
 
@@ -41,7 +42,7 @@ generate_fixture "$TMP_SNAP" "$TMP_OUT2"
 
 echo "[predeploy] Validating schema, allowlist set match, finished filtering, and privacy invariants..."
 PUBLIC_PR_OWNERS="" python3 - "$TMP_OUT" "$TMP_OUT2" "$ROOT_DIR/allowed_bots.json" "$ROOT_DIR/scripts" <<'PY'
-import json, sys
+import json, re, sys
 from pathlib import Path
 
 feed_path, e2e_feed_path, allowed_path, scripts_dir = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
@@ -61,41 +62,83 @@ assert ca_ids == {"bc-aa11bb22", "bc-cc33dd44", "bc-ee55ff66"}, f"Expected only 
 assert "bc-11223344" not in ca_ids, "Finished cloud agent leaked!"
 assert feed["projects"] == [], f"Expected empty projects list, got {feed['projects']}"
 
-scrubbed_feed = json.loads(Path(feed_path).read_text(encoding="utf-8"))
-for ca in scrubbed_feed.get("cloud_agents", []):
-    if ca.get("pr_url"):
-        assert ca["pr_url"].startswith("https://github.com/"), f"Unexpected pr_url: {ca['pr_url']}"
-        ca["pr_url"] = None
-    if ca.get("agent_url"):
-        assert ca["agent_url"].startswith("https://cursor.com/agents/bc-"), f"Unexpected agent_url: {ca['agent_url']}"
-        ca["agent_url"] = None
-raw_json = json.dumps(scrubbed_feed)
+from feed_schema import PRIVATE_BRAND_RE, strip_public_links
+
+def assert_no_external_links(path):
+    raw = Path(path).read_text(encoding="utf-8")
+    data = json.loads(raw)
+    for text in (raw, json.dumps(data, ensure_ascii=False)):
+        matches = re.findall(r"https?://", text, flags=re.I)
+        assert len(matches) == 0, f"External URLs found in {path}: {len(matches)}"
+        assert not re.search(r"cursor\.com|github\.com", text, flags=re.I), f"External domain found in {path}"
+        assert not PRIVATE_BRAND_RE.search(text), f"Private branding found in {path}"
+    for ca in data.get("cloud_agents", []):
+        assert ca.get("pr_url") is None, "Public pr_url must be null"
+        assert ca.get("agent_url") is None, "Public agent_url must be null"
+
+assert_no_external_links(feed_path)
+assert_no_external_links(e2e_feed_path)
+raw_json = json.dumps(feed)
 for forbidden in ("https://", "http://", "/Users/", "ghp_", "secret-bot"):
     assert forbidden not in raw_json, f"Forbidden token {forbidden!r} found in output!"
 
-# End-to-end generate.py check: disallowed org pr_url silently dropped, allowlisted Dhairya-Dudhatra/* preserved
+# End-to-end generate.py check: all PR and agent URLs are removed, regardless of owner.
 e2e_feed = json.loads(Path(e2e_feed_path).read_text(encoding="utf-8"))
 validate_feed_schema(e2e_feed, allowed_bot_prefixes=allowed)
 by_id = {c["id"]: c for c in e2e_feed["cloud_agents"]}
-assert by_id["bc-aa11bb22"]["pr_url"] is None, f"Expected generate.py to drop disallowed org pr_url, got {by_id['bc-aa11bb22']['pr_url']!r}"
-assert by_id["bc-cc33dd44"]["pr_url"] == "https://github.com/Dhairya-Dudhatra/software-factory-live-map/pull/1", (
-    f"Expected generate.py to preserve allowlisted pr_url, got {by_id['bc-cc33dd44']['pr_url']!r}"
-)
+for cid in ("bc-aa11bb22", "bc-cc33dd44"):
+    assert by_id[cid]["pr_url"] is None, f"Expected generate.py to drop pr_url for {cid}"
+    assert by_id[cid]["agent_url"] is None, f"Expected generate.py to drop agent_url for {cid}"
 
-# Regression test: disallowed GitHub PR owner must be rejected by feed_schema.py
-disallowed_feed = json.loads(Path(feed_path).read_text(encoding="utf-8"))
-assert disallowed_feed["cloud_agents"], "Fixture must have at least one live cloud agent"
-disallowed_feed["cloud_agents"][0]["pr_url"] = "https://github.com/private-org-example/secret-repo/pull/42"
+def assert_rejected(candidate, label):
+    try:
+        validate_feed_schema(candidate, allowed_bot_prefixes=allowed)
+    except ValueError as exc:
+        assert label in str(exc) or (label == "external URL" and "forbidden URL scheme" in str(exc)), f"Unexpected ValueError message: {exc}"
+    else:
+        raise AssertionError(f"Expected feed_schema.py to reject {label}, but it passed!")
+
+# Regression test: every PR and agent URL must be rejected by feed_schema.py.
+assert feed["cloud_agents"], "Fixture must have at least one live cloud agent"
+for key, url in (
+    ("pr_url", "https://github.com/private-org-example/secret-repo/pull/42"),
+    ("pr_url", "https://github.com/Dhairya-Dudhatra/software-factory-live-map/pull/1"),
+    ("agent_url", "https://cursor.com/agents/bc-aa11bb22"),
+):
+    candidate = json.loads(json.dumps(feed))
+    candidate["cloud_agents"][0][key] = url
+    assert_rejected(candidate, key)
+
+# Nested text URLs are stripped everywhere and rejected if left in a public feed.
+nested = json.loads(json.dumps(feed))
+targets = [
+    (nested["bots"][0], "summary"),
+    (nested["cloud_agents"][0], "title"),
+    (nested["ticker"][0], "label"),
+    (nested["clusters"][0], "subtitle"),
+]
+for entry in nested.get("daily_schedule", [])[:1]:
+    targets.append((entry, "summary"))
+for obj, key in targets:
+    original = obj[key]
+    obj[key] = "See https://a.co HTTP://b.co"
+    assert_rejected(nested, "external URL")
+    obj[key] = original
+for obj, key in targets:
+    obj[key] = "See https://a.co HTTP://b.co"
+nested["cloud_agents"][0]["pr_url"] = "https://github.com/Dhairya-Dudhatra/software-factory-live-map/pull/1"
+cleaned = strip_public_links(nested)
+validate_feed_schema(cleaned, allowed_bot_prefixes=allowed)
+assert not re.search(r"https?://", json.dumps(cleaned), flags=re.I)
+
+private = json.loads(json.dumps(feed))
+private["bots"][0]["summary"] = "https://" + "stack" + "gen" + ".example/private"
 try:
-    validate_feed_schema(disallowed_feed, allowed_bot_prefixes=allowed)
-    raise AssertionError("Expected feed_schema.py to reject disallowed pr_url owner, but it passed!")
+    strip_public_links(private)
 except ValueError as exc:
-    assert "pr_url" in str(exc), f"Unexpected ValueError message: {exc}"
-
-# Positive check: allowlisted public owner PR URL must be accepted
-allowed_feed = json.loads(Path(feed_path).read_text(encoding="utf-8"))
-allowed_feed["cloud_agents"][0]["pr_url"] = "https://github.com/Dhairya-Dudhatra/software-factory-live-map/pull/1"
-validate_feed_schema(allowed_feed, allowed_bot_prefixes=allowed)
+    assert "private branding" in str(exc)
+else:
+    raise AssertionError("Expected private branding inside a URL to be rejected")
 
 print("[predeploy] PASS: schema valid, exact allowlist match (3/3), 3 live cloud agents (finished hidden), generate.py silent-drop & schema rejection verified, 0 leaks.")
 PY
@@ -182,4 +225,29 @@ with tempfile.TemporaryDirectory(prefix="botmap-privacy-") as tmp:
     assert public_work_title("Review PR #3369 (AIOS-3897)") == "Review PR #3369 (AIOS-3897)"
 
 print("[predeploy] PASS: routine allowlist and title privacy regression test, 0 leaks.")
+PY
+
+echo "[predeploy] Checking all generated feeds and any existing public feeds for external links..."
+python3 - "$ROOT_DIR" "$TMP_OUT" "$TMP_OUT2" <<'PY'
+import json, re, sys
+from pathlib import Path
+
+root = Path(sys.argv[1])
+sys.path.insert(0, str(root / "scripts"))
+from feed_schema import PRIVATE_BRAND_RE, validate_feed_schema
+
+paths = [Path(p) for p in sys.argv[2:]]
+for name in ("state/status.json", "public/status.json"):
+    if (root / name).exists():
+        paths.append(root / name)
+allowed = set(json.loads((root / "allowed_bots.json").read_text()))
+for path in paths:
+    raw = path.read_text(encoding="utf-8")
+    data = json.loads(raw)
+    validate_feed_schema(data, allowed_bot_prefixes=allowed)
+    decoded = json.dumps(data, ensure_ascii=False)
+    count = max(len(re.findall(r"https?://", raw, re.I)), len(re.findall(r"https?://", decoded, re.I)))
+    assert count == 0, f"{path}: found {count} external URLs"
+    assert not PRIVATE_BRAND_RE.search(decoded), f"{path}: private branding leaked"
+print(f"[predeploy] PASS: {len(paths)} feeds checked, 0 leaks, 0 external links.")
 PY

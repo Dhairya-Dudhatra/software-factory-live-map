@@ -1,5 +1,5 @@
-import { escapeHtml as esc } from "./factory-inspector.js";
-import { fetchFeed, feedSignature, formatLivePtClock, pacificDateKey, startPolling, updateLiveClock } from "./feed.js?v=17";
+import { escapeHtml as esc } from "./factory-inspector.js?v=21";
+import { fetchFeed, feedSignature, formatLivePtClock, pacificDateKey, startPolling, updateLiveClock } from "./feed.js?v=21";
 import { getCastFor } from "./office-cast.js?v=17";
 
 let OrbitalStudio3D;
@@ -10,10 +10,10 @@ let renderFactoryFlow;
 
 const isFloor = document.body.dataset.page === "floor";
 const [studio, data, inspector, flow, banterModule] = await Promise.all([
-  isFloor ? import("./studio3d.js?v=20") : null,
-  import("./factory-flow-data.js"),
-  import("./factory-inspector.js"),
-  isFloor ? null : import("./factory-flow.js"),
+  isFloor ? import("./studio3d.js?v=21") : null,
+  import("./factory-flow-data.js?v=21"),
+  import("./factory-inspector.js?v=21"),
+  isFloor ? null : import("./factory-flow.js?v=21"),
   isFloor ? import("./office-banter.js?v=17") : null,
 ]);
 if (studio) ({ OrbitalStudio3D } = studio);
@@ -172,18 +172,6 @@ function renderHandoffDock() {
   });
 }
 
-function workLinks(ca) {
-  if (!ca) return "";
-  const links = [];
-  if (typeof ca.pr_url === "string" && /^https:\/\/github\.com\/Dhairya-Dudhatra\/[A-Za-z0-9_.-]+\/pull\/[0-9]+$/i.test(ca.pr_url)) {
-    links.push(`<a class="work-link work-link-primary" href="${esc(ca.pr_url)}" target="_blank" rel="noopener noreferrer">View PR ↗</a>`);
-  }
-  if (typeof ca.agent_url === "string" && /^https:\/\/cursor\.com\/agents\/bc-[a-f0-9-]{6,40}$/.test(ca.agent_url)) {
-    links.push(`<a class="work-link ${links.length ? "" : "work-link-primary"}" href="${esc(ca.agent_url)}" target="_blank" rel="noopener noreferrer">Open Agent ↗</a>`);
-  }
-  return links.length ? `<div class="work-links">${links.join("")}</div>` : "";
-}
-
 function workBadge(status) {
   const labels = { running: "Running", pr_open: "PR Open", error: "Needs attention" };
   return `<span class="work-badge work-${esc(status)}"><i aria-hidden="true"></i>${esc(labels[status] || "Active")}</span>`;
@@ -198,7 +186,6 @@ function workItem(ca, relation = "") {
         ${relation ? `<span class="work-relation">${esc(relation)}</span>` : ""}
       </div>
       <button type="button" class="work-item-title" data-work-type="cloud" data-work-id="${esc(ca.id)}">${esc(title)}</button>
-      ${workLinks(ca)}
     </div>`;
 }
 
@@ -282,7 +269,6 @@ function renderFloorInspector(type, id) {
         <div class="work-cloud">
           <h3>${esc(work.title)}</h3>
           ${work.detail ? `<p>${esc(work.detail)}</p>` : ""}
-          ${workLinks(ca)}
         </div>
         ${owner ? `
           <div class="work-owner">

@@ -1,4 +1,4 @@
-import { nodeById, handoffById, handoffsForNode, commonRules } from "./factory-flow-data.js";
+import { nodeById, handoffById, handoffsForNode, commonRules } from "./factory-flow-data.js?v=21";
 
 export function escapeHtml(value) {
   return String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");

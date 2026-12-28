@@ -36,6 +36,7 @@ def _clean_text(value: str, max_len: int, fallback: str) -> str:
     s = re.sub(r"(?:https?://|ftp://|file://|mailto:)\S+", " ", s, flags=re.I)
     s = re.sub(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", " ", s)
     s = re.sub(r"\bwww\.\S+", " ", s, flags=re.I)
+    s = re.sub(r"(?<![\w:/])//[A-Za-z0-9][A-Za-z0-9.-]*\.[A-Za-z]{2,}(?:/\S*)?", " ", s, flags=re.I)
     s = re.sub(r"\b(?:[A-Za-z0-9-]+\.)+(?:com|org|net|dev|io|app|ai|co|internal|local)\b(?:/\S*)?", " ", s, flags=re.I)
     s = re.sub(r"(?:^|(?<=[\s(\[\"']))(?:~)?/(?:Users|home|workspace|etc|var|tmp|opt|root|cursor|mnt)/\S*", " ", s)
     s = re.sub(r"[A-Za-z]:\\\S+", " ", s)

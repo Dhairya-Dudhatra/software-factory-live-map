@@ -30,8 +30,8 @@ ROOT_DIR = SCRIPT_DIR.parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
-from feed_schema import is_allowed_pr_url, validate_feed_schema
-from operations import clean_text, enrich_feed, load_messages, resolve_full_ids  # noqa: E402
+from feed_schema import strip_public_links, validate_feed_schema
+from operations import clean_text, enrich_feed, load_messages  # noqa: E402
 
 O_NOATIME = getattr(os, "O_NOATIME", 0)
 
@@ -257,9 +257,6 @@ def build_feed() -> dict[str, Any]:
         "BOT_MAP_OPERATIONS_JSON", str(cloud_path.parent / "operations_fallback.json")
     ))
     operations_fallback = read_json_noatime(operations_path, {}) or {}
-    full_ids = resolve_full_ids(work_messages)
-    saved_links = operations_fallback.get("links") or {}
-
     cloud_agents: list[dict[str, Any]] = []
     seen_ca: set[str] = set()
     for item in cloud_raw.get("agents", []):
@@ -297,28 +294,6 @@ def build_feed() -> dict[str, Any]:
         if isinstance(item.get("updated_at_ms"), int):
             ca_pt = format_pt(item["updated_at_ms"], tz, tz_abbr)
 
-        saved = saved_links.get(cid) or {}
-        raw_pr_url = item.get("pr_url") if "pr_url" in item else saved.get("pr_url")
-        pr_url = raw_pr_url.strip() if isinstance(raw_pr_url, str) and is_allowed_pr_url(raw_pr_url.strip()) else None
-        raw_agent_url = item.get("agent_url")
-        full_re = r"bc-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}"
-        recovered_id = next(
-            (
-                str(candidate).strip().lower()
-                for candidate in (item.get("full_id"), full_ids.get(cid), saved.get("full_id"))
-                if candidate and re.fullmatch(full_re, str(candidate).strip().lower())
-                and str(candidate).strip().lower().startswith(cid)
-            ),
-            None,
-        )
-        if isinstance(raw_agent_url, str) and re.fullmatch(r"https://cursor\.com/agents/bc-[a-f0-9-]{6,40}", raw_agent_url.strip()):
-            agent_url = raw_agent_url.strip()
-            if recovered_id and agent_url == f"https://cursor.com/agents/{cid}":
-                agent_url = f"https://cursor.com/agents/{recovered_id}"
-        else:
-            full_id = recovered_id or str(item.get("full_id") or cid).strip().lower()
-            agent_url = f"https://cursor.com/agents/{full_id}" if re.fullmatch(r"bc-[a-f0-9-]{6,40}", full_id) else f"https://cursor.com/agents/{cid}"
-
         cloud_agents.append(
             {
                 "id": cid,
@@ -329,8 +304,8 @@ def build_feed() -> dict[str, Any]:
                 "doing_now": doing_now,
                 "owner_bot": "7f85b4f3",
                 "last_active_pt": ca_pt,
-                "pr_url": pr_url,
-                "agent_url": agent_url,
+                "pr_url": None,
+                "agent_url": None,
             }
         )
 
@@ -423,6 +398,7 @@ def build_feed() -> dict[str, Any]:
         },
     }
 
+    feed = strip_public_links(feed)
     validate_feed_schema(feed, allowed_bot_prefixes=allowed_set)
     return feed
 
