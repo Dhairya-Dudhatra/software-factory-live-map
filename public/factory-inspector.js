@@ -1,4 +1,5 @@
-import { nodeById, handoffById, handoffsForNode, commonRules } from "./factory-flow-data.js";
+import { nodeById, handoffById, handoffsForNode, commonRules } from "./factory-flow-data.js?v=31";
+import { PLAIN_NODES, plainNode, plainHandoff, plainStatus, plainTask, builderStatus } from "./floor-copy.js?v=31";
 
 export function escapeHtml(value) {
   return String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -59,13 +60,8 @@ function ensureDrawer() {
     const choice = ev.target.closest("[data-factory-handoff]");
     if (choice) {
       const id = choice.dataset.factoryHandoff;
-      if (selected?.kind === "node") {
-        selected.handoff = id;
-        render();
-      } else {
-        selected.handoff = id;
-        render();
-      }
+      selected.handoff = id;
+      render();
       return;
     }
     const back = ev.target.closest("[data-factory-back]");
@@ -160,10 +156,93 @@ function handoffDetails(h) {
   return html;
 }
 
+function renderFloorInspectorDetails(d, oldScroll) {
+  let title = "";
+  let kicker = "Passing work along";
+  let body = "";
+  const choices = (ids, active) => '<div class="fi-choices">' + ids.map((id) =>
+    '<button type="button" class="fi-choice' + (id === active ? ' active' : '') + '" data-factory-handoff="' + e(id) + '">' +
+    e(plainHandoff(id).title) + '</button>').join("") + '</div>';
+
+  const details = (h) => {
+    const copy = plainHandoff(h.id);
+    return '<div class="fi-direction"><span>' + e(plainNode(h.source)) + '</span><span class="fi-arrow">→</span><span>' +
+      e(plainNode(h.target)) + '</span></div>' +
+      '<p class="fi-description">' + e(copy.description) + '</p>' +
+      '<div class="fi-trigger"><span class="fi-kicker">When it happens</span><p>' + e(copy.when) + '</p></div>' +
+      (copy.detail ? '<p class="fi-note">' + e(copy.detail) + '</p>' : '');
+  };
+
+  const status = (ids) => {
+    const rows = [];
+    for (const id of new Set(ids)) {
+      const n = nodeById[id];
+      if (!n) continue;
+      if (["COS", "EL", "PRR"].includes(id)) {
+        const bot = feed?.bots?.find((b) => b.id === n.botId);
+        rows.push('<div class="fi-live-row"><span class="fi-live-name">' + e(plainNode(id)) + '</span><span class="fi-status">' +
+          e(bot ? plainStatus(bot.doing_now) : (feed ? "Not available" : "Loading…")) + '</span></div>');
+      } else if (id === "BCA") {
+        const clouds = feed?.cloud_agents || [];
+        if (!clouds.length) {
+          rows.push('<div class="fi-live-row"><span class="fi-live-name">Dwight Schrute</span><span class="fi-status">' +
+            (feed ? "No tasks right now" : "Loading…") + '</span></div>');
+        }
+        for (const c of clouds) {
+          rows.push('<div class="fi-live-row"><div><span class="fi-live-name">Dwight Schrute</span><span class="fi-live-meta">' +
+            e(plainTask(c)) + '</span></div><span class="fi-status">' + e(builderStatus(c)) + '</span></div>');
+        }
+      }
+    }
+    return rows.length ? '<section class="fi-live"><div class="fi-kicker">Right now</div>' + rows.join("") + '</section>' : "";
+  };
+
+  if (selected.kind === "node") {
+    const n = nodeById[selected.id];
+    const ids = handoffsForNode(n.id);
+    if (selected.handoff) {
+      const h = handoffById[selected.handoff];
+      title = plainHandoff(h.id).title;
+      body = '<button type="button" class="fi-back" data-factory-back>← ' + e(plainNode(n.id)) + '</button>' +
+        choices(ids, h.id) + details(h) + status([n.id, h.source, h.target]);
+    } else {
+      title = plainNode(n.id);
+      kicker = "Meet the team";
+      body = '<p class="fi-description">' + e(PLAIN_NODES[n.id]?.[1] || "Helps the team get work done.") + '</p>' +
+        status([n.id]) + '<div class="fi-kicker fi-section">How work is shared</div><div class="fi-node-list">' +
+        ids.map((id) => {
+          const h = handoffById[id];
+          return '<button type="button" class="fi-node-item" data-factory-handoff="' + e(id) + '"><span><strong>' +
+            e(plainHandoff(id).title) + '</strong><small>' + e(plainNode(h.source)) + ' → ' + e(plainNode(h.target)) +
+            '</small></span><span class="fi-chevron">›</span></button>';
+        }).join("") + '</div>';
+    }
+  } else {
+    const h = handoffById[selected.handoff];
+    title = plainHandoff(h.id).title;
+    if (selected.choices.length > 1) body += choices(selected.choices, h.id);
+    body += details(h) + status([h.source, h.target]);
+  }
+  d.innerHTML = '<div class="fi-head"><div><div class="fi-kicker">' + e(kicker) + '</div><h2 id="factoryInspectorTitle">' +
+    e(title) + '</h2></div><button type="button" class="insp-close" data-factory-close aria-label="Close">×</button></div>' + body;
+  d.hidden = false;
+  d.scrollTop = oldScroll;
+  document.querySelectorAll("[data-strip-handoff]").forEach((b) => {
+    const active = selected.kind === "handoff" && (b.dataset.stripHandoff === selected.handoff || handoffById[selected.handoff]?.group === b.dataset.stripHandoff);
+    b.classList.toggle("active", active);
+    b.setAttribute("aria-pressed", String(active));
+  });
+  document.dispatchEvent(new CustomEvent("factory:selection", { detail: selected }));
+}
+
 function render() {
   if (!selected) return;
   const d = ensureDrawer();
   const oldScroll = d.scrollTop;
+  if (document.body.dataset.page === "floor") {
+    renderFloorInspectorDetails(d, oldScroll);
+    return;
+  }
   let title = "";
   let kicker = "";
   let body = "";

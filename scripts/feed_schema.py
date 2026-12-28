@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import html
 import os
 import re
 from typing import Any, Iterable, Optional
@@ -204,6 +205,55 @@ def _check_work(w: Any, ctx: str) -> None:
         _check_clean_str(item["relation"], c + ".relation", 48)
 
 
+PUBLIC_LINK_RE = re.compile(
+    r"(?:(?:https?|ftp|file|wss?)://|mailto:)\S*"
+    r"|(?<![\w:/])//[A-Za-z0-9][A-Za-z0-9.-]*\.[A-Za-z]{2,}(?:/\S*)?"
+    r"|\bwww\.\S+"
+    r"|\b(?:[A-Za-z0-9-]+\.)*(?:cursor\.com|github\.com|githubusercontent\.com|linear\.app|slack\.com)\b(?:/\S*)?",
+    re.IGNORECASE,
+)
+
+
+def strip_public_links(feed: dict[str, Any]) -> dict[str, Any]:
+    """Remove every external link from the public feed, including nested text."""
+    def scrub(value: Any) -> Any:
+        if isinstance(value, dict):
+            return {
+                scrub(k): (None if isinstance(k, str) and k.endswith("_url") else scrub(v))
+                for k, v in value.items()
+            }
+        if isinstance(value, list):
+            return [scrub(v) for v in value]
+        if isinstance(value, str):
+            s = html.unescape(value) if "&" in value else value
+            if not PUBLIC_LINK_RE.search(s):
+                return value
+            previous = None
+            while previous != s:
+                previous = s
+                s = PUBLIC_LINK_RE.sub(" ", s)
+            s = re.sub(r"\(\s*\)|\[\s*\]", " ", s)
+            s = re.sub(r"\s+", " ", s).strip()
+            return s or "Details hidden"
+        return value
+
+    # Preserve fail-closed private-brand detection even when the brand is inside a URL.
+    def check_private(value: Any) -> None:
+        if isinstance(value, str):
+            if PRIVATE_BRAND_RE.search(value):
+                raise ValueError("feed contains forbidden private branding")
+        elif isinstance(value, dict):
+            for k, v in value.items():
+                check_private(k)
+                check_private(v)
+        elif isinstance(value, list):
+            for v in value:
+                check_private(v)
+
+    check_private(feed)
+    return scrub(feed)
+
+
 def validate_feed_schema(
     feed: dict[str, Any],
     allowed_bot_prefixes: Optional[Iterable[str]] = None,
@@ -302,14 +352,9 @@ def validate_feed_schema(
             raise ValueError(f"cloud_agents[{i}].doing_now not allowlisted: {ca['doing_now']}")
         _check_clean_str(ca["owner_bot"], f"cloud_agents[{i}].owner_bot", 16)
         _check_clean_str(ca["last_active_pt"], f"cloud_agents[{i}].last_active_pt", 48)
-        if ca["pr_url"] is not None:
-            if not isinstance(ca["pr_url"], str) or not is_allowed_pr_url(ca["pr_url"]):
-                raise ValueError(
-                    f"cloud_agents[{i}].pr_url invalid or owner not in PUBLIC_PR_OWNERS allowlist: {ca['pr_url']!r}"
-                )
-        if ca["agent_url"] is not None:
-            if not isinstance(ca["agent_url"], str) or not AGENT_URL_RE.fullmatch(ca["agent_url"]):
-                raise ValueError(f"cloud_agents[{i}].agent_url invalid: {ca['agent_url']!r}")
+        for key in ("pr_url", "agent_url"):
+            if ca[key] is not None:
+                raise ValueError(f"cloud_agents[{i}].{key} must be null in the public feed")
 
     projects = feed["projects"]
     if not isinstance(projects, list):
@@ -346,6 +391,9 @@ def validate_feed_schema(
         if isinstance(value, str):
             if PRIVATE_BRAND_RE.search(value):
                 raise ValueError(f"{ctx} contains forbidden private branding")
+            decoded = html.unescape(value)
+            if PUBLIC_LINK_RE.search(decoded) or re.search(r"https?://", decoded, re.I):
+                raise ValueError(f"{ctx} contains forbidden external URL")
         elif isinstance(value, dict):
             for k, v in value.items():
                 scan(k, ctx)

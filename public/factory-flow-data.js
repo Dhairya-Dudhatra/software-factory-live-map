@@ -461,7 +461,7 @@ export const handoffs = [
       "Includes self-audit results and reversible decisions.",
       "Evidence includes before and after screenshots, a 30–90 second H.264 video, and manifest.json."
     ],
-    "yaml": "type: build_complete\nticket_id: AIOS-XXXX\npr_url: \"https://github.com/acme/web-app/pull/NNN\"\nbase_sha: \"<sha>\"\nhead_sha: \"<sha>\"\nrisk_tier: low-risk | medium-risk | high-risk\nci_status: green\nself_audit:\n  invariants_verified: [\"...\"]\n  risky_areas: [\"...\"]\n  commands_run: [\"...\"]\ndecisions_logged: [\"<2-way-door decisions + reversibility>\"]\nevidence_packet:\n  manifest_url: \"<Linear/PR attachment>\"\n  screenshots: [\"before.png\", \"after.png\"]\n  demo_video: \"demo.mp4 (30-90s H.264, 1440x900)\""
+    "yaml": "type: build_complete\nticket_id: AIOS-XXXX\npr_url: \"<link>\"\nbase_sha: \"<sha>\"\nhead_sha: \"<sha>\"\nrisk_tier: low-risk | medium-risk | high-risk\nci_status: green\nself_audit:\n  invariants_verified: [\"...\"]\n  risky_areas: [\"...\"]\n  commands_run: [\"...\"]\ndecisions_logged: [\"<2-way-door decisions + reversibility>\"]\nevidence_packet:\n  manifest_url: \"<Linear/PR attachment>\"\n  screenshots: [\"before.png\", \"after.png\"]\n  demo_video: \"demo.mp4 (30-90s H.264, 1440x900)\""
   },
   {
     "id": "review_request",
@@ -473,7 +473,7 @@ export const handoffs = [
       "Sends the pull request, head commit, ticket, and evidence link.",
       "Every push requires a full reread of all changed files."
     ],
-    "yaml": "type: review_request\nticket_id: AIOS-XXXX\npr_url: \"https://github.com/acme/web-app/pull/NNN\"\nhead_sha: \"<sha>\"\nreview_round: 1 # full reread of all changed files on every push (PR #2876 rule)\nevidence_packet_url: \"<link>\""
+    "yaml": "type: review_request\nticket_id: AIOS-XXXX\npr_url: \"<link>\"\nhead_sha: \"<sha>\"\nreview_round: 1 # full reread of all changed files on every push (PR #2876 rule)\nevidence_packet_url: \"<link>\""
   },
   {
     "id": "spawn_reviewer",
@@ -520,7 +520,7 @@ export const handoffs = [
       "Review comments are inline GitHub comments only.",
       "Engineering Lead records posted comments on Linear."
     ],
-    "yaml": "type: review_result\nticket_id: AIOS-XXXX\npr_url: \"https://github.com/acme/web-app/pull/NNN\"\nhead_sha: \"<sha>\"\nverdict: approved | changes_requested\ninline_comment_count: 2\none_way_door_flags: []"
+    "yaml": "type: review_result\nticket_id: AIOS-XXXX\npr_url: \"<link>\"\nhead_sha: \"<sha>\"\nverdict: approved | changes_requested\ninline_comment_count: 2\none_way_door_flags: []"
   },
   {
     "id": "scoped_fix",
@@ -544,7 +544,7 @@ export const handoffs = [
       "Includes the specification, acceptance criteria, head commit, logs, and demo evidence.",
       "Chief of Staff verifies acceptance criteria end to end."
     ],
-    "yaml": "type: demo_packet\nticket_id: AIOS-XXXX\npr_url: \"https://github.com/acme/web-app/pull/NNN\"\nhead_sha: \"<sha>\"\nrisk_tier: low-risk | medium-risk | high-risk\ncurrent_spec_and_acs: [\"AC1: ...\", \"AC2: ...\"]\nci_and_test_logs: \"<links>\"\nscreenshots: [\"before.png\", \"after.png\"]\ndemo_video: \"demo.mp4\"\nmanifest_json: \"<AC-to-timestamp map>\""
+    "yaml": "type: demo_packet\nticket_id: AIOS-XXXX\npr_url: \"<link>\"\nhead_sha: \"<sha>\"\nrisk_tier: low-risk | medium-risk | high-risk\ncurrent_spec_and_acs: [\"AC1: ...\", \"AC2: ...\"]\nci_and_test_logs: \"<links>\"\nscreenshots: [\"before.png\", \"after.png\"]\ndemo_video: \"demo.mp4\"\nmanifest_json: \"<AC-to-timestamp map>\""
   },
   {
     "id": "verification_request",

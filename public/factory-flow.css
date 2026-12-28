@@ -1,32 +1,7 @@
 
-#handoffPill.handoff-pill {
-  max-width: calc(100vw - 32px);
-  padding: 4px;
-  gap: 1px;
-  border-radius: 999px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.handoff-button {
-  flex: none;
-  border: 0;
-  background: transparent;
-  color: var(--text-secondary);
-  font: 500 11px/1 var(--font-sans);
-  padding: 8px 9px;
-  border-radius: 999px;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background 160ms ease, color 160ms ease;
-}
-.handoff-button:hover, .handoff-button.active {
-  color: var(--text-primary);
-  background: rgba(226,182,118,.15);
-}
-.handoff-button.active { color: var(--brass); }
-.handoff-divider { width: 1px; height: 15px; background: var(--border-glass); margin: 0 4px; flex: none; }
+
 .arc-tooltip {
-  position: fixed; z-index: 35; pointer-events: none;
+  position: fixed; top: 0; left: 0; z-index: 35; pointer-events: none;
   padding: 6px 10px; border-radius: 8px;
   background: var(--glass-strong); border: 1px solid var(--border-glass);
   backdrop-filter: blur(12px); color: var(--text-primary);
@@ -164,12 +139,12 @@ button:focus-visible { outline:2px solid var(--brass); outline-offset:3px; }
 @media (max-width:720px) {
   .factory-inspector { top:auto; bottom:12px; right:12px; left:12px; width:auto; max-height:75vh; padding:16px; }
   .flow-heading { align-items:flex-start; flex-direction:column; gap:10px; }
-  #handoffPill.handoff-pill { border-radius:16px; }
+
 }
 @media (prefers-reduced-motion:reduce) {
-  .flow-node,.handoff-button,.factory-inspector { transition:none; }
+.flow-node,
+.factory-inspector { transition:none; }
 }
-
 
 /* ============================================================================
  * Classic Scranton Cutaway — Flow Page & Factory Inspector Light Theme (v14)

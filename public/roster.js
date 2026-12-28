@@ -1,4 +1,6 @@
-import { getCastFor } from "./office-cast.js?v=15";
+import { ownerLinks, mergeOwnerFeed } from "./owner.js?v=31";
+import { getCastFor } from "./office-cast.js?v=31";
+import { fetchFeed, feedSignature, startPolling, updateLiveClock as updateClock } from "./feed.js?v=31";
 
 const root = document.getElementById("rosterRoot");
 const inspector = document.getElementById("inspectorCard");
@@ -8,6 +10,7 @@ const demoCount = Math.max(0, Math.min(12, parseInt(new URLSearchParams(location
 
 let feed = null;
 let lastText = "";
+let lastContentSig = "";
 let filter = "all";
 let query = "";
 let entries = [];
@@ -32,20 +35,6 @@ function clean(value) {
   text = text.replace(/\b\d{4}-\d{2}-\d{2}T[\d:.]+(?:Z|[+-]\d{2}:?\d{2})?/g, "");
   text = text.replace(/\b\d{1,2}:\d{2}\s*(?:AM|PM)(?:\s*P[SD]?T)?/gi, "");
   return text.replace(/\s+/g, " ").trim();
-}
-
-function validPr(url) {
-  return typeof url === "string" && /^https:\/\/github\.com\/Dhairya-Dudhatra\/[A-Za-z0-9_.-]+\/pull\/[0-9]+$/i.test(url);
-}
-function validAgent(url) {
-  return typeof url === "string" && /^https:\/\/cursor\.com\/agents\/bc-[a-f0-9-]{6,40}$/.test(url);
-}
-function links(c) {
-  if (!c) return "";
-  const pr = validPr(c.pr_url);
-  const agent = validAgent(c.agent_url);
-  return (pr ? '<a class="rs-link rs-link-pr" href="' + esc(c.pr_url) + '" target="_blank" rel="noopener noreferrer">View PR <span aria-hidden="true">↗</span></a>' : "") +
-    (agent ? '<a class="rs-link ' + (pr ? "rs-link-secondary" : "rs-link-agent") + '" href="' + esc(c.agent_url) + '" target="_blank" rel="noopener noreferrer">Open Agent <span aria-hidden="true">↗</span></a>' : "");
 }
 
 function statusOf(item, type) {
@@ -107,7 +96,6 @@ function buildEntries(data) {
       key: "cloud:" + c.id, type: "cloud", id: c.id, item: c, cast,
       name: clean(cast.character),
       subtitle: owner ? "Cloud Agent · " + clean(owner.name) : "Cloud Agent",
-      owner: owner ? clean(owner.name) : "",
       title, detail: detail === title ? "" : detail,
       status, activity: clean(c.doing_now || status.label),
       related: [],
@@ -119,7 +107,7 @@ function buildEntries(data) {
 
 function cardHtml(e) {
   const footer = e.type === "cloud"
-    ? '<span class="rs-activity">' + esc(e.activity !== e.status.label ? e.activity : (e.item.pr_status === "open" ? "Awaiting review" : "Cloud Agent")) + '</span><div class="rs-actions">' + links(e.item) + '</div>'
+    ? '<span class="rs-activity">' + esc(e.activity !== e.status.label ? e.activity : (e.item.pr_status === "open" ? "Awaiting review" : "Cloud Agent")) + '</span><button type="button" class="rs-details" aria-label="View details for ' + esc(e.name) + '">View details <span aria-hidden="true">→</span></button>'
     : '<span class="rs-activity">' + esc(e.activity) + (e.related.length ? '<span class="rs-activity-sep">·</span>' + e.related.length + (e.related.length === 1 ? ' linked agent' : ' linked agents') : '') + '</span><button type="button" class="rs-details" aria-label="View details for ' + esc(e.name) + '">View details <span aria-hidden="true">→</span></button>';
   return '<div class="rs-card-head">' +
     '<img class="rs-avatar" src="' + esc(e.cast.avatar) + '" alt="' + esc(e.cast.character) + '" width="52" height="52" decoding="async" style="--ring:' + esc(e.cast.accent) + '">' +
@@ -128,6 +116,7 @@ function cardHtml(e) {
     '<div class="rs-work"><div class="rs-label">Current work</div>' +
     '<button type="button" class="rs-title" title="' + esc(e.title) + '">' + esc(e.title) + '</button>' +
     '</div>' +
+    ownerLinks(e.item) +
     '<div class="rs-footer">' + footer + '</div>';
 }
 
@@ -201,10 +190,9 @@ function renderInspector() {
   const related = e.related.map((a) => entries.find((x) => x.type === "cloud" && x.id === a.id)).filter(Boolean);
   const html = '<div class="rs-inspector-top"><img src="' + esc(e.cast.avatar) + '" alt="" width="52" height="52" style="--ring:' + esc(e.cast.accent) + '">' + badge(e.status) + '</div>' +
     '<div class="rs-label">Current work</div><h3 class="rs-inspector-title">' + esc(e.title) + '</h3>' +
-    (e.detail ? '<p class="rs-inspector-detail">' + esc(e.detail) + '</p>' : '') +
-    (e.type === "cloud" ? '<div class="rs-actions rs-inspector-actions">' + links(e.item) + '</div>' : '') +
+    (e.detail ? '<p class="rs-inspector-detail">' + esc(e.detail) + '</p>' : '') + ownerLinks(e.item) +
     (related.length ? '<div class="rs-related"><div class="rs-label">Linked cloud agents</div>' + related.map((r) =>
-      '<div class="rs-related-item"><button type="button" class="rs-related-title" data-rs-open="' + esc(r.key) + '">' + esc(r.title) + '</button><div class="rs-related-bottom">' + badge(r.status) + '<div class="rs-actions">' + links(r.item) + '</div></div></div>'
+      '<div class="rs-related-item"><button type="button" class="rs-related-title" data-rs-open="' + esc(r.key) + '">' + esc(r.title) + '</button><div class="rs-related-bottom">' + badge(r.status) + '</div>' + ownerLinks(r.item) + '</div></div>'
     ).join("") + '</div>' : '');
   const body = document.getElementById("inspBody");
   if (body._html !== html) {
@@ -230,12 +218,6 @@ function closeInspector() {
   returnFocus = null;
 }
 
-function updateClock() {
-  const el = document.getElementById("timePill");
-  if (el) el.textContent = new Intl.DateTimeFormat("en-US", {
-    timeZone: "America/Los_Angeles", hour: "numeric", minute: "2-digit", timeZoneName: "short",
-  }).format(new Date());
-}
 function renderTop() {
   if (!feed) return;
   const stale = Date.now() - feed.generated_at_ms > 45 * 60 * 1000;
@@ -256,23 +238,24 @@ function addDemo(data) {
 }
 
 async function poll() {
-  if (polling) return;
+  if (polling || document.hidden) return;
   polling = true;
   try {
-    const sep = feedUrl.includes("?") ? "&" : "?";
-    const res = await fetch(feedUrl + sep + "_t=" + Math.floor(Date.now() / 30000), { cache: "no-store" });
-    if (!res.ok) throw new Error("HTTP " + res.status);
-    const text = await res.text();
+    const text = await fetchFeed(feedUrl);
     if (text !== lastText) {
-      const next = addDemo(JSON.parse(text));
+      const next = mergeOwnerFeed(addDemo(JSON.parse(text)));
       if (!Array.isArray(next.bots) || !Array.isArray(next.cloud_agents)) throw new Error("Invalid roster feed");
+      const signature = feedSignature(next);
       feed = next;
-      entries = buildEntries(feed);
-      reconcile(document.getElementById("rosterCore"), entries.filter((e) => e.type === "bot"));
-      reconcile(document.getElementById("rosterCloud"), entries.filter((e) => e.type === "cloud"));
+      if (signature !== lastContentSig) {
+        entries = buildEntries(feed);
+        reconcile(document.getElementById("rosterCore"), entries.filter((e) => e.type === "bot"));
+        reconcile(document.getElementById("rosterCloud"), entries.filter((e) => e.type === "cloud"));
+        applyFilters();
+        renderInspector();
+        lastContentSig = signature;
+      }
       lastText = text;
-      applyFilters();
-      renderInspector();
     }
     document.getElementById("rosterLoading").hidden = true;
     document.getElementById("rosterError").hidden = true;
@@ -286,7 +269,7 @@ async function poll() {
       document.getElementById("rosterError").hidden = false;
       root.setAttribute("aria-busy", "false");
     }
-    if (retries < 4 && !retryTimer) {
+    if (!document.hidden && retries < 4 && !retryTimer) {
       const delay = 800 * (retries + 1);
       retries++;
       retryTimer = setTimeout(() => { retryTimer = null; poll(); }, delay);
@@ -296,7 +279,17 @@ async function poll() {
   }
 }
 
-export function initRoster() {
+document.addEventListener("owner:change", () => {
+  if (!feed) return;
+  feed = mergeOwnerFeed(feed);
+  entries = buildEntries(feed);
+  reconcile(document.getElementById("rosterCore"), entries.filter((e) => e.type === "bot"));
+  reconcile(document.getElementById("rosterCloud"), entries.filter((e) => e.type === "cloud"));
+  applyFilters();
+  renderInspector();
+});
+
+function initRoster() {
   const search = document.getElementById("rosterSearch");
   search.addEventListener("input", () => { query = search.value; applyFilters(); });
   const resetSearch = () => { search.value = ""; query = ""; applyFilters(); search.focus(); };
@@ -329,15 +322,12 @@ export function initRoster() {
       search.focus();
     }
   });
-  document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) poll();
-  });
   updateClock();
-  poll();
-  setInterval(() => { updateClock(); renderTop(); }, 10000);
-  setInterval(poll, pollMs);
+  startPolling(poll, pollMs);
+  setInterval(() => {
+    if (!document.hidden) { updateClock(); renderTop(); }
+  }, 10000);
 }
 
-const start = () => setTimeout(initRoster, 0);
-if (document.readyState === "complete") start();
-else window.addEventListener("load", start, { once: true });
+if (document.readyState === "complete") setTimeout(initRoster, 0);
+else window.addEventListener("load", () => setTimeout(initRoster, 0), { once: true });

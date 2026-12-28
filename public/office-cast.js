@@ -4,134 +4,99 @@ export const OFFICE_CAST = {
     officeTitle: "CFO · Corporate",
     botRole: "Chief of Staff",
     avatar: "./assets/avatars/david-wallace.png",
-    tile: "./assets/avatars/david-wallace-tile.jpg",
-    depth: "./assets/avatars/david-wallace-depth.png",
-    normal: "./assets/avatars/david-wallace-normal.png",
     accent: "#a86f38",
-    quotes: [
-      "Let's circle back on velocity — and please tell Michael not to deploy to prod from New York.",
-      "I don't care how many cloud agents Michael spun up, just tell me if the sprint ships by Friday.",
-      "Keep the pipeline green and keep Creed off the merge button.",
-      "I'll approve the sprint plan as soon as Michael stops calling it a surprise party.",
-    ],
   },
   "7f85b4f3": {
     character: "Michael Scott",
     officeTitle: "Regional Manager",
     botRole: "Engineering Lead",
     avatar: "./assets/avatars/michael-scott.png",
-    tile: "./assets/avatars/michael-scott-tile.jpg",
-    depth: "./assets/avatars/michael-scott-depth.png",
-    normal: "./assets/avatars/michael-scott-normal.png",
     accent: "#2c5282",
-    quotes: [
-      "Sometimes I'll kick off a sprint and not even know where it's going. I just hope CI passes along the way.",
-      "I want my pull requests to be feared and merged. Mostly merged.",
-      "I didn't just push a hotfix — I declared it.",
-      "Friday deploys are my favorite. The weekend gives the bugs time to settle in.",
-    ],
   },
   "b108bc00": {
     character: "Creed Bratton",
     officeTitle: "Quabity Assuance",
     botRole: "PR Reviewer",
     avatar: "./assets/avatars/creed-bratton.png",
-    tile: "./assets/avatars/creed-bratton-tile.jpg",
-    depth: "./assets/avatars/creed-bratton-depth.png",
-    normal: "./assets/avatars/creed-bratton-normal.png",
     accent: "#1f8a5b",
-    quotes: [
-      "Quabity Assuance. I review every PR. The one week I skip, the copier catches fire.",
-      "Nobody merges past Creed Bratton. The last guy who force-pushed? His name was Creed Bratton.",
-      "If I can't nitpick variable names at 5 PM on a Friday, what's this all been about?",
-      "Didn't read the diff. Loved the vibes. LGTM.",
-    ],
   },
   cloud: {
     character: "Dwight Schrute",
     officeTitle: "Assistant (to the) Regional Manager",
     botRole: "Cloud Agent",
     avatar: "./assets/avatars/dwight-schrute.png",
-    tile: "./assets/avatars/dwight-schrute-tile.jpg",
-    depth: "./assets/avatars/dwight-schrute-depth.png",
-    normal: "./assets/avatars/dwight-schrute-normal.png",
     accent: "#a86f38",
-    quotes: [
-      "Fact: my branch is the strongest branch. I reinforced it with beet pulp.",
-      "Before every commit I check: would an idiot merge this? Then I add another test.",
-      "I can detect a missing unit test by the smell of the keyboard.",
-      "Every cloud agent gets a unique commit signature. Mine is a beet.",
-    ],
   },
 };
 
 export function getCastFor(type, id) {
-  if (type === "cloud") return OFFICE_CAST.cloud;
+  if (type === "cloud" || type === "idle") return OFFICE_CAST.cloud;
   return OFFICE_CAST[id] || OFFICE_CAST.cloud;
 }
 
-// Original, situational banter for the 3D floor. Conditions keep every line consistent with the live feed.
+// The Office-inspired engineering banter for the 3D floor. Conditions keep every line consistent with the live feed.
 const BANTER = {
   "2639a317": [
-    ["Michael's demo is at 4:30. I've booked a deep breath for 4:29."],
-    ["Love the energy. Do these {cloudCount} cloud agents have an actual spec?", "many"],
-    ["New York wants velocity metrics. I sent a photo of {cloudCount} Dwights.", "many"],
-    ["{prCount} open {prNoun}. I'll coordinate reviews. Who's coordinating Michael?", "pr"],
-    ["{runningCount} Dwights are building. Is this a sprint or a tiny uprising?", "manyRunning"],
-    ["I'm routing work from New York. Michael uses paper airplanes.", "coordinating"],
-    ["Can we add 'no fireworks' to the demo's acceptance criteria?"],
-    ["Michael says we're 'basically done.' I'm billing that as a new phase."],
-    ["Standup is fifteen minutes. Michael's dance is not a status update."],
-    ["Empty bullpen. Enjoying the quiet before Michael gets an idea.", "empty"],
-    ["No open PRs. Creed is on a well-earned, deeply suspicious break.", "nopr"],
-    ["If Michael deploys Friday, I'm moving corporate to the moon."],
+    ["I don't think I need to wait out this problem. I just have to wait out Michael."],
+    ["Michael, a new idea is wonderful. So is finishing the old one."],
+    ["It's a mess, what a mess! Let's take a deep breath and start with the first item."],
+    ["You are a nice guy, Michael. The answer about the office karaoke budget is still no."],
+    ["Michael, what say we order some pasta and talk about why {cloudCount} Dwights are working?", "many"],
+    ["May God guide you in your quest... to get everyone's work approved before 4:30.", "pr"],
+    ["That's not the plan I remember. That's some weird creature living in the plan."],
+    ["Let's talk priorities — and please tell Michael lunch is not a team meeting."],
   ],
   "7f85b4f3": [
-    ["Dispatched {cloudCount} Dwights before coffee. That's real leadership.", "many"],
-    ["I start sprints with no idea where they're going. Fingers crossed for CI."],
-    ["Green build? All me. Red build? That's a Creed problem."],
-    ["{prCount} open {prNoun}! Sprint's basically done. Who wants sheet cake?", "pr"],
-    ["{runningCount} Dwights working. I'm supervising from my spinning chair.", "running"],
-    ["Standup is a vibe. Today's vibe: please don't ask about tests."],
-    ["I wrote the acceptance criteria: everyone must love the feature."],
-    ["Sending out Dwights is like sending kids to college. They fix bugs.", "dispatching"],
-    ["No Dwights? I'll do the coding myself. Dwight? Come back, Dwight?", "empty"],
-    ["David wants a demo at 4:30. My victory speech is booked for 4:15."],
-    ["No rollback plan needed. Every deploy of mine is a masterpiece."],
-    ["My velocity is completely off the charts. I deleted the chart."],
+    ["I didn't say prod was ready — I declared it."],
+    ["I'm not superstitious about Friday deploys, but I am a little stitious."],
+    ["Sometimes I start a sprint and don't even know where the scope is going. I just hope we ship it along the way."],
+    ["Would I rather my releases be feared or loved? Easy. Both. I want users to be afraid of how much they love this deploy."],
+    ["No question about it. I am ready to merge on a Friday again."],
+    ["Well, well, well, how the turntables... CI is green now, Creed."],
+    ["No! God, please no! Not another merge conflict!"],
+    ["Explain this stack trace to me like I'm five."],
+    ["You miss 100% of the deploys you don't ship. — Wayne Gretzky — Michael Scott"],
+    ["Fool me once, hotfix one. Fool me twice, rollback three."],
   ],
   "b108bc00": [
-    ["Quabity Assuance. Skip one review, and the copier catches fire."],
-    ["Left a nit on line 42. Nobody understands it. Bug's gone, though."],
-    ["Merge without tests? Not on my watch. Well, maybe on Tuesdays."],
-    ["{prCount} open {prNoun}. I can smell an untested edge case from here.", "pr"],
-    ["Auditing PRs. If a diff stares back, I approve it out of respect.", "reviewing"],
-    ["My LGTM stamp lives in a shoebox. The shoebox wants more tests."],
-    ["All of Dwight's tests passed. That's exactly what worries me."],
-    ["Found a leap-day bug. I've personally lived through nine of them."],
-    ["No open PRs. Either the code is perfect, or it's hiding from me.", "nopr"],
-    ["{runningCount} Dwights coding. I'm reviewing bugs they haven't written yet.", "running"],
-    ["I read the last line of a diff. Then I stare at the author."],
-    ["CI went green after I whispered to the server. Don't ask what."],
+    ["Quabity Assuance! Every week I'm supposed to spot-check the build pipeline. The one sprint I skip it, prod catches fire."],
+    ["Nobody merges past Creed Bratton and gets away with it. The last dev to try? His git blame says Creed Bratton."],
+    ["If I can't block a PR at 4:59 on a Friday, then what's this all been about?"],
+    ["I've been involved in a number of monorepos, both as a maintainer and a contributor. More fun as a contributor, more blame as a maintainer."],
+    ["BOBODDY! What does the first B stand for? Breaking changes! I like it!"],
+    ["You're paying way too much for cloud compute, man. Who's your infra guy?"],
+    ["Just pretend like we're reviewing the diff until CI turns green."],
+    ["Cool beans, man. I live by the dead-letter queue. We should hang out there and throw stale PRs down there."],
+    ["I keep legacy cron jobs running on a damp server under my desk. Very reliable, but the logs smell like death."],
   ],
   cloud: [
-    ["Fact: my branch has zero lint errors and superior soil acidity.", "pr_open"],
-    ["PR is open. I am guarding my desk until Creed signs off.", "pr_open"],
-    ["My PR is waiting. I opened a second PR to review the first one.", "pr_open"],
-    ["Creed, the merge button is three inches from your hand. I measured.", "pr_open"],
-    ["Awaiting review. Filed my PR under 'excellent.' Others: compost.", "pr_open"],
-    ["Writing code now. Every function is in straight rows, like beets.", "coding"],
-    ["I type with gloves on. This keyboard has not earned my trust.", "running"],
-    ["Running tests. Any failing test goes to the barn for retraining.", "testing"],
-    ["Bears. Builds. Battlestar Galactica. Currently benchmarking all three.", "running"],
-    ["Would an idiot merge this code? I add another test, just in case."],
-    ["There are {cloudCount} of me here. I am the most Dwight of them all.", "many"],
-    ["Michael calls me a cloud agent. I'm Assistant to the Compiler."],
+    ["Question: which desk is best? Fact: mine. Bears. Beets. Battlestar Galactica."],
+    ["Before I hand in my work I ask: 'Would an idiot skip checking this?' If yes, I do not do that thing."],
+    ["Through sheer concentration, I can finish a task without once looking at the clock."],
+    ["Identity theft is not a joke, Michael! Millions of families suffer every year!"],
+    ["False. My work is perfect. Your checklist is simply weak.", "pr_open"],
+    ["I am Assistant Regional Manager. — Assistant TO the Regional Manager."],
+    ["I have already completed today's work. Tomorrow's work should be afraid."],
+    ["The most important tool in this office is discipline. The second is beets."],
+    ["I'm faster than 80% of this office. The other 20% haven't noticed me yet.", "running"],
+    ["There are {cloudCount} Dwights on this floor. Finally, a reasonable workforce.", "many"],
+  ],
+  idle_karate: [
+    ["HI-YAH! No tickets? Then I defend prod from imaginary bugs."],
+    ["Black belt in Goju-Ryu... and zero backlog."],
+    ["Today's opponent: imaginary scope creep. Spoiler: I win."],
+  ],
+  idle_parkour: [
+    ["PARKOUR! Shortest path between two empty sprints."],
+    ["Hardcore parkour! Waiting for Michael to assign a ticket."],
+    ["Point A to Point B, as creatively as possible — zero tickets in between."],
   ],
 };
 
-export function pickBanter(type, id, feed, history = []) {
-  const castKey = type === "cloud" ? "cloud" : (BANTER[id] ? id : "cloud");
+export function pickBanter(type, id, feed, history = [], extra = null) {
+  const castKey = type === "idle"
+    ? (extra?.idleMode === "parkour" ? "idle_parkour" : "idle_karate")
+    : type === "cloud" ? "cloud" : (BANTER[id] ? id : "cloud");
   const clouds = feed?.cloud_agents || [];
   const isPr = (a) => a && (a.status === "pr_open" || a.pr_status === "open");
   const cloudCount = clouds.length;
@@ -144,7 +109,6 @@ export function pickBanter(type, id, feed, history = []) {
   const testing = running && /test|verif|check/.test(activity);
   const coding = running && !testing && /cod|writ|build|implement/.test(activity);
   const conditions = {
-    cloud: cloudCount > 0,
     empty: cloudCount === 0,
     many: cloudCount > 1,
     manyRunning: runningCount > 1,

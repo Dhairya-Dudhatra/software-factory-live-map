@@ -1,6 +1,7 @@
 """Sanitized workload, routine and Pacific-time schedule data for the public feed."""
 from __future__ import annotations
 
+from functools import lru_cache
 import html
 import json
 import re
@@ -26,10 +27,16 @@ MONTH_NAMES = {n: i + 1 for i, n in enumerate(["jan", "feb", "mar", "apr", "may"
 
 
 def clean_text(raw: Any, max_len: int = 200, fallback: str = "") -> str:
-    s = html.unescape(str(raw or ""))
+    return _clean_text(str(raw or ""), max_len, fallback)
+
+
+@lru_cache(maxsize=2048)
+def _clean_text(value: str, max_len: int, fallback: str) -> str:
+    s = html.unescape(value)
     s = re.sub(r"(?:https?://|ftp://|file://|mailto:)\S+", " ", s, flags=re.I)
     s = re.sub(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", " ", s)
     s = re.sub(r"\bwww\.\S+", " ", s, flags=re.I)
+    s = re.sub(r"(?<![\w:/])//[A-Za-z0-9][A-Za-z0-9.-]*\.[A-Za-z]{2,}(?:/\S*)?", " ", s, flags=re.I)
     s = re.sub(r"\b(?:[A-Za-z0-9-]+\.)+(?:com|org|net|dev|io|app|ai|co|internal|local)\b(?:/\S*)?", " ", s, flags=re.I)
     s = re.sub(r"(?:^|(?<=[\s(\[\"']))(?:~)?/(?:Users|home|workspace|etc|var|tmp|opt|root|cursor|mnt)/\S*", " ", s)
     s = re.sub(r"[A-Za-z]:\\\S+", " ", s)
@@ -473,7 +480,37 @@ def sort_key(r: dict[str, Any]) -> tuple:
     )
 
 
-def load_messages(db_path: Path, allowed: set[str], copy_fn: Any) -> dict[str, list[dict[str, Any]]]:
+def _messages_from_connection(con: sqlite3.Connection, allowed: set[str]) -> dict[str, list[dict[str, Any]]]:
+    out: dict[str, list[dict[str, Any]]] = {p: [] for p in allowed}
+    cols = {r[1] for r in con.execute("PRAGMA table_info(messages)")}
+    if "body" not in cols:
+        return out
+    for prefix in sorted(allowed):
+        rows = con.execute(
+            "SELECT role, timestamp_ms, body FROM messages WHERE substr(lower(agent_id),1,8)=? "
+            "ORDER BY timestamp_ms DESC LIMIT 160",
+            (prefix,),
+        ).fetchall()
+        out[prefix] = [
+            {"role": role, "ts": ts, "body": body}
+            for role, ts, body in rows
+            if isinstance(body, str) and isinstance(ts, int)
+        ]
+    return out
+
+
+def load_messages(
+    db_path: Path,
+    allowed: set[str],
+    copy_fn: Any,
+    *,
+    connection: sqlite3.Connection | None = None,
+    snapshot: bool = False,
+) -> dict[str, list[dict[str, Any]]]:
+    if snapshot:
+        if connection is None:
+            return {p: [] for p in allowed}
+        return _messages_from_connection(connection, allowed)
     out: dict[str, list[dict[str, Any]]] = {p: [] for p in allowed}
     if not db_path.exists():
         return out
@@ -489,20 +526,7 @@ def load_messages(db_path: Path, allowed: set[str], copy_fn: Any) -> dict[str, l
                     pass
         con = sqlite3.connect(f"file:{dst}?mode=ro", uri=True)
         try:
-            cols = {r[1] for r in con.execute("PRAGMA table_info(messages)")}
-            if "body" not in cols:
-                return out
-            for prefix in sorted(allowed):
-                rows = con.execute(
-                    "SELECT role, timestamp_ms, body FROM messages WHERE substr(lower(agent_id),1,8)=? "
-                    "ORDER BY timestamp_ms DESC LIMIT 160",
-                    (prefix,),
-                ).fetchall()
-                out[prefix] = [
-                    {"role": role, "ts": ts, "body": body}
-                    for role, ts, body in rows
-                    if isinstance(body, str) and isinstance(ts, int)
-                ]
+            return _messages_from_connection(con, allowed)
         finally:
             con.close()
     return out
@@ -596,13 +620,10 @@ def recent_activities(bot_id: str, rows: list[dict[str, Any]], now_ms: int) -> l
             continue
         text = _activity(bot_id, row)
         duplicate = text in seen if text else True
-        if text:
-            for prev in seen:
-                # Skip near-duplicate handoffs that omit the ticket identifier.
-                a = re.sub(r"\s*\([^)]*\)", "", text)
-                b = re.sub(r"\s*\([^)]*\)", "", prev)
-                if a == b:
-                    duplicate = True
+        if text and not duplicate:
+            # Skip near-duplicate handoffs that omit the ticket identifier.
+            a = re.sub(r"\s*\([^)]*\)", "", text)
+            duplicate = any(a == re.sub(r"\s*\([^)]*\)", "", prev) for prev in seen)
         if text and text.startswith("Working on Phase "):
             continue
         if text and not duplicate:

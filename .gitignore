@@ -11,3 +11,8 @@ __pycache__/
 .vercel/
 models-raw/
 tmp_pbr_raw/
+.owner-passcode
+**/.owner-passcode
+**/status-owner.json
+**/cloud_agents_snapshot.json
+**/operations_fallback.json

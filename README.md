@@ -1,18 +1,12 @@
 # Software Factory Live Map
 
-A live, interactive 3D WebGL map of an autonomous AI software factory, rendered as a **Sculptural Tiered Orbital Studio**.
+A live, interactive 3D WebGL map of an autonomous AI software factory, rendered as the **Classic Scranton Cutaway** office.
 
-Three core stations stay on the floor:
-
-- **Chief of Staff** on an elevated oak-and-brass mezzanine, setting priorities and routing work.
-- **Engineering Lead** in the central sunken obsidian command pit, dispatching execution.
-- **PR Reviewer** on a cantilevered frosted-glass balcony, auditing open pull requests.
-
-Around them, a dynamic outer orbital ring holds only **active Cloud Agents**: metallic rubber-duck mech-bots that spawn when work starts and dissolve when it finishes. Animated 3D handoff arcs carry glowing orbs between stations so handoffs are visible without dashboard clutter. Finished cloud agents stay off the floor. If a finished agent is woken by a follow-up, it returns to the ring on the next refresh.
+David Wallace (Chief of Staff), Michael Scott (Engineering Lead), and Creed Bratton (PR Reviewer) work alongside Dwight Schrute characters representing active Cloud Agents. Animated handoff arcs connect the stations, and characters show ambient and hover speech bubbles. Finished cloud agents stay off the floor. If a finished agent is woken by a follow-up, it returns on the next refresh.
 
 ## Live demo
 
-- [Orbital Studio](https://ddudhatr-live-bot-map.vercel.app) — the 3D floor. Drag to orbit, scroll to zoom, click a bot to inspect it.
+- [Scranton Floor](https://ddudhatr-live-bot-map.vercel.app) — the 3D floor. Drag to move, right-drag to rotate, scroll to zoom, click a bot to inspect it.
 - [Roster](https://ddudhatr-live-bot-map.vercel.app/list.html) — the same feed as a card list.
 - [Software Factory Flow](https://ddudhatr-live-bot-map.vercel.app/constellation.html) — an interactive diagram of the complete software factory flow.
 
@@ -48,14 +42,16 @@ Published data is limited to names, roles, sanitized task titles, structured wor
 
 | Path | Purpose |
 | --- | --- |
-| `public/index.html` | 3D Orbital Studio |
+| `public/index.html` | 3D Scranton office |
 | `public/list.html` | Roster view |
-| `public/constellation.html` | Software Factory Flow view |
+| `public/constellation.html`, `public/flow.html` | Software Factory Flow view (two equivalent URLs) |
 | `public/factory-flow-data.js` | Shared flow nodes, edges, and YAML handoff templates |
-| `public/studio3d.js` | Three.js scene, stations, duck pods, handoff arcs |
-| `public/app.js` | Feed polling, HUD, inspector, roster, and graph |
+| `public/studio3d.js` | Three.js office, characters, and handoff arcs |
+| `public/app.js` | Floor and Flow HUD, inspector, and schedule |
+| `public/feed.js` | Shared feed fetching, visibility-aware polling, and Pacific-time formatting |
+| `public/roster.js` | Roster search, filters, and cards |
 | `public/config.js` | Public Blob feed URL, display timezone, poll interval |
-| `public/styles.css` | Minimal charcoal-and-brass UI |
+| `public/styles.css` | Unified bright Scranton UI |
 | `public/vercel.json` | `noindex` and short cache headers |
 | `scripts/generate.py` | Fail-closed feed generator |
 | `scripts/feed_schema.py` | Schema and privacy validator |
