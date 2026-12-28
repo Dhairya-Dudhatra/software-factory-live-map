@@ -77,7 +77,16 @@ export async function refreshOwner() {
   try {
     const res = await fetch("/api/owner", { credentials: "same-origin", cache: "no-store" });
     if (!res.ok) throw new Error("Owner request failed");
-    const data = await res.json();
+    let data = await res.json();
+    if (data.authenticated && data.fallback?.url) {
+      const blob = await fetch(data.fallback.url, { cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer" });
+      if (!blob.ok) throw new Error("Owner request failed");
+      const envelope = await blob.json();
+      if (current !== epoch) return null;
+      const decrypted = await post({ action: "fallback", envelope });
+      if (!decrypted.res.ok) throw new Error("Owner request failed");
+      data = decrypted.data;
+    }
     if (current === epoch) setState(data);
     return data;
   } catch {
