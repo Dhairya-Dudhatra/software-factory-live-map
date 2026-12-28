@@ -101,13 +101,21 @@ export function installCameraNavigation(Studio, THREE) {
       }
       // Keep the camera directly in front of the face; projection offset frames
       // the portrait in the space left free by the inspector.
-      const distance = 3.25;
+      // Standing models (Creed, Dwight) have smaller world-unit heads than seated
+      // models (Michael, David), so calibrate distance per character for consistent
+      // head-and-shoulders portrait framing.
+      const isCreed = key === "bot:b108bc00";
+      const isDwight = key.startsWith("cloud:");
+      const isDavid = key === "bot:2639a317";
+      const distance = isCreed ? 1.75 : isDwight ? 2.15 : isDavid ? 2.95 : 3.15;
       const dir = forward.clone();
-      dir.y = 0.10;
+      dir.y = isCreed ? 0.04 : 0.09;
       dir.normalize();
+      const target = face.clone();
+      if (isCreed) target.y -= 0.08;
       return {
-        pos: face.clone().addScaledVector(dir, distance),
-        target: face.clone(),
+        pos: target.clone().addScaledVector(dir, distance),
+        target,
         offset: { x: desiredX / w - 0.5, y: desiredY / h - 0.5 },
       };
     },

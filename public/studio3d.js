@@ -4,7 +4,7 @@ import { OFFICE_CAST } from "./office-cast.js?v=24";
 import { personFor, plainStatus, plainHandoff, plainNode, builderStatus } from "./floor-copy.js?v=24";
 import * as THREE from "https://esm.sh/three@0.170.0";
 import { OrbitControls } from "https://esm.sh/three@0.170.0/examples/jsm/controls/OrbitControls.js";
-import { installCameraNavigation } from "./camera-navigation.js?v=25";
+import { installCameraNavigation } from "./camera-navigation.js?v=26";
 import { buildNewYorkHQ, createChartTexture } from "./new-york-hq.js?v=24";
 import { GLTFLoader } from "https://esm.sh/three@0.170.0/examples/jsm/loaders/GLTFLoader.js";
 
@@ -594,7 +594,7 @@ export class OrbitalStudio3D {
       screenSpacePanning: false,
       minAzimuthAngle: -Infinity,
       maxAzimuthAngle: Infinity,
-      minDistance: 2.7,
+      minDistance: 1.2,
       maxDistance: 46,
       minPolarAngle: 0.32,
       maxPolarAngle: Math.PI / 2 - 0.08,
@@ -820,9 +820,9 @@ export class OrbitalStudio3D {
 
     // Separate elevated Manhattan office behind the Scranton back wall.
     this.nyLayout = {
-      x: 6.5 + (this.roomW - 13.8) * 0.5,
-      y: 2.65,
-      z: -halfD - 2.0 - 2.4,
+      x: 9.8 + (this.roomW - 13.8) * 0.5,
+      y: 3.15,
+      z: -halfD - 4.4 - 2.4,
       W: 5.8,
       D: 4.8,
       H: 2.85,
@@ -834,9 +834,9 @@ export class OrbitalStudio3D {
     this.nyLampLight.position.set(ny.x - 0.9, ny.y + 1.65, ny.z + 0.1);
 
     // Update shadow camera bounds to include both offices.
-    const shadowExtent = Math.max(this.roomW, this.roomD + 7.5) * 0.78 + 3.0;
+    const shadowExtent = Math.max(this.roomW + 6.5, this.roomD + 11.5) * 0.78 + 3.5;
     if (this.keyLight) {
-      const center = new THREE.Vector3(0, 0, -3.6);
+      const center = new THREE.Vector3(1.8, 0, -4.6);
       this.keyLight.target.position.copy(center);
       this.keyLight.target.updateMatrixWorld();
       this.keyLight.position.set(center.x + 11, 23, center.z + 12.5);
@@ -2041,7 +2041,7 @@ export class OrbitalStudio3D {
     // 3. Creed Bratton (PR Reviewer) — Standing at Quality Assurance corner desk
     const prrCast = OFFICE_CAST["b108bc00"];
     this.prrRig = this._mount3DCharacter({
-      modelUrl: "./assets/models/creed-bratton.glb?v=23",
+      modelUrl: "./assets/models/creed-bratton.glb?v=26",
       targetHeight: 1.78,
       yaw: 0.28,
       contactRadius: 0.46,
@@ -2754,10 +2754,10 @@ export class OrbitalStudio3D {
     const to = a.curve.v2.clone();
     const c1 = from.clone().lerp(to, 0.28);
     const c2 = from.clone().lerp(to, 0.70);
-    c1.y = Math.max(from.y, to.y) + 2.1;
-    c2.y = Math.max(from.y, to.y) + 1.8;
-    c1.z -= 0.65;
-    c2.z -= 1.15;
+    c1.y = Math.max(from.y, to.y) + 2.75;
+    c2.y = Math.max(from.y, to.y) + 2.35;
+    c1.z -= 0.85;
+    c2.z -= 1.35;
     a.curve = new THREE.CubicBezierCurve3(from, c1, c2, to);
     a.corporate = true;
     a.core.geometry.dispose();
