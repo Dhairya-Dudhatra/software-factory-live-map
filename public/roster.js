@@ -1,6 +1,6 @@
-import { ownerLinks, mergeOwnerFeed } from "./owner.js?v=33";
-import { getCastFor } from "./office-cast.js?v=33";
-import { fetchFeed, feedSignature, startPolling, updateLiveClock as updateClock } from "./feed.js?v=33";
+import { ownerLinks, mergeOwnerFeed } from "./owner.js?v=34";
+import { getCastFor } from "./office-cast.js?v=34";
+import { fetchFeed, feedSignature, startPolling, updateLiveClock as updateClock } from "./feed.js?v=34";
 
 const root = document.getElementById("rosterRoot");
 const inspector = document.getElementById("inspectorCard");

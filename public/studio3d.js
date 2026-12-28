@@ -1,14 +1,14 @@
-import { handoffsBetween, handoffById } from "./factory-flow-data.js?v=33";
-import { escapeHtml } from "./factory-inspector.js?v=33";
-import { OFFICE_CAST } from "./office-cast.js?v=33";
-import { personFor, plainStatus, plainHandoff, plainNode, builderStatus } from "./floor-copy.js?v=33";
+import { handoffsBetween, handoffById } from "./factory-flow-data.js?v=34";
+import { escapeHtml } from "./factory-inspector.js?v=34";
+import { OFFICE_CAST } from "./office-cast.js?v=34";
+import { personFor, plainStatus, plainHandoff, plainNode, builderStatus } from "./floor-copy.js?v=34";
 import * as THREE from "https://esm.sh/three@0.170.0";
 import { OrbitControls } from "https://esm.sh/three@0.170.0/examples/jsm/controls/OrbitControls.js";
-import { installCameraNavigation } from "./camera-navigation.js?v=33";
-import { buildNewYorkHQ, createChartTexture } from "./new-york-hq.js?v=33";
-import { IdleDwightController } from "./idle-dwight.js?v=33";
-import { buildReception, decorateSalesClump, buildAccountingNook, buildWallDetails, salesSlotOverride } from "./scranton-expansion.js?v=33";
-import { AmbientCoworkers } from "./ambient-coworkers.js?v=33";
+import { installCameraNavigation } from "./camera-navigation.js?v=34";
+import { buildNewYorkHQ, createChartTexture } from "./new-york-hq.js?v=34";
+import { IdleDwightController } from "./idle-dwight.js?v=34";
+import { buildBlueprintScranton } from "./blueprint-scranton.js?v=34";
+import { AmbientCoworkers } from "./ambient-coworkers.js?v=34";
 import { GLTFLoader } from "https://esm.sh/three@0.170.0/examples/jsm/loaders/GLTFLoader.js";
 
 /* ============================================================================
@@ -633,7 +633,7 @@ export class OrbitalStudio3D {
     this.idleDwight = new IdleDwightController({
       THREE,
       studio: this,
-      anchorPos: new THREE.Vector3(1.85, 0, 4.45),
+      anchorPos: new THREE.Vector3(-0.55, 0, 1.75),
     });
     this.root.add(this.idleDwight.root);
 
@@ -1005,9 +1005,9 @@ export class OrbitalStudio3D {
       // David Wallace — New York Corporate HQ
       cosPos: new THREE.Vector3(ny.x + ny.davidX, ny.y + 0.035, ny.z + ny.davidZ),
       // Michael Scott — Back-left glass-walled Regional Manager's Office (along X = -halfW)
-      elPos: new THREE.Vector3(-halfW + 1.32, 0, -halfD + 5.75),
-      // Creed Bratton — Back-right Quality Assurance corner (along Z = -halfD)
-      prrPos: new THREE.Vector3(halfW - 2.25, 0, -halfD + 1.85),
+      elPos: new THREE.Vector3(-halfW + 3.60, 0, -halfD + 0.38),
+      // Creed Bratton — standing beside his desk in the bottom Creed pair (blueprint)
+      prrPos: new THREE.Vector3(-halfW + 7.52, 0, -halfD + 11.65),
     };
 
     const warmPositions = [
@@ -1155,26 +1155,15 @@ export class OrbitalStudio3D {
     g.add(baseBack);
 
     // 5. Daylight Windows with Wooden Venetian Blinds (Conference Room + Creed QA Corner)
-    this._addVenetianWindow(g, -halfW + 0.02, 1.82, -halfD + 2.15, Math.PI / 2, 2.35, 1.48);
-    this._addVenetianWindow(g, -halfW + 3.25, 1.82, -halfD + 0.02, 0, 2.45, 1.48);
-    this._addVenetianWindow(g, halfW - 4.55, 1.82, -halfD + 0.02, 0, 1.75, 1.48);
 
     this._buildScrantonWarmDetails(g, halfW, halfD);
 
-    // 6. Scranton Conference Room
-    this._buildConferenceRoom(g, halfW, halfD);
     buildNewYorkHQ(this, g, (resource) => sharedResources.add(resource));
 
-    // 7. Michael Scott's Regional Manager's Office (Back-left: X in [-halfW, -halfW+3.6], Z in [-halfD+4.2, -halfD+8.0])
-    this._buildMichaelOffice(g, halfW, halfD);
-
-    // 8. Reception & Break Corner (Far-left foreground: coat rack, water cooler, plant, copier, curved reception desk)
-    buildReception(this, g, halfW, halfD);
-    buildAccountingNook(this, g, halfW, halfD);
-    buildWallDetails(this, g, halfW, halfD);
-
-    // 9. Creed Bratton's Quality Assurance Corner (Far-right along Z = -halfD)
-    this._buildCreedCorner(g, halfW, halfD);
+    // 6-9. v34 blueprint rebuild: elevator lobby, Michael's office and conference room on the
+    // top wall, reception, Jim & Dwight and Phyllis & Stanley clumps, bottom-left accounting,
+    // Meredith & Creed, kitchen, restrooms, break room and annex.
+    buildBlueprintScranton(this, g, halfW, halfD);
   }
 
   _addVenetianWindow(parent, x, y, z, rotY, w, h) {
@@ -2124,36 +2113,32 @@ export class OrbitalStudio3D {
     this.bullpenSlots = [];
     this._salesClump = null;
 
-    // Center the bullpen grid in the open floor clear of Michael's office, Conference Room, Reception, and Creed QA
-    const spacingX = 4.45;
-    const spacingZ = 4.15;
-    const centerX = 0.72;
-    const centerZ = 1.05;
-
-    let built = 0;
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
-        if (built >= clumpCount) break;
-        const cx = centerX + (c - (cols - 1) / 2) * spacingX;
-        const cz = centerZ + (r - (rows - 1) / 2) * spacingZ;
-        const { group, slots } = this._createBullpenQuadClump(cx, cz);
-        const sales = Math.hypot(cx - 0.72, cz - 1.05) < 0.2 || this._salesClump == null;
-        if (sales && (this._salesClump == null || Math.hypot(cx - 0.72, cz - 1.05) < Math.hypot(this._salesClump.cx - 0.72, this._salesClump.cz - 1.05))) {
-          this._salesClump = { cx, cz, group };
-        }
-        decorateSalesClump(this, group, cx, cz);
-        this.bullpenGroup.add(group);
-        slots.forEach((slot, i) => { slot.clump = { cx, cz }; slot.indexInClump = i; });
-        this.bullpenSlots.push(...slots);
-        built++;
-      }
+    // v34: the blueprint furniture (Jim & Dwight, Phyllis & Stanley, Meredith & Creed clumps)
+    // is built by buildBlueprintScranton. Active builder Dwights stand in clear aisle spots
+    // around the Jim & Dwight clump, never in Jim's, Dwight's or the empty sales seat.
+    const ox = -this.roomW / 2 + 6.9;
+    const oz = -this.roomD / 2 + 6.3;
+    this._salesClump = { cx: ox - 1.55, cz: oz - 1.5, group: this.bullpenGroup };
+    const base = [
+      [-3.05, 0.95],
+      [-0.35, 2.35],
+      [1.55, 1.55],
+      [3.25, -3.35],
+    ];
+    const faceCam = (x, z) => Math.atan2(12 - x, 12 - z);
+    for (const [x, z] of base) {
+      this.bullpenSlots.push({ pos: new THREE.Vector3(ox + x, 0, oz + z), yaw: faceCam(ox + x, oz + z) });
     }
-    if (this._salesClump) {
-      for (const slot of this.bullpenSlots) {
-        if (slot.clump && Math.abs(slot.clump.cx - this._salesClump.cx) < 0.01 && Math.abs(slot.clump.cz - this._salesClump.cz) < 0.01) {
-          salesSlotOverride(slot, slot.clump.cx, slot.clump.cz, slot.indexInClump);
-        }
-      }
+    // Extra builders (tier > 0): standing rows in the space the room gains on the right.
+    const extra = Math.max(0, clumpCount - 1) * 4;
+    const rightEdge = this.roomW / 2;
+    for (let i = 0; i < extra; i++) {
+      const col = Math.floor(i / 6);
+      const row = i % 6;
+      const x = ox + 7.35 + col * 1.3;
+      const z = oz - 4.6 + row * 1.75;
+      if (x > rightEdge - 0.6) continue;
+      this.bullpenSlots.push({ pos: new THREE.Vector3(x, 0, z), yaw: faceCam(x, z) });
     }
   }
 
@@ -2406,6 +2391,9 @@ export class OrbitalStudio3D {
 
     this.cosRig.group.position.copy(cosPos);
     this.elRig.group.position.copy(elPos);
+    // Michael sits on the window side of his top-wall office, facing his door and the bullpen (+Z).
+    this.elRig.group.rotation.y = 0;
+    this.prrRig.group.rotation.y = 0.9;
     this.prrRig.group.position.copy(prrPos);
 
     const cosSt = this.stations.get("bot:2639a317");
@@ -2564,7 +2552,7 @@ export class OrbitalStudio3D {
     const corporate = this._addWorkflowArc({
       id: "cos-el",
       from: pCos,
-      to: new THREE.Vector3(-this.roomW / 2 + 3.48, 2.69, -this.roomD / 2 + 4.05),
+      to: new THREE.Vector3(-this.roomW / 2 + 3.6, 2.45, -this.roomD / 2 + 2.55),
       liftY: 0.04,
       handoffIds: cosElIds,
       primaryHandoff: cosElIds[0],
