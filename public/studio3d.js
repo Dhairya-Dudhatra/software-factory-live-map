@@ -1,6 +1,6 @@
 import { handoffsBetween, handoffById } from "./factory-flow-data.js?v=24";
 import { escapeHtml } from "./factory-inspector.js?v=24";
-import { OFFICE_CAST } from "./office-cast.js?v=24";
+import { OFFICE_CAST } from "./office-cast.js?v=27";
 import { personFor, plainStatus, plainHandoff, plainNode, builderStatus } from "./floor-copy.js?v=24";
 import * as THREE from "https://esm.sh/three@0.170.0";
 import { OrbitControls } from "https://esm.sh/three@0.170.0/examples/jsm/controls/OrbitControls.js";
@@ -2041,7 +2041,7 @@ export class OrbitalStudio3D {
     // 3. Creed Bratton (PR Reviewer) — Standing at Quality Assurance corner desk
     const prrCast = OFFICE_CAST["b108bc00"];
     this.prrRig = this._mount3DCharacter({
-      modelUrl: "./assets/models/creed-bratton.glb?v=26",
+      modelUrl: "./assets/models/creed-bratton.glb?v=27",
       targetHeight: 1.78,
       yaw: 0.28,
       contactRadius: 0.46,
