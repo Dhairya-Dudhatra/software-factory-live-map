@@ -1,11 +1,11 @@
-import { handoffsBetween, handoffById } from "./factory-flow-data.js?v=24";
-import { escapeHtml } from "./factory-inspector.js?v=24";
-import { OFFICE_CAST } from "./office-cast.js?v=27";
-import { personFor, plainStatus, plainHandoff, plainNode, builderStatus } from "./floor-copy.js?v=24";
+import { handoffsBetween, handoffById } from "./factory-flow-data.js?v=28";
+import { escapeHtml } from "./factory-inspector.js?v=28";
+import { OFFICE_CAST } from "./office-cast.js?v=28";
+import { personFor, plainStatus, plainHandoff, plainNode, builderStatus } from "./floor-copy.js?v=28";
 import * as THREE from "https://esm.sh/three@0.170.0";
 import { OrbitControls } from "https://esm.sh/three@0.170.0/examples/jsm/controls/OrbitControls.js";
-import { installCameraNavigation } from "./camera-navigation.js?v=26";
-import { buildNewYorkHQ, createChartTexture } from "./new-york-hq.js?v=24";
+import { installCameraNavigation } from "./camera-navigation.js?v=28";
+import { buildNewYorkHQ, createChartTexture } from "./new-york-hq.js?v=28";
 import { GLTFLoader } from "https://esm.sh/three@0.170.0/examples/jsm/loaders/GLTFLoader.js";
 
 /* ============================================================================
@@ -589,8 +589,11 @@ export class OrbitalStudio3D {
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     Object.assign(this.controls, {
       enableDamping: true,
-      dampingFactor: 0.065,
+      dampingFactor: 0.25,
       enablePan: true,
+      autoRotate: false,
+      mouseButtons: { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE },
+      touches: { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE },
       screenSpacePanning: false,
       minAzimuthAngle: -Infinity,
       maxAzimuthAngle: Infinity,
@@ -599,7 +602,7 @@ export class OrbitalStudio3D {
       minPolarAngle: 0.32,
       maxPolarAngle: Math.PI / 2 - 0.08,
       rotateSpeed: 0.78,
-      panSpeed: 0.85,
+      panSpeed: 1,
       zoomSpeed: 0.9,
     });
     this.controls.target.copy(this.defaultTarget);
@@ -2413,6 +2416,11 @@ export class OrbitalStudio3D {
     });
 
     dom.addEventListener("pointermove", (ev) => {
+      if (this._cameraDragging) {
+        dom.style.cursor = "grabbing";
+        if (this.tooltipEl) this.tooltipEl.hidden = true;
+        return;
+      }
       updatePointer(ev);
       this.raycaster.setFromCamera(this.pointer, this.camera);
       const hits = this.raycaster.intersectObjects(this.pickables, false);
@@ -2472,9 +2480,9 @@ export class OrbitalStudio3D {
     });
 
     dom.addEventListener("pointerup", (ev) => {
-      if (ev.button !== 0 || ev.shiftKey) return;
+      if (ev.button !== 0 || ev.shiftKey || ev.altKey || !this.downPos) return;
       const dist = Math.hypot(ev.clientX - this.downPos.x, ev.clientY - this.downPos.y);
-      if (dist > 6) return;
+      if (dist > 6 || this._cameraDragMoved) return;
       updatePointer(ev);
       this.raycaster.setFromCamera(this.pointer, this.camera);
       const hits = this.raycaster.intersectObjects(this.pickables, false);

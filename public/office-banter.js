@@ -1,4 +1,4 @@
-import { getCastFor, pickBanter } from "./office-cast.js?v=27";
+import { getCastFor, pickBanter } from "./office-cast.js?v=28";
 
 const SHOW_MS = 5200;
 const FADE_MS = 280;

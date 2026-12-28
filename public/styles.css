@@ -47,8 +47,9 @@ body.page-sub {
   height: 100%;
   cursor: grab;
 }
-#studioCanvasWrap canvas:active {
-  cursor: grabbing;
+#studioCanvasWrap canvas:active,
+#studioCanvasWrap canvas.is-dragging {
+  cursor: grabbing !important;
 }
 
 /* Whisper-Quiet 3D-Projected Station Micro-Labels */

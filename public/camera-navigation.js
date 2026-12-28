@@ -257,11 +257,106 @@ export function installCameraNavigation(Studio, THREE) {
         dom.addEventListener(type, cancel, { capture: true, passive: true });
       }
       c.addEventListener("start", cancel);
+      // Rotation is reserved for right-drag and intentional modifier + left-drag.
+      // OrbitControls otherwise swaps pan and rotate for Ctrl, Meta, and Shift.
+      const studio = this;
+      const onMouseDown = c._onMouseDown;
+      c._onMouseDown = function (ev) {
+        const saved = this.mouseButtons;
+        const inverted = Boolean(ev.ctrlKey || ev.metaKey || ev.shiftKey);
+        let action = null;
+        if (ev.button === 0) {
+          action = ev.altKey || ev.shiftKey ? THREE.MOUSE.ROTATE : THREE.MOUSE.PAN;
+        } else if (ev.button === 2) {
+          action = THREE.MOUSE.ROTATE;
+        }
+        if (action !== null) {
+          const configured = inverted
+            ? (action === THREE.MOUSE.ROTATE ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE)
+            : action;
+          this.mouseButtons = { ...saved, [ev.button === 0 ? "LEFT" : "RIGHT"]: configured };
+        }
+        try {
+          return onMouseDown.call(this, ev);
+        } finally {
+          this.mouseButtons = saved;
+        }
+      };
+
+      // Keep the office at a steady elevation and compensate for the viewing
+      // angle so vertical drags follow the cursor. Face portraits pan on screen.
+      const originalPan = c._pan;
+      c._pan = function (deltaX, deltaY) {
+        const offset = this.object.position.clone().sub(this.target);
+        const vertical = Math.abs(offset.y) / Math.max(offset.length(), 0.0001);
+        const portrait = Boolean(studio._focusedCharacter) || vertical < 0.3;
+        const saved = this.screenSpacePanning;
+        this.screenSpacePanning = portrait;
+        try {
+          return originalPan.call(this, deltaX, portrait ? deltaY : deltaY / vertical);
+        } finally {
+          this.screenSpacePanning = saved;
+        }
+      };
+
+      // Keep smoothing consistent regardless of frame rate or pointer event rate.
+      const updateControls = c.update;
+      let lastControlUpdate = performance.now();
+      c.update = function (...args) {
+        const now = performance.now();
+        const elapsed = Math.min(0.25, Math.max(0, (now - lastControlUpdate) / 1000));
+        lastControlUpdate = now;
+        const remaining = this._panOffset.length() +
+          Math.abs(this._sphericalDelta.theta) + Math.abs(this._sphericalDelta.phi);
+        this.dampingFactor = remaining > 0 && remaining < 0.0001
+          ? 1 : 1 - Math.exp(-elapsed * 20);
+        return updateControls.apply(this, args);
+      };
+
+      const endDrag = (ev) => {
+        if (ev && this._dragPointerId != null && ev.pointerId !== undefined &&
+            ev.pointerId !== this._dragPointerId && c._pointers?.length > 1) return;
+        this._cameraDragging = false;
+        this._dragPointerId = null;
+        dom.style.cursor = "grab";
+        dom.classList.remove("is-dragging");
+      };
+
       dom.addEventListener("pointerdown", (ev) => {
-        if (ev.button === 2 || (ev.button === 0 && (ev.shiftKey || ev.ctrlKey || ev.metaKey)) || !ev.isPrimary) {
-          this._panning = true;
+        if (ev.pointerType !== "touch" && ![0, 1, 2].includes(ev.button)) return;
+        const rotate = ev.pointerType !== "touch" &&
+          (ev.button === 2 || (ev.button === 0 && (ev.altKey || ev.shiftKey)));
+        this._panning = ev.pointerType === "touch" || (ev.button === 0 && !rotate);
+        if (!rotate && ev.pointerType !== "touch") {
+          // Do not carry leftover rotation into a new panning gesture.
+          c._sphericalDelta?.set(0, 0, 0);
+        }
+        this._cameraDragging = true;
+        this._cameraDragMoved = false;
+        this._dragPointerId = ev.pointerId;
+        this._dragStart = { x: ev.clientX, y: ev.clientY };
+        dom.style.cursor = "grabbing";
+        dom.classList.add("is-dragging");
+      }, { capture: true });
+
+      // Hovering must never move the camera, including after a missed release.
+      dom.addEventListener("pointermove", (ev) => {
+        if (ev.pointerType !== "touch" && ev.buttons === 0) {
+          if (c._pointers?.includes(ev.pointerId)) c._onPointerUp(ev);
+          if (this._cameraDragging) endDrag();
+          return;
+        }
+        if (this._cameraDragging && this._dragStart &&
+            Math.hypot(ev.clientX - this._dragStart.x, ev.clientY - this._dragStart.y) > 6) {
+          this._cameraDragMoved = true;
         }
       }, { capture: true });
+
+      window.addEventListener("pointerup", endDrag);
+      window.addEventListener("pointercancel", endDrag);
+      dom.addEventListener("lostpointercapture", () => {
+        if (!c._pointers?.length && this._cameraDragging) endDrag();
+      });
 
       dom.addEventListener("wheel", (ev) => {
         ev.preventDefault();
@@ -271,7 +366,14 @@ export function installCameraNavigation(Studio, THREE) {
         const dx = ev.deltaX * unit;
         const dy = ev.deltaY * unit;
 
-        if (!ev.ctrlKey && !ev.metaKey && (ev.shiftKey || Math.abs(dx) > Math.abs(dy) * 1.2)) {
+        const wheelNow = performance.now();
+        const sameGesture = wheelNow - (this._lastWheelInput || 0) < 160;
+        this._lastWheelInput = wheelNow;
+        const zoomGesture = ev.ctrlKey || ev.metaKey;
+        const trackpadPan = !zoomGesture && (ev.shiftKey || Math.abs(dx) > 0.01 ||
+          (sameGesture && this._wheelGesturePan));
+        this._wheelGesturePan = trackpadPan;
+        if (trackpadPan) {
           const pan = this._wheelPan || new THREE.Vector2();
           pan.x += ev.shiftKey && Math.abs(dx) < 0.01 ? dy : dx;
           pan.y += ev.shiftKey && Math.abs(dx) < 0.01 ? 0 : dy;
@@ -498,18 +600,6 @@ export function installCameraNavigation(Studio, THREE) {
         c.target.y = clamp(c.target.y, b.minY, b.maxY);
         c.target.z = clamp(c.target.z, b.minZ, b.maxZ);
 
-        // Follow the floor height of each office only during manual panning.
-        const n = this.nyLayout;
-        if (n && this._panning && !this._focusedCharacter) {
-          const back = -this.roomD / 2;
-          const frontNY = n.z + n.D / 2;
-          const blend = (z) => clamp((back - z) / Math.max(0.1, back - frontNY), 0, 1);
-          const previous = this._lastPanZ ?? c.target.z;
-          c.target.y += (blend(c.target.z) - blend(previous)) * n.y;
-          this._lastPanZ = c.target.z;
-        } else {
-          this._lastPanZ = c.target.z;
-        }
         const correction = c.target.clone().sub(before);
         if (correction.lengthSq() > 0) this.camera.position.add(correction);
         if (this.camera.position.y < 0.25) this.camera.position.y = 0.25;

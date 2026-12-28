@@ -6,7 +6,7 @@ David Wallace (Chief of Staff), Michael Scott (Engineering Lead), and Creed Brat
 
 ## Live demo
 
-- [Scranton Floor](https://ddudhatr-live-bot-map.vercel.app) — the 3D floor. Drag to orbit, scroll to zoom, click a bot to inspect it.
+- [Scranton Floor](https://ddudhatr-live-bot-map.vercel.app) — the 3D floor. Drag to move, right-drag to rotate, scroll to zoom, click a bot to inspect it.
 - [Roster](https://ddudhatr-live-bot-map.vercel.app/list.html) — the same feed as a card list.
 - [Software Factory Flow](https://ddudhatr-live-bot-map.vercel.app/constellation.html) — an interactive diagram of the complete software factory flow.
 
