@@ -1935,3 +1935,50 @@ body.page-floor .schedule-drawer .work-section-head h2 {
 @media (max-width: 720px) {
   .owner-button { padding: 6px 9px; min-height: 30px; }
 }
+
+/* Architectural location markers for the two offices */
+.location-label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 10px;
+  border-radius: 4px;
+  font-family: var(--font-sans);
+  font-size: 10px;
+  font-weight: 650;
+  line-height: 1;
+  letter-spacing: 0.12em;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 4px 12px -5px rgba(25, 30, 35, 0.35);
+}
+.location-label::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.8;
+}
+.location-label-ny {
+  background: #202b32;
+  color: #f3e8d0;
+  border: 1px solid #8c7958;
+}
+.location-label-ny.is-selected {
+  background: #183d52;
+  border-color: #d3a653;
+  box-shadow: 0 0 0 3px rgba(197, 139, 50, 0.28);
+}
+.location-label-scranton {
+  background: rgba(250, 246, 237, 0.96);
+  color: #51493e;
+  border: 1px solid #c9bfae;
+}
+.station-label.is-selected {
+  border-color: #b68a43;
+  box-shadow: 0 0 0 3px rgba(197, 139, 50, 0.25), 0 6px 18px -8px rgba(30, 36, 43, 0.3);
+}
