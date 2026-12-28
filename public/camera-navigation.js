@@ -129,6 +129,13 @@ export function installCameraNavigation(Studio, THREE) {
     },
 
     focusCharacterFace(key, immediate = false) {
+      if (this._walkMode && this.walkToCharacter) {
+        this._focusedCharacter = key;
+        this._inspectorKey = key;
+        this.walkToCharacter(key);
+        this._updateCameraUI();
+        return true;
+      }
       const view = this._characterFocusView(key);
       if (!view) return false;
       this._focusedCharacter = key;
@@ -164,6 +171,21 @@ export function installCameraNavigation(Studio, THREE) {
       this._inspectorKey = null;
       card?.classList.remove("open");
       this._updateNYSelection(false);
+      if (name === "walk" || name === "scranton") {
+        if (this.setWalkMode) {
+          this.setWalkMode(true, { zone: "scranton" });
+          this._updateCameraUI();
+          return;
+        }
+      }
+      if (name === "newyork" && this._walkMode && this.setWalkMode) {
+        this.setWalkMode(true, { zone: "ny" });
+        this._updateCameraUI();
+        return;
+      }
+      if (this._walkMode && this.setWalkMode) {
+        this.setWalkMode(false, { keepCamera: true });
+      }
       this._userInteracted = name !== "overview";
       this._moveCamera(this._presetView(name));
       this._setActiveCameraView(name);
@@ -171,6 +193,10 @@ export function installCameraNavigation(Studio, THREE) {
     },
 
     zoomCamera(direction) {
+      if (this._walkMode && this.stepWalkForward) {
+        this.stepWalkForward(direction);
+        return;
+      }
       const anim = this.camAnim;
       const target = (anim ? anim.toTarget : this.controls.target).clone();
       const pos = (anim ? anim.toPos : this.camera.position).clone();

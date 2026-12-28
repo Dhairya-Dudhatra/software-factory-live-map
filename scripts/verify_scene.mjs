@@ -454,7 +454,10 @@ async function run() {
         setTimeout(() => btn.click(), 200);
         return true;
       })()`);
-      await sleep(1100);
+      await waitFor(async () => {
+        const st = await cdp.eval("window.__VERIFY_SCENE__.getNavState()");
+        return st.dist < navBeforeZoom.dist * 0.90;
+      }, 3500, 200);
       const navAfterZoom = await cdp.eval("window.__VERIFY_SCENE__.getNavState()");
       report.navigation.zoom = {
         pass: Boolean(zoomed && navAfterZoom.dist < navBeforeZoom.dist * 0.90),
@@ -505,25 +508,38 @@ async function run() {
 
       // 5. Walk mode test (if available)
       if (snap.walkModeAvailable) {
-        const entered = await cdp.eval(`window.__VERIFY_SCENE__.enterWalkMode([${snap.ox - 3.6}, 1.62, ${snap.oz - 1.5}], 1.4, -0.04)`);
+        // Start in wide-open north aisle facing +X (east along aisle)
+        const entered = await cdp.eval(`window.__VERIFY_SCENE__.enterWalkMode([${snap.ox - 3.65}, 1.62, ${snap.oz - 3.15}], 1.55, -0.05)`);
         await sleep(300);
         const w0 = await cdp.eval("window.__VERIFY_SCENE__.getNavState()");
         // Drag to look around
-        await mouseDrag(cdp, 640, 400, 760, 400, { button: "left" });
+        await mouseDrag(cdp, 640, 400, 720, 400, { button: "left" });
         const wLook = await cdp.eval("window.__VERIFY_SCENE__.getNavState()");
         const lookDelta = Math.abs((wLook.walkYaw ?? 0) - (w0.walkYaw ?? 0));
-        // WASD move forward
-        await cdp.send("Input.dispatchKeyEvent", { type: "keyDown", code: "KeyW", key: "w" });
-        await sleep(500);
-        await cdp.send("Input.dispatchKeyEvent", { type: "keyUp", code: "KeyW", key: "w" });
+        // Face east along clear aisle and test WASD + wheel + click-to-walk
+        await cdp.eval(`window.__VERIFY_SCENE__.enterWalkMode([${snap.ox - 3.65}, 1.62, ${snap.oz - 3.15}], 1.57, -0.05)`);
+        await sleep(150);
+        const wStart = await cdp.eval("window.__VERIFY_SCENE__.getNavState()");
+        await cdp.send("Input.dispatchKeyEvent", { type: "keyDown", code: "KeyW", key: "w", windowsVirtualKeyCode: 87 });
+        await sleep(950);
+        await cdp.send("Input.dispatchKeyEvent", { type: "keyUp", code: "KeyW", key: "w", windowsVirtualKeyCode: 87 });
         await sleep(200);
         const wMove = await cdp.eval("window.__VERIFY_SCENE__.getNavState()");
-        const moveDist = Math.hypot(wMove.pos[0] - wLook.pos[0], wMove.pos[2] - wLook.pos[2]);
+        const moveDist = Math.hypot(wMove.pos[0] - wStart.pos[0], wMove.pos[2] - wStart.pos[2]);
+        // Wall collision check: try walking straight north into Michael's glass wall (z = -3.75)
+        await cdp.eval(`window.__VERIFY_SCENE__.enterWalkMode([${snap.ox - 3.65}, 1.62, ${snap.oz - 3.15}], Math.PI, -0.05)`);
+        await cdp.send("Input.dispatchKeyEvent", { type: "keyDown", code: "KeyW", key: "w", windowsVirtualKeyCode: 87 });
+        await sleep(600);
+        await cdp.send("Input.dispatchKeyEvent", { type: "keyUp", code: "KeyW", key: "w", windowsVirtualKeyCode: 87 });
+        await sleep(150);
+        const wWall = await cdp.eval("window.__VERIFY_SCENE__.getNavState()");
+        const stoppedByWall = (wWall.pos[2] - snap.oz) > -3.75;
         report.navigation.walkMode = {
-          pass: Boolean(entered && w0.walkMode && w0.pos[1] >= 1.45 && w0.pos[1] <= 1.80 && lookDelta > 0.08 && moveDist > 0.15),
+          pass: Boolean(entered && w0.walkMode && w0.pos[1] >= 1.45 && w0.pos[1] <= 1.80 && lookDelta > 0.08 && moveDist > 0.15 && stoppedByWall),
           eyeY: Number(w0.pos[1].toFixed(2)),
           lookDelta: Number(lookDelta.toFixed(3)),
           moveDist: Number(moveDist.toFixed(2)),
+          stoppedByWall,
         };
       }
 

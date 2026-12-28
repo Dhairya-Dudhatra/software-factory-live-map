@@ -160,14 +160,14 @@ function glassWall(axis, a0, a1, fixed, h = 2.35, door = null) {
       box(L, 0.08, 0.07, M.frame, mid, h, fixed, root, false);
       box(L, 0.1, 0.07, M.frame, mid, 0.06, fixed, root, false);
       for (let p = s0; p <= s1 + 0.01; p += 1.0) box(0.05, h, 0.07, M.frame, Math.min(p, s1), h / 2, fixed, root, false);
-      for (let k = 0; k < 9; k++) box(L - 0.04, 0.022, 0.05, M.blind, mid, h - 0.18 - k * 0.1, fixed + 0.05, root, false);
+      for (let k = 0; k < 6; k++) box(L - 0.04, 0.014, 0.035, M.blind, mid, h - 0.14 - k * 0.095, fixed + 0.04, root, false);
     } else {
       recBox(meta.glass, "glass-z-" + meta.glass.length, fixed, h / 2, mid, 0.10, h, L);
       box(0.03, gh, L, M.glass, fixed, 0.12 + gh / 2, mid, root, false);
       box(0.07, 0.08, L, M.frame, fixed, h, mid, root, false);
       box(0.07, 0.1, L, M.frame, fixed, 0.06, mid, root, false);
       for (let p = s0; p <= s1 + 0.01; p += 1.0) box(0.07, h, 0.05, M.frame, fixed, h / 2, Math.min(p, s1), root, false);
-      for (let k = 0; k < 9; k++) box(0.05, 0.022, L - 0.04, M.blind, fixed + 0.05, h - 0.18 - k * 0.1, mid, root, false);
+      for (let k = 0; k < 6; k++) box(0.035, 0.014, L - 0.04, M.blind, fixed + 0.04, h - 0.14 - k * 0.095, mid, root, false);
     }
   }
   if (door) {
@@ -299,19 +299,19 @@ glassWall("x", MO_L, MO_R, TOP_FRONT, 2.4, [-3.0, -2.15]);
 glassWall("z", -hD, TOP_FRONT, MO_R);
 windowOnBack(-3.25, 2.2);
 // Michael's desk (cherry), on window side; Michael sits behind it facing +Z
-box(1.9, 0.06, 0.85, M.cherry, -3.25, 0.75, -5.35);
-box(1.8, 0.66, 0.05, M.cherry, -3.25, 0.38, -5.72);
-box(0.45, 0.68, 0.78, M.cherry, -4.0, 0.35, -5.35);
-box(0.45, 0.68, 0.78, M.cherry, -2.5, 0.35, -5.35);
-monitor(root, -3.55, 0.78, -5.55, 0, 0.46);
-keyboard(root, -3.5, 0.78, -5.2);
-phone(root, -2.6, 0.78, -5.45);
+box(1.9, 0.06, 0.85, M.cherry, -3.25, 0.75, -4.98);
+box(1.8, 0.66, 0.05, M.cherry, -3.25, 0.38, -5.35);
+box(0.45, 0.68, 0.78, M.cherry, -4.0, 0.35, -4.98);
+box(0.45, 0.68, 0.78, M.cherry, -2.5, 0.35, -4.98);
+monitor(root, -3.55, 0.78, -5.18, 0, 0.46);
+keyboard(root, -3.5, 0.78, -4.83);
+phone(root, -2.6, 0.78, -5.08);
 // World's Best Boss mug
 const wbbTex = textTex(128, 64, (c) => { c.fillStyle = "#111"; c.fillRect(0, 0, 128, 64); c.fillStyle = "#fff"; c.font = "bold 17px sans-serif"; c.textAlign = "center"; c.fillText("WORLD'S", 64, 27); c.fillText("BEST BOSS", 64, 50); });
-const wbb = cyl(0.045, 0.04, 0.1, new THREE.MeshStandardMaterial({ map: wbbTex, roughness: 0.4 }), -2.95, 0.83, -5.12, root, 16);
-chair(-3.3, -5.95, 0, M.charcoal); // Michael's chair behind him (window side)
-chair(-3.75, -4.45, Math.PI, M.fabric); // guest chairs
-chair(-2.8, -4.45, Math.PI, M.fabric);
+const wbb = cyl(0.045, 0.04, 0.1, new THREE.MeshStandardMaterial({ map: wbbTex, roughness: 0.4 }), -2.95, 0.83, -4.75, root, 16);
+chair(-3.3, -5.52, 0, M.charcoal); // Michael's chair behind him (clear of north wall)
+chair(-3.75, -4.32, Math.PI, M.fabric); // guest chairs
+chair(-2.8, -4.32, Math.PI, M.fabric);
 // credenza on side wall
 box(0.5, 0.72, 1.5, M.cherry, -4.45, 0.36, -5.0);
 box(0.3, 0.25, 0.4, M.white, -4.45, 0.85, -5.3);
@@ -425,77 +425,79 @@ box(0.7, 0.12, 0.62, M.white, 0, 1.01, 0, copier);
 box(0.4, 0.05, 0.3, M.charcoal, 0.05, 1.09, 0, copier);
 
 // ---------------------------------------------------------------- sales clumps
-// Jim & Dwight clump. Jim top horizontal desk; lower pair: empty (left) | Dwight (right)
+// Jim & Dwight clump — clear 1.40m aisle in front of Michael's/Conference glass wall (z = -3.75)
 const JD = { x: -1.55 };
-// Jim's desk: horizontal, Jim sits on -Z side facing +Z (down toward Dwight)
-desk(JD.x, -2.25, Math.PI, 2.3, 0.8, { mug: "white", tray: true });
-chair(JD.x, -3.0, Math.PI, M.fabricBlue);
-// lower pair desks: vertical (long axis along Z). Dwight's desk on the right, Dwight sits on +X side facing -X.
+// Jim's desk: horizontal, Jim sits on -Z side (z = -2.35) facing +Z (down toward his monitor & Dwight)
+desk(JD.x, -1.65, Math.PI, 2.3, 0.8, { mug: "white", tray: true });
+chair(JD.x, -2.35, 0, M.fabricBlue); // backrest on -Z, sitter faces +Z
 function verticalDesk(x, z, sitterSide, opts = {}) {
   // sitterSide +1 => sitter on +X facing -X; -1 => sitter on -X facing +X
   const ry = sitterSide > 0 ? -Math.PI / 2 : Math.PI / 2;
   return desk(x, z, ry, 1.7, 0.8, opts);
 }
-verticalDesk(JD.x - 0.62, -0.85, -1, { monitor: true });   // empty sales desk (later Pam)
-verticalDesk(JD.x + 0.62, -0.85, +1, { mug: "white" });    // Dwight
-chair(JD.x - 1.38, -0.85, -Math.PI / 2, M.fabricBlue);     // empty seat
-chair(JD.x + 1.38, -0.85, Math.PI / 2, M.fabricBlue);      // Dwight's chair
+verticalDesk(JD.x - 0.62, -0.25, -1, { monitor: true });   // empty sales desk (later Pam)
+verticalDesk(JD.x + 0.62, -0.25, +1, { mug: "white" });    // Dwight
+chair(JD.x - 1.34, -0.25, Math.PI / 2, M.fabricBlue);      // empty seat facing +X
+chair(JD.x + 1.34, -0.25, -Math.PI / 2, M.fabricBlue);     // Dwight's chair facing -X
 // low dividers: between Jim's desk and lower pair, and between the lower pair
-partition(JD.x - 1.2, -1.78, JD.x + 1.2, -1.78, 0.5);
-partition(JD.x, -1.72, JD.x, 0.02, 0.42);
+partition(JD.x - 1.2, -1.18, JD.x + 1.2, -1.18, 0.46);
+partition(JD.x, -1.12, JD.x, 0.62, 0.40);
 // Dwight's bobblehead
-const bob = grp(JD.x + 0.62, 0.76, -0.2);
+const bob = grp(JD.x + 0.62, 0.76, 0.38);
 cyl(0.07, 0.08, 0.03, M.charcoal, 0, 0.015, 0, bob, 12);
 cyl(0.04, 0.05, 0.1, std(0xd8b25a), 0, 0.08, 0, bob, 10);
 const bh = new THREE.Mesh(new THREE.SphereGeometry(0.075, 14, 10), std(0xe8c39e)); bob.add(bh); bh.position.y = 0.2;
 
-// Phyllis & Stanley clump, to the right
+// Phyllis & Stanley clump, to the right of Jim & Dwight
 const PS = { x: 2.30 };
-desk(PS.x, -2.25, Math.PI, 2.3, 0.8, { monitor: true });  // Andy's desk (season 4+), empty
-chair(PS.x, -3.0, Math.PI, M.fabricBlue);
-verticalDesk(PS.x - 0.62, -0.85, -1, { mug: "red" });     // Phyllis (left) faces right
-verticalDesk(PS.x + 0.62, -0.85, +1, { mug: "white" });   // Stanley (right) faces left
-chair(PS.x - 1.38, -0.85, -Math.PI / 2, M.fabricBlue);
-chair(PS.x + 1.38, -0.85, Math.PI / 2, M.fabricBlue);
-partition(PS.x - 1.2, -1.78, PS.x + 1.2, -1.78, 0.5);
-partition(PS.x, -1.72, PS.x, 0.02, 0.42);
+desk(PS.x, -1.65, Math.PI, 2.3, 0.8, { monitor: true });  // Andy's desk (season 4+), empty
+chair(PS.x, -2.35, 0, M.fabricBlue);
+verticalDesk(PS.x - 0.62, -0.25, -1, { mug: "red" });     // Phyllis (left) sits at x=0.96 facing +X
+verticalDesk(PS.x + 0.62, -0.25, +1, { mug: "white" });   // Stanley (right) sits at x=3.64 facing -X
+chair(PS.x - 1.34, -0.25, Math.PI / 2, M.fabricBlue);     // Phyllis chair facing +X
+chair(PS.x + 1.34, -0.25, -Math.PI / 2, M.fabricBlue);    // Stanley chair facing -X
+partition(PS.x - 1.2, -1.18, PS.x + 1.2, -1.18, 0.46);
+partition(PS.x, -1.12, PS.x, 0.62, 0.40);
 
 // ---------------------------------------------------------------- accounting (bottom-left)
-// Angela top desk facing down (+Z), Kevin below facing up (-Z), Oscar right end facing left (-X)
-// half wall + file cabinets behind (toward front / left)
-desk(-5.55, 2.75, Math.PI, 1.8, 0.78, { mug: "white" });   // Angela sits at z ~ 2.1 facing +Z
-chair(-5.55, 2.08, Math.PI, M.fabricBlue);
-desk(-5.55, 3.95, 0, 1.8, 0.78, { mug: "red" });          // Kevin sits at z ~ 4.6 facing -Z
-chair(-5.55, 4.62, 0, M.fabricBlue);
-verticalDesk(-3.75, 3.35, +1, { mug: "white" });           // Oscar sits at x ~ -3.05 facing -X
-chair(-3.02, 3.35, Math.PI / 2, M.fabricBlue);
-partition(-6.5, 3.35, -4.6, 3.35, 0.36);
-// half wall along front of accounting with file cabinets
-solidWall("x", -hW, -4.35, 5.25, 1.15, 0.12, M.wall);
+// Canonical blueprint: horizontal half-wall separates Reception/Copier from Accounting (z = 1.45).
+// Angela top horizontal desk facing down (+Z), Kevin bottom horizontal desk facing up (-Z),
+// Oscar right vertical desk directly abutting Angela & Kevin's right end, facing left (-X).
+solidWall("x", -hW, -3.95, 1.45, 1.08, 0.12, M.wall);
+desk(-5.55, 2.75, Math.PI, 1.8, 0.78, { mug: "white" });   // Angela sits at (-5.55, 2.10) facing +Z
+chair(-5.55, 2.10, 0, M.fabricBlue);                       // backrest on -Z, sitter faces +Z
+desk(-5.55, 3.95, 0, 1.8, 0.78, { mug: "red" });           // Kevin sits at (-5.55, 4.60) facing -Z
+chair(-5.55, 4.60, Math.PI, M.fabricBlue);                 // backrest on +Z, sitter faces -Z
+verticalDesk(-4.22, 3.35, +1, { mug: "white" });           // Oscar sits at (-3.55, 3.35) facing -X
+chair(-3.55, 3.35, -Math.PI / 2, M.fabricBlue);            // backrest on +X, sitter faces -X
+partition(-6.45, 3.35, -4.65, 3.35, 0.36);
+// File cabinets along back/south wall of accounting (clear of Kevin's chair)
 for (const x of [-6.3, -5.55, -4.8]) {
-  box(0.68, 1.25, 0.5, M.cabinet, x, 0.625, 5.62);
-  for (let k = 0; k < 4; k++) box(0.6, 0.02, 0.01, M.charcoal, x, 0.2 + k * 0.29, 5.36, root, false);
-}
-solidWall("z", 1.75, 5.25, -4.35, 1.15, 0.1, M.wall);
-for (const z of [2.6, 3.35, 4.1]) {
-  box(0.42, 1.2, 0.66, M.cabinet, -4.1, 0.6, z);
-  for (let k = 0; k < 4; k++) box(0.01, 0.02, 0.58, M.charcoal, -3.88, 0.2 + k * 0.28, z, root, false);
+  box(0.68, 1.20, 0.48, M.cabinet, x, 0.60, 5.75);
+  for (let k = 0; k < 4; k++) box(0.6, 0.02, 0.01, M.charcoal, x, 0.2 + k * 0.28, 5.50, root, false);
 }
 
 // ---------------------------------------------------------------- Meredith & Creed (bottom)
-// Meredith pair: Meredith left facing right, Ryan opposite (background)
-verticalDesk(-1.75, 4.55, -1, { mug: "white" });
-verticalDesk(-0.55, 4.55, +1, {});
-chair(-2.5, 4.55, -Math.PI / 2, M.fabricBlue);
-chair(0.2, 4.55, Math.PI / 2, M.fabricBlue);
-partition(-1.15, 3.7, -1.15, 5.4, 0.42);
-// Creed pair: Creed left facing right, Devin opposite season 2
-verticalDesk(1.35, 4.55, -1, { mug: "white", papers: true });
-verticalDesk(2.55, 4.55, +1, {});
-chair(0.6, 4.55, -Math.PI / 2, M.fabricBlue);
-partition(1.95, 3.7, 1.95, 5.4, 0.42);
-// Creed stands beside his desk
-const CREED = { x: 0.62, z: 5.35 };
+// Meredith & Ryan pair: Meredith sits on left (-2.60, 4.35) facing +X toward Ryan's desk
+verticalDesk(-1.90, 4.35, -1, { mug: "white" });
+verticalDesk(-0.70, 4.35, +1, { monitor: true, papers: true });
+chair(-2.60, 4.35, Math.PI / 2, M.fabricBlue);             // Meredith chair facing +X
+chair(0.02, 4.35, -Math.PI / 2, M.fabricBlue);             // Ryan chair facing -X
+partition(-1.30, 3.50, -1.30, 5.20, 0.42);
+
+// Creed & Devin pair: Creed stands at (0.62, 4.35) facing +X toward his monitor & Devin's desk
+verticalDesk(1.35, 4.35, -1, { mug: "white", papers: true, tray: true });
+verticalDesk(2.55, 4.35, +1, { monitor: true, papers: true, mug: "white" });
+chair(0.62, 4.98, Math.PI / 2 + 0.3, M.fabricBlue);        // Creed's chair tucked beside him so he stands cleanly at his desk
+chair(3.26, 4.35, -Math.PI / 2, M.fabricBlue);             // Partner (Devin) chair across from Creed
+partition(1.95, 3.50, 1.95, 5.20, 0.42);
+// Crisp 3D red pen on Creed's desk papers (clean realistic red barrel + silver clip + tip)
+const penGrp = grp(1.12, 0.775, 4.58, 0.45);
+const penBody = cyl(0.008, 0.008, 0.16, M.red, 0, 0, 0, penGrp, 10);
+penBody.rotation.z = Math.PI / 2;
+const penTip = cyl(0.001, 0.008, 0.028, M.metal, 0.094, 0, 0, penGrp, 10);
+penTip.rotation.z = -Math.PI / 2;
+box(0.055, 0.005, 0.008, M.metal, -0.04, 0.01, 0, penGrp, false);
 
 // ---------------------------------------------------------------- kitchen & restrooms
 solidWall("x", 4.00, ANNEX_L, 0.55, 1.2, 0.1, M.wall);
@@ -525,7 +527,7 @@ box(0.04, 0.7, 1.0, M.oakDark, -hW + 0.03, 1.7, 2.6);
 plant(3.55, 2.75, 0.8);
 plant(-3.4, 5.7, 0.85);
 // Record Michael's cherry desk and Reception counter as desk colliders
-recBox(meta.desks, "desk-michael", -3.25, 0.39, -5.35, 1.9, 0.78, 0.85);
+recBox(meta.desks, "desk-michael", -3.25, 0.39, -4.98, 1.9, 0.78, 0.85);
 recBox(meta.desks, "desk-reception-curve", RC.x + 0.78, 0.52, RC.z, 0.72, 1.05, 2.2);
 // Collect all monitor world positions
 root.updateMatrixWorld(true);

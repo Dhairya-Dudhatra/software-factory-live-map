@@ -1,15 +1,17 @@
-import { handoffsBetween, handoffById } from "./factory-flow-data.js?v=34";
-import { escapeHtml } from "./factory-inspector.js?v=34";
-import { OFFICE_CAST } from "./office-cast.js?v=34";
-import { personFor, plainStatus, plainHandoff, plainNode, builderStatus } from "./floor-copy.js?v=34";
+import { handoffsBetween, handoffById } from "./factory-flow-data.js?v=35";
+import { escapeHtml } from "./factory-inspector.js?v=35";
+import { OFFICE_CAST } from "./office-cast.js?v=35";
+import { personFor, plainStatus, plainHandoff, plainNode, builderStatus } from "./floor-copy.js?v=35";
 import * as THREE from "https://esm.sh/three@0.170.0";
 import { OrbitControls } from "https://esm.sh/three@0.170.0/examples/jsm/controls/OrbitControls.js";
-import { installCameraNavigation } from "./camera-navigation.js?v=34";
-import { buildNewYorkHQ, createChartTexture } from "./new-york-hq.js?v=34";
-import { IdleDwightController } from "./idle-dwight.js?v=34";
-import { buildBlueprintScranton } from "./blueprint-scranton.js?v=34";
-import { installVerifyHook } from "./verify-hook.js?v=34";
-import { AmbientCoworkers } from "./ambient-coworkers.js?v=34";
+import { installCameraNavigation } from "./camera-navigation.js?v=35";
+import { buildNewYorkHQ, createChartTexture } from "./new-york-hq.js?v=35";
+import { IdleDwightController } from "./idle-dwight.js?v=35";
+import { buildBlueprintScranton } from "./blueprint-scranton.js?v=35";
+import { installVerifyHook } from "./verify-hook.js?v=35";
+import { installWalkMode } from "./walk-mode.js?v=35";
+import { WorkFlow3D } from "./work-flow-3d.js?v=35";
+import { AmbientCoworkers } from "./ambient-coworkers.js?v=35";
 import { GLTFLoader } from "https://esm.sh/three@0.170.0/examples/jsm/loaders/GLTFLoader.js";
 
 /* ============================================================================
@@ -644,8 +646,11 @@ export class OrbitalStudio3D {
     this._positionCoreCast();
     this._rebuildArcs();
     this._bindEvents();
+    this._flowV35 = new WorkFlow3D(this);
     this._initCameraNavigation();
+    installWalkMode(this);
     installVerifyHook(this, THREE);
+    this._rebuildArcs();
     this._animate();
   }
 
@@ -1007,9 +1012,9 @@ export class OrbitalStudio3D {
       // David Wallace — New York Corporate HQ
       cosPos: new THREE.Vector3(ny.x + ny.davidX, ny.y + 0.035, ny.z + ny.davidZ),
       // Michael Scott — Back-left glass-walled Regional Manager's Office (along X = -halfW)
-      elPos: new THREE.Vector3(-halfW + 3.60, 0, -halfD + 0.38),
+      elPos: new THREE.Vector3(-halfW + 3.60, 0, -halfD + 0.78),
       // Creed Bratton — standing beside his desk in the bottom Creed pair (blueprint)
-      prrPos: new THREE.Vector3(-halfW + 7.52, 0, -halfD + 11.65),
+      prrPos: new THREE.Vector3(-halfW + 7.52, 0, -halfD + 10.65),
     };
 
     const warmPositions = [
@@ -2370,7 +2375,7 @@ export class OrbitalStudio3D {
     this.prrRig = this._mount3DCharacter({
       modelUrl: "./assets/models/creed-bratton.glb?v=27",
       targetHeight: 1.78,
-      yaw: 0.28,
+      yaw: Math.PI / 2,
       contactRadius: 0.46,
       hitboxRadius: 0.42,
     });
@@ -2395,7 +2400,7 @@ export class OrbitalStudio3D {
     this.elRig.group.position.copy(elPos);
     // Michael sits on the window side of his top-wall office, facing his door and the bullpen (+Z).
     this.elRig.group.rotation.y = 0;
-    this.prrRig.group.rotation.y = 0.9;
+    this.prrRig.group.rotation.y = 0;
     this.prrRig.group.position.copy(prrPos);
 
     const cosSt = this.stations.get("bot:2639a317");
@@ -2537,71 +2542,8 @@ export class OrbitalStudio3D {
 
   _rebuildArcs() {
     this._clearArcs();
-    const { cosPos, elPos, prrPos } = this.coreAnchors;
-    if (!cosPos || !elPos || !prrPos) return;
-
-    const floorY = 0.035;
-    const ny = this.nyLayout;
-    const pCos = new THREE.Vector3(ny.x - ny.W / 2 - 0.12, ny.y + 0.10, ny.z + ny.D / 2 + 0.12);
-    const pEl = new THREE.Vector3(elPos.x + 1.65, floorY, elPos.z + 0.15);
-    const pPrr = new THREE.Vector3(prrPos.x - 0.55, floorY, prrPos.z + 1.35);
-
-    const cosElIds = handoffsBetween("COS", "EL").map((h) => (typeof h === "string" ? h : h.id));
-    const elPrrIds = handoffsBetween("EL", "PRR").map((h) => (typeof h === "string" ? h : h.id));
-    const cosPrrIds = handoffsBetween("COS", "PRR").map((h) => (typeof h === "string" ? h : h.id));
-    const elCloudIds = handoffsBetween("EL", "CLOUD").map((h) => (typeof h === "string" ? h : h.id));
-
-    const corporate = this._addWorkflowArc({
-      id: "cos-el",
-      from: pCos,
-      to: new THREE.Vector3(-this.roomW / 2 + 3.6, 2.45, -this.roomD / 2 + 2.55),
-      liftY: 0.04,
-      handoffIds: cosElIds,
-      primaryHandoff: cosElIds[0],
-      fromName: "David Wallace",
-      toName: "Michael Scott",
-      speed: 0.15,
-      orbCount: 1,
-    });
-
-    this._addWorkflowArc({
-      id: "el-prr",
-      from: pEl,
-      to: pPrr,
-      liftY: 0.04,
-      handoffIds: elPrrIds,
-      primaryHandoff: elPrrIds[0],
-      fromName: "Michael Scott",
-      toName: "Creed Bratton",
-      speed: 0.13,
-      orbCount: 1,
-    });
-
-    // Preserve access to David's other handoffs through the same corporate link.
-    corporate.handoffIds = [...new Set([...cosElIds, ...cosPrrIds])];
-    if (corporate.hitMesh) corporate.hitMesh.userData.choices = corporate.handoffIds;
-    this._styleCorporateArc(corporate);
-    this._styleReviewArc(this.arcs.find((a) => a.id === "el-prr"));
-
-    // Subtle floor lines from Michael's office to active Dwight bullpen bays
-    for (const c of this.cloudEntries) {
-      const pDwight = new THREE.Vector3(c.group.position.x, floorY, c.group.position.z);
-      this._addWorkflowArc({
-        id: `el-cloud-${c.id}`,
-        from: pEl,
-        to: pDwight,
-        liftY: 0.03,
-        handoffIds: elCloudIds,
-        primaryHandoff: elCloudIds[0],
-        fromName: "Michael Scott",
-        toName: "Dwight Schrute",
-        speed: 0.17,
-        orbCount: 1,
-      });
-    }
-
-    if (this.focusedHandoffId) {
-      this._applyArcHighlight();
+    if (this._flowV35) {
+      this._flowV35.rebuild(this.lastFeed || null);
     }
   }
 
@@ -2627,6 +2569,8 @@ export class OrbitalStudio3D {
     }
 
     // Sync cloud agents (Dwight Schrutes) & dynamically expand bullpen if N > 4
+    this.lastFeed = feed;
+    if (this._flowV35) this._flowV35.rebuild(feed);
     const agents = Array.isArray(feed.cloud_agents) ? feed.cloud_agents : [];
     const neededTier = this._computeTierForCount(agents.length);
     const layoutChanged = neededTier !== this.layoutTier;
@@ -2940,7 +2884,8 @@ export class OrbitalStudio3D {
     const dt = Math.min(this.clock.getDelta(), 0.25);
     const t = this.clock.elapsedTime;
 
-    this._updateCameraNavigation(dt);
+    if (this._walkMode) { this._updateWalkMode?.(dt); } else { this._updateCameraNavigation(dt); }
+    if (this._flowV35) this._flowV35.update(dt, this.camera);
 
     for (const a of this.arcs) {
       for (const orb of a.orbs) {

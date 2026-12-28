@@ -8,16 +8,16 @@
   <title>The Office · Software Factory</title>
   <link rel="preconnect" href="https://obs1hq0fcjizqfpk.public.blob.vercel-storage.com" crossorigin>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
-  <link rel="stylesheet" href="./styles.css?v=34">
-  <link rel="stylesheet" href="./factory-flow.css?v=34">
-  <link rel="modulepreload" href="./studio3d.js?v=34">
-  <link rel="modulepreload" href="./idle-dwight.js?v=34">
-  <link rel="modulepreload" href="./office-cast.js?v=34">
-  <link rel="modulepreload" href="./office-banter.js?v=34">
-  <link rel="modulepreload" href="./factory-flow-data.js?v=34">
-  <link rel="modulepreload" href="./factory-inspector.js?v=34">
-  <link rel="modulepreload" href="./feed.js?v=34">
-  <link rel="modulepreload" href="./floor-copy.js?v=34">
+  <link rel="stylesheet" href="./styles.css?v=35">
+  <link rel="stylesheet" href="./factory-flow.css?v=35">
+  <link rel="modulepreload" href="./studio3d.js?v=35">
+  <link rel="modulepreload" href="./idle-dwight.js?v=35">
+  <link rel="modulepreload" href="./office-cast.js?v=35">
+  <link rel="modulepreload" href="./office-banter.js?v=35">
+  <link rel="modulepreload" href="./factory-flow-data.js?v=35">
+  <link rel="modulepreload" href="./factory-inspector.js?v=35">
+  <link rel="modulepreload" href="./feed.js?v=35">
+  <link rel="modulepreload" href="./floor-copy.js?v=35">
   <link rel="preconnect" href="https://esm.sh" crossorigin>
   <link rel="modulepreload" href="https://esm.sh/three@0.170.0">
 </head>
@@ -71,7 +71,9 @@
     </div>
   </div>
 
+  <div id="walkHintBar" class="walk-hint-bar" role="status" hidden>Drag to look · Click floor to walk · Scroll or WASD to move · <span>Esc</span> for Overview</div>
   <div id="cameraControls" class="camera-controls" role="group" aria-label="Camera controls" title="Drag to pan · Shift-drag, Alt-drag, or Right-drag to rotate · Scroll to zoom toward cursor">
+    <button type="button" class="camera-walk-btn" data-camera-view="walk" aria-pressed="false" title="Walk Inside Scranton at eye level — Drag to look, click floor to walk, scroll or WASD to move">Walk Inside</button>
     <button type="button" data-camera-view="overview" aria-pressed="true" title="Overview (1, 0 or R) — Drag to move, right-drag or Option/Alt-drag to rotate, scroll to zoom">Overview</button>
     <button type="button" data-camera-view="scranton" aria-pressed="false" title="Scranton (2) — Drag to move, right-drag or Option/Alt-drag to rotate, scroll to zoom">Scranton</button>
     <button type="button" data-camera-view="newyork" aria-pressed="false" title="New York (3) — Drag to move, right-drag or Option/Alt-drag to rotate, scroll to zoom">New York</button>
@@ -102,7 +104,7 @@
     <div id="scheduleBody" class="schedule-body"></div>
   </aside>
 
-  <script defer src="./config.js?v=34"></script>
-  <script type="module" src="./app.js?v=34"></script>
+  <script defer src="./config.js?v=35"></script>
+  <script type="module" src="./app.js?v=35"></script>
 </body>
 </html>
