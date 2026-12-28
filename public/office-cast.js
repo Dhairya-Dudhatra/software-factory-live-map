@@ -30,7 +30,7 @@ export const OFFICE_CAST = {
 };
 
 export function getCastFor(type, id) {
-  if (type === "cloud") return OFFICE_CAST.cloud;
+  if (type === "cloud" || type === "idle") return OFFICE_CAST.cloud;
   return OFFICE_CAST[id] || OFFICE_CAST.cloud;
 }
 
@@ -81,10 +81,22 @@ const BANTER = {
     ["I'm faster than 80% of this office. The other 20% haven't noticed me yet.", "running"],
     ["There are {cloudCount} Dwights on this floor. Finally, a reasonable workforce.", "many"],
   ],
+  idle_karate: [
+    ["HI-YAH! No tickets? Then I defend prod from imaginary bugs."],
+    ["Black belt in Goju-Ryu... and zero backlog."],
+    ["Today's opponent: imaginary scope creep. Spoiler: I win."],
+  ],
+  idle_parkour: [
+    ["PARKOUR! Shortest path between two empty sprints."],
+    ["Hardcore parkour! Waiting for Michael to assign a ticket."],
+    ["Point A to Point B, as creatively as possible — zero tickets in between."],
+  ],
 };
 
-export function pickBanter(type, id, feed, history = []) {
-  const castKey = type === "cloud" ? "cloud" : (BANTER[id] ? id : "cloud");
+export function pickBanter(type, id, feed, history = [], extra = null) {
+  const castKey = type === "idle"
+    ? (extra?.idleMode === "parkour" ? "idle_parkour" : "idle_karate")
+    : type === "cloud" ? "cloud" : (BANTER[id] ? id : "cloud");
   const clouds = feed?.cloud_agents || [];
   const isPr = (a) => a && (a.status === "pr_open" || a.pr_status === "open");
   const cloudCount = clouds.length;

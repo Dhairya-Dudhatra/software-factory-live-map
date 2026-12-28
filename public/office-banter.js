@@ -1,4 +1,4 @@
-import { getCastFor, pickBanter } from "./office-cast.js?v=30";
+import { getCastFor, pickBanter } from "./office-cast.js?v=31";
 
 const SHOW_MS = 5200;
 const FADE_MS = 280;
@@ -100,7 +100,7 @@ export function createOfficeBanter(studio, getFeed) {
     const st = studio.stations.get(key);
     if (!st) return false;
     if (!histories.has(key)) histories.set(key, []);
-    const line = pickBanter(st.type, st.id, feed, histories.get(key));
+    const line = pickBanter(st.type, st.id, feed, histories.get(key), { idleMode: studio.idleDwight?.getMode?.() });
     if (!line) return false;
     const cast = getCastFor(st.type, st.id);
     speaker.textContent = cast.character;

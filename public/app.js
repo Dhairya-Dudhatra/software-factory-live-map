@@ -1,11 +1,11 @@
-import { ownerLinks, mergeOwnerFeed, isOwner } from "./owner.js?v=30";
-import { escapeHtml as esc } from "./factory-inspector.js?v=30";
-import { fetchFeed, feedSignature, formatLivePtClock, pacificDateKey, startPolling, updateLiveClock } from "./feed.js?v=30";
-import { getCastFor } from "./office-cast.js?v=30";
+import { ownerLinks, mergeOwnerFeed, isOwner } from "./owner.js?v=31";
+import { escapeHtml as esc } from "./factory-inspector.js?v=31";
+import { fetchFeed, feedSignature, formatLivePtClock, pacificDateKey, startPolling, updateLiveClock } from "./feed.js?v=31";
+import { getCastFor } from "./office-cast.js?v=31";
 import {
   PEOPLE, personFor, plainNode, plainHandoff, plainText, plainTask, plainWorkTitle,
   plainStatus, plainRoutine, builderStatus, FLOOR_HANDOFF_ORDER, FLOOR_EXTRA_HANDOFFS,
-} from "./floor-copy.js?v=30";
+} from "./floor-copy.js?v=31";
 
 let OrbitalStudio3D;
 let createOfficeBanter;
@@ -15,11 +15,11 @@ let renderFactoryFlow;
 
 const isFloor = document.body.dataset.page === "floor";
 const [studio, data, inspector, flow, banterModule] = await Promise.all([
-  isFloor ? import("./studio3d.js?v=30") : null,
-  import("./factory-flow-data.js?v=30"),
-  import("./factory-inspector.js?v=30"),
-  isFloor ? null : import("./factory-flow.js?v=30"),
-  isFloor ? import("./office-banter.js?v=30") : null,
+  isFloor ? import("./studio3d.js?v=31") : null,
+  import("./factory-flow-data.js?v=31"),
+  import("./factory-inspector.js?v=31"),
+  isFloor ? null : import("./factory-flow.js?v=31"),
+  isFloor ? import("./office-banter.js?v=31") : null,
 ]);
 if (studio) ({ OrbitalStudio3D } = studio);
 ({ strip, handoffById, nodeById } = data);
@@ -251,6 +251,23 @@ function renderFloorInspector(type, id) {
         (card.dataset.openId === id && bodyEl.querySelector(".paused-routines")?.open ? "open" : "") + '>' +
         '<summary>Paused for now (' + paused.length + ')</summary><ul class="routine-list">' +
         paused.map(routineHtml).join("") + '</ul></details>' : '') + '</section>';
+  } else if (type === "idle") {
+    const drill = studio3d?.idleDwight?.getStatusText?.() || "Standby · Karate Drill";
+    const isParkour = studio3d?.idleDwight?.getMode?.() === "parkour";
+    titleEl.textContent = cast.character;
+    subEl.textContent = drill;
+    bodyEl.innerHTML = personIntro(person, cast, "") +
+      '<section class="work-section"><div class="work-section-head"><h2>What they&rsquo;re doing now</h2>' +
+      '<span class="work-badge work-idle"><i aria-hidden="true"></i>Standby</span></div>' +
+      '<div class="work-cloud"><h3>' + esc(isParkour ? "Hardcore Parkour in the Bullpen" : "Goju-Ryu Karate vs. the Backlog") + '</h3>' +
+      '<p>' + esc(isParkour
+        ? "Zero active cloud agents right now, so Dwight is running obstacle vaults over the bullpen coffee table and Dunder Mifflin paper boxes while waiting for Michael to assign the next ticket."
+        : "Zero active cloud agents right now, so Dwight is sharpening his Goju-Ryu kata in the open bullpen floor while waiting for Michael to assign the next ticket.") +
+      '</p></div></section>' +
+      personHandoffs(person) +
+      '<section class="work-section"><div class="work-section-head"><h2>Their daily rhythm</h2>' +
+      '<button type="button" class="work-text-button" data-open-schedule>See the full day →</button></div>' +
+      '<p class="person-rhythm">The moment Michael assigns a cloud agent task, Dwight clears the floor and steps straight back to his bullpen desk to build.</p></section>';
   } else {
     const ca = cloudById.get(id);
     if (!ca) return false;

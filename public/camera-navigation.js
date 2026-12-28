@@ -61,6 +61,7 @@ export function installCameraNavigation(Studio, THREE) {
       if (key === "bot:2639a317") return this.cosRig;
       if (key === "bot:7f85b4f3") return this.elRig;
       if (key === "bot:b108bc00") return this.prrRig;
+      if (key === "idle:dwight-standby") return this.idleDwight?.getRig() || null;
       return this.cloudEntries.find((e) => "cloud:" + e.id === key)?.rig || null;
     },
 

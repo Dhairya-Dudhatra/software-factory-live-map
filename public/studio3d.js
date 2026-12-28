@@ -1,11 +1,12 @@
-import { handoffsBetween, handoffById } from "./factory-flow-data.js?v=30";
-import { escapeHtml } from "./factory-inspector.js?v=30";
-import { OFFICE_CAST } from "./office-cast.js?v=30";
-import { personFor, plainStatus, plainHandoff, plainNode, builderStatus } from "./floor-copy.js?v=30";
+import { handoffsBetween, handoffById } from "./factory-flow-data.js?v=31";
+import { escapeHtml } from "./factory-inspector.js?v=31";
+import { OFFICE_CAST } from "./office-cast.js?v=31";
+import { personFor, plainStatus, plainHandoff, plainNode, builderStatus } from "./floor-copy.js?v=31";
 import * as THREE from "https://esm.sh/three@0.170.0";
 import { OrbitControls } from "https://esm.sh/three@0.170.0/examples/jsm/controls/OrbitControls.js";
-import { installCameraNavigation } from "./camera-navigation.js?v=30";
-import { buildNewYorkHQ, createChartTexture } from "./new-york-hq.js?v=30";
+import { installCameraNavigation } from "./camera-navigation.js?v=31";
+import { buildNewYorkHQ, createChartTexture } from "./new-york-hq.js?v=31";
+import { IdleDwightController } from "./idle-dwight.js?v=31";
 import { GLTFLoader } from "https://esm.sh/three@0.170.0/examples/jsm/loaders/GLTFLoader.js";
 
 /* ============================================================================
@@ -625,6 +626,13 @@ export class OrbitalStudio3D {
 
     this.arcGroup = new THREE.Group();
     this.root.add(this.arcGroup);
+
+    this.idleDwight = new IdleDwightController({
+      THREE,
+      studio: this,
+      anchorPos: new THREE.Vector3(1.85, 0, 4.45),
+    });
+    this.root.add(this.idleDwight.root);
 
     this._applyLayoutTier(0, true);
     this._buildCoreCast();
@@ -2677,6 +2685,46 @@ export class OrbitalStudio3D {
         rig,
       });
     });
+
+    this._setIdleDwightActive(agents.length === 0);
+  }
+
+  _setIdleDwightActive(active) {
+    if (!this.idleDwight) return;
+    const key = "idle:dwight-standby";
+    this.idleDwight.setActive(active);
+    if (active) {
+      if (!this.stations.has(key)) {
+        const pos = this.idleDwight.getLabelWorldPos(new THREE.Vector3());
+        this._registerStation(
+          "dwight-standby",
+          "idle",
+          "Dwight Schrute",
+          this.idleDwight.getStatusText(),
+          this.idleDwight.root,
+          pos,
+          "#d97706"
+        );
+      }
+      if (this.idleDwight.hitbox && !this.pickables.includes(this.idleDwight.hitbox)) {
+        this.pickables.push(this.idleDwight.hitbox);
+      }
+    } else {
+      const st = this.stations.get(key);
+      if (st) {
+        st.el.remove();
+        if (st.leaderEl) st.leaderEl.remove();
+        this._labelObserver.unobserve(st.el);
+        this.stations.delete(key);
+      }
+      if (this.idleDwight.hitbox) {
+        const idx = this.pickables.indexOf(this.idleDwight.hitbox);
+        if (idx >= 0) this.pickables.splice(idx, 1);
+      }
+      if (this._focusedCharacter === key) {
+        this._focusedCharacter = null;
+      }
+    }
   }
 
   /* ============================================================================
@@ -2762,7 +2810,7 @@ export class OrbitalStudio3D {
         if (this.tooltipEl) this.tooltipEl.hidden = true;
       }
       if (ev.pointerType !== "touch") {
-        const key = hit && (hit.userData.pickType === "bot" || hit.userData.pickType === "cloud")
+        const key = hit && (hit.userData.pickType === "bot" || hit.userData.pickType === "cloud" || hit.userData.pickType === "idle")
           ? hit.userData.pickType + ":" + hit.userData.pickId : null;
         this._setHoveredCharacter(key);
       }
@@ -2876,6 +2924,20 @@ export class OrbitalStudio3D {
       }
     }
 
+    if (this.idleDwight?.active) {
+      this.idleDwight.update(dt);
+      const st = this.stations.get("idle:dwight-standby");
+      if (st) {
+        this.idleDwight.getLabelWorldPos(st.labelWorldPos);
+        const nextStatus = this.idleDwight.getStatusText();
+        if (st.statusText !== nextStatus) {
+          st.statusText = nextStatus;
+          const sub = st.el.querySelector(".st-status");
+          if (sub) sub.textContent = nextStatus;
+          st._sizeDirty = true;
+        }
+      }
+    }
     this._updateCutaways(dt);
     this._updateLocationLabels();
     this._updateLabels();
