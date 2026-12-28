@@ -1,11 +1,11 @@
-import { ownerLinks, mergeOwnerFeed, isOwner } from "./owner.js?v=29";
-import { escapeHtml as esc } from "./factory-inspector.js?v=29";
-import { fetchFeed, feedSignature, formatLivePtClock, pacificDateKey, startPolling, updateLiveClock } from "./feed.js?v=29";
-import { getCastFor } from "./office-cast.js?v=29";
+import { ownerLinks, mergeOwnerFeed, isOwner } from "./owner.js?v=30";
+import { escapeHtml as esc } from "./factory-inspector.js?v=30";
+import { fetchFeed, feedSignature, formatLivePtClock, pacificDateKey, startPolling, updateLiveClock } from "./feed.js?v=30";
+import { getCastFor } from "./office-cast.js?v=30";
 import {
   PEOPLE, personFor, plainNode, plainHandoff, plainText, plainTask, plainWorkTitle,
   plainStatus, plainRoutine, builderStatus, FLOOR_HANDOFF_ORDER, FLOOR_EXTRA_HANDOFFS,
-} from "./floor-copy.js?v=29";
+} from "./floor-copy.js?v=30";
 
 let OrbitalStudio3D;
 let createOfficeBanter;
@@ -15,11 +15,11 @@ let renderFactoryFlow;
 
 const isFloor = document.body.dataset.page === "floor";
 const [studio, data, inspector, flow, banterModule] = await Promise.all([
-  isFloor ? import("./studio3d.js?v=29") : null,
-  import("./factory-flow-data.js?v=29"),
-  import("./factory-inspector.js?v=29"),
-  isFloor ? null : import("./factory-flow.js?v=29"),
-  isFloor ? import("./office-banter.js?v=29") : null,
+  isFloor ? import("./studio3d.js?v=30") : null,
+  import("./factory-flow-data.js?v=30"),
+  import("./factory-inspector.js?v=30"),
+  isFloor ? null : import("./factory-flow.js?v=30"),
+  isFloor ? import("./office-banter.js?v=30") : null,
 ]);
 if (studio) ({ OrbitalStudio3D } = studio);
 ({ strip, handoffById, nodeById } = data);
