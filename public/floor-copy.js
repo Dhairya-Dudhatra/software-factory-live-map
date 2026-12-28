@@ -298,3 +298,50 @@ export function plainTask(agent) {
     if (/\b(test\w*|eval\w*|verify|verification|review|audit)\b/.test(low)) return "Check that the product works correctly";
     if (/\b(frontend|ui|render\w*|screen\w*)\b/.test(low)) return "Improve what people see on screen";
     if (/\b(cache\w*|caching|latency|performance|throughput|optimi[sz]\w*)\b/.test(low)) return "Make the product faster";
+    if (/\b(fix\w*|bug\w*|error\w*|regression\w*|fail\w*)\b/.test(low)) return "Fix a problem in the product";
+    if (/\b(database|sql|migrat\w*|storage|store)\b/.test(low)) return "Improve how information is saved";
+    if (/\b(logging|logs|telemetry|metrics)\b/.test(low)) return "Improve how the team tracks activity";
+    if (/\b(api\w*|sync\w*|webhook\w*|integrat\w*|mcp|endpoint\w*)\b/.test(low)) return "Improve how parts of the product connect";
+    return "Improve the product";
+  }
+  if (/\b[A-Z]{2,}\b|[./\\{}<>]|\b[a-z]+[A-Z]\w*/.test(cleaned)) return "Improve the product";
+  return cleaned;
+}
+
+export function plainWorkTitle(work, fallback = "") {
+  const raw = String(work?.title || "");
+  if (!raw) return fallback;
+  if (Object.hasOwn(EXACT, raw) || Object.hasOwn(EXACT, raw.replace(/\.$/, "")) || activity(raw)) return plainText(raw, fallback);
+  return plainTask({ title: raw });
+}
+
+export function plainRoutine(r) {
+  const known = ROUTINES[r.name];
+  let when = String(r.schedule_label || "");
+  if (r.trigger_type === "event") {
+    if (/PR|pull request/i.test(when) || r.name === "Review new pull requests") when = "Whenever new or updated work is submitted";
+    else if (/CI/.test(when)) when = "Whenever automatic checks finish";
+    else if (/message/i.test(when)) when = "When a new message arrives";
+    else if (/email/i.test(when)) when = "When a new email arrives";
+    else if (/request/i.test(when)) when = "When someone asks";
+    else when = "Whenever something new needs attention";
+  } else {
+    when = plainText(when)
+      .replace(/\s*\(California time\)/g, "")
+      .replace(/\s+California time/g, "")
+      .replace(/\bmin\b/g, "minutes")
+      .replace(/^(Weekdays|Weekends|Daily|Monthly|Sundays|Mondays|Tuesdays|Wednesdays|Thursdays|Fridays|Saturdays)\s+(?=\d)/, "$1 at ");
+  }
+  return {
+    name: known?.[0] || plainText(r.name, "Team check-in"),
+    summary: known?.[1] || plainText(r.summary),
+    when,
+  };
+}
+
+export function builderStatus(agent) {
+  if (agent.status === "running") return "Building";
+  if (agent.status === "error") return "Needs help";
+  if (agent.status === "pr_open" || agent.pr_status === "open") return "Ready for review";
+  return "Working";
+}
