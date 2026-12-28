@@ -15,7 +15,7 @@ let renderFactoryFlow;
 
 const isFloor = document.body.dataset.page === "floor";
 const [studio, data, inspector, flow, banterModule] = await Promise.all([
-  isFloor ? import("./studio3d.js?v=24") : null,
+  isFloor ? import("./studio3d.js?v=25") : null,
   import("./factory-flow-data.js?v=24"),
   import("./factory-inspector.js?v=24"),
   isFloor ? null : import("./factory-flow.js?v=24"),
@@ -427,6 +427,10 @@ function openInspector(type, id, choices) {
   card.dataset.openType = type;
   card.dataset.openId = id;
   card.classList.add("open");
+  if (studio3d) {
+    studio3d.focusCharacterFace(type + ":" + id);
+    studio3d._syncInspectorSelection();
+  }
 }
 
 function renderAll() {

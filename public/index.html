@@ -8,9 +8,9 @@
   <title>The Office · Software Factory</title>
   <link rel="preconnect" href="https://obs1hq0fcjizqfpk.public.blob.vercel-storage.com" crossorigin>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
-  <link rel="stylesheet" href="./styles.css?v=24">
+  <link rel="stylesheet" href="./styles.css?v=25">
   <link rel="stylesheet" href="./factory-flow.css?v=24">
-  <link rel="modulepreload" href="./studio3d.js?v=24">
+  <link rel="modulepreload" href="./studio3d.js?v=25">
   <link rel="modulepreload" href="./office-cast.js?v=24">
   <link rel="modulepreload" href="./office-banter.js?v=24">
   <link rel="modulepreload" href="./factory-flow-data.js?v=24">
@@ -70,6 +70,15 @@
     </div>
   </div>
 
+  <div id="cameraControls" class="camera-controls" role="group" aria-label="Camera controls" title="Drag to orbit 360° · Right-drag or Shift-drag to pan · Scroll to zoom toward the pointer">
+    <button type="button" data-camera-view="overview" aria-pressed="true" title="Overview (1, 0 or R) — Drag to orbit 360°, right-drag or Shift-drag to pan, scroll to zoom">Overview</button>
+    <button type="button" data-camera-view="scranton" aria-pressed="false" title="Scranton (2) — Drag to orbit 360°, right-drag or Shift-drag to pan, scroll to zoom">Scranton</button>
+    <button type="button" data-camera-view="newyork" aria-pressed="false" title="New York (3) — Drag to orbit 360°, right-drag or Shift-drag to pan, scroll to zoom">New York</button>
+    <span class="camera-controls-divider" aria-hidden="true"></span>
+    <button type="button" class="camera-zoom" data-camera-zoom="1" aria-label="Zoom in" title="Zoom in (+) — Scroll to zoom toward the pointer">+</button>
+    <button type="button" class="camera-zoom" data-camera-zoom="-1" aria-label="Zoom out" title="Zoom out (−) — Scroll to zoom toward the pointer">−</button>
+  </div>
+
   <aside id="inspectorCard" class="inspector-card" aria-label="About this team member">
     <div class="insp-head">
       <div>
@@ -93,6 +102,6 @@
   </aside>
 
   <script defer src="./config.js?v=24"></script>
-  <script type="module" src="./app.js?v=24"></script>
+  <script type="module" src="./app.js?v=25"></script>
 </body>
 </html>

@@ -4,6 +4,7 @@ import { OFFICE_CAST } from "./office-cast.js?v=24";
 import { personFor, plainStatus, plainHandoff, plainNode, builderStatus } from "./floor-copy.js?v=24";
 import * as THREE from "https://esm.sh/three@0.170.0";
 import { OrbitControls } from "https://esm.sh/three@0.170.0/examples/jsm/controls/OrbitControls.js";
+import { installCameraNavigation } from "./camera-navigation.js?v=25";
 import { buildNewYorkHQ, createChartTexture } from "./new-york-hq.js?v=24";
 import { GLTFLoader } from "https://esm.sh/three@0.170.0/examples/jsm/loaders/GLTFLoader.js";
 
@@ -382,7 +383,12 @@ function batchStaticGroup(group) {
   group.updateMatrixWorld(true);
   const inverse = new THREE.Matrix4().copy(group.matrixWorld).invert();
   const buckets = new Map();
-  group.traverse((obj) => {
+  const visit = (obj) => {
+    if (obj !== group && obj.name.startsWith("cutaway-")) return;
+    collect(obj);
+    for (const child of obj.children) visit(child);
+  };
+  const collect = (obj) => {
     if (!obj.isMesh || obj.isSkinnedMesh || Array.isArray(obj.material)) return;
     const material = obj.material;
     const geometry = obj.geometry;
@@ -391,7 +397,8 @@ function batchStaticGroup(group) {
     const key = material.uuid + ":" + obj.castShadow + ":" + obj.receiveShadow + ":" + obj.renderOrder;
     if (!buckets.has(key)) buckets.set(key, []);
     buckets.get(key).push(obj);
-  });
+  };
+  visit(group);
 
   const p = new THREE.Vector3();
   const n = new THREE.Vector3();
@@ -547,6 +554,7 @@ export class OrbitalStudio3D {
     this._positionCoreCast();
     this._rebuildArcs();
     this._bindEvents();
+    this._initCameraNavigation();
     this._animate();
   }
 
@@ -579,19 +587,22 @@ export class OrbitalStudio3D {
     }
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
-    this.controls.enableDamping = true;
-    this.controls.dampingFactor = 0.06;
-    this.controls.enablePan = true;
-    this.controls.screenSpacePanning = true;
-    this.controls.minDistance = 2.0;
-    this.controls.maxDistance = 36.0;
-    this.controls.minPolarAngle = 0.18;
-    this.controls.maxPolarAngle = Math.PI * 0.47;
-    this.controls.target.copy(this.defaultTarget);
-    this.controls.addEventListener("start", () => {
-      this.camAnim = null;
-      this._userInteracted = true;
+    Object.assign(this.controls, {
+      enableDamping: true,
+      dampingFactor: 0.065,
+      enablePan: true,
+      screenSpacePanning: false,
+      minAzimuthAngle: -Infinity,
+      maxAzimuthAngle: Infinity,
+      minDistance: 2.7,
+      maxDistance: 46,
+      minPolarAngle: 0.32,
+      maxPolarAngle: Math.PI / 2 - 0.08,
+      rotateSpeed: 0.78,
+      panSpeed: 0.85,
+      zoomSpeed: 0.9,
     });
+    this.controls.target.copy(this.defaultTarget);
     this.controls.update();
 
     // Balanced bright Scranton daylight lighting tuned so all 4 3D faces stay crisp & natural
@@ -625,6 +636,8 @@ export class OrbitalStudio3D {
     const faceFill = new THREE.DirectionalLight(0xf3f7ff, 0.48);
     faceFill.position.set(6.0, 4.5, 13.5);
     this.scene.add(faceFill);
+    this.scene.add(faceFill.target);
+    this.faceFill = faceFill;
 
     // Localized daylight separates the cool Manhattan office from the warm branch.
     this.nyDaylight = new THREE.PointLight(0xbcdcfb, 22, 8.5, 1.35);
@@ -847,6 +860,8 @@ export class OrbitalStudio3D {
     // Rebuild room architecture & bullpen clumps
     this._rebuildArchitecture(halfW, halfD);
     this._rebuildBullpenClumps(clumpCount, cols, rows);
+    this._prepareCutaways();
+    for (const cut of Object.values(this._cutaways)) batchStaticGroup(cut.group);
     batchStaticGroup(this.architectureGroup);
     batchStaticGroup(this.bullpenGroup);
 
@@ -859,14 +874,11 @@ export class OrbitalStudio3D {
       this.controls.target.copy(this.defaultTarget);
       this.controls.update();
     } else if (!this._userInteracted) {
-      this.camAnim = {
-        fromPos: this.camera.position.clone(),
-        toPos: this.defaultCamPos.clone(),
-        fromTarget: this.controls.target.clone(),
-        toTarget: this.defaultTarget.clone(),
-        startTime: performance.now(),
-        duration: 720,
-      };
+      if (this._focusedCharacter) {
+        this._refocusAfterLayout = true;
+      } else {
+        this._moveCamera({ pos: this.defaultCamPos, target: this.defaultTarget });
+      }
     }
   }
 
@@ -1899,6 +1911,7 @@ export class OrbitalStudio3D {
     modelSlot.rotation.y = yaw;
     group.add(modelSlot);
 
+    const rig = { group, modelSlot, hitbox, topY: mountY + targetHeight };
     this._pendingModels += 1;
     this._updateGlbsReadyFlag();
 
@@ -1939,7 +1952,33 @@ export class OrbitalStudio3D {
 
         clone.userData.sharedModel = true;
         modelSlot.add(clone);
+        let faceLocal = this._faceCache?.get(templateScene);
+        if (!faceLocal) {
+          const head = new THREE.Box3();
+          const v = new THREE.Vector3();
+          templateScene.updateMatrixWorld(true);
+          templateScene.traverse((obj) => {
+            if (!obj.isMesh || !obj.geometry?.attributes.position) return;
+            const attr = obj.geometry.attributes.position;
+            for (let i = 0; i < attr.count; i++) {
+              v.fromBufferAttribute(attr, i).applyMatrix4(obj.matrixWorld);
+              const y = (v.y - box.min.y) / size.y;
+              if (y >= 0.90 && y <= 0.97) head.expandByPoint(v);
+            }
+          });
+          if (!head.isEmpty()) {
+            faceLocal = head.getCenter(new THREE.Vector3());
+            faceLocal.sub(new THREE.Vector3(center.x, box.min.y, center.z)).multiplyScalar(scale);
+            faceLocal.y = targetHeight * 0.915;
+            if (!this._faceCache) this._faceCache = new WeakMap();
+            this._faceCache.set(templateScene, faceLocal);
+          }
+        }
+        rig.faceLocal = faceLocal || null;
         this._loadedModelCount += 1;
+        if (this._focusedCharacter && this._rigFor(this._focusedCharacter) === rig && !this._userInteracted) {
+          this.focusCharacterFace(this._focusedCharacter);
+        }
       })
       .catch((err) => {
         console.error("[Studio3D] Failed to load GLB:", modelUrl, err);
@@ -1949,7 +1988,7 @@ export class OrbitalStudio3D {
         this._updateGlbsReadyFlag();
       });
 
-    return { group, modelSlot, hitbox, topY: mountY + targetHeight };
+    return rig;
   }
 
   /* ============================================================================
@@ -2257,6 +2296,10 @@ export class OrbitalStudio3D {
     if (layoutChanged) {
       this._applyLayoutTier(neededTier, false);
       this._positionCoreCast();
+      if (this._refocusAfterLayout) {
+        this._refocusAfterLayout = false;
+        if (this._focusedCharacter) this.focusCharacterFace(this._focusedCharacter);
+      }
     }
 
     const cloudSig = JSON.stringify(agents.map((a) => [a.id, a.title, a.name, a.status, a.pr_status]));
@@ -2351,31 +2394,6 @@ export class OrbitalStudio3D {
   }
 
   /** Helper for inspecting any station or close-up face angle smoothly or instantaneously */
-  focusCharacterFace(key) {
-    const st = this.stations.get(key);
-    if (!st) return false;
-    const pos = st.group.position;
-    let yaw = 0.6;
-    if (key === "bot:2639a317") yaw = 0.58;
-    else if (key === "bot:7f85b4f3") yaw = 1.32;
-    else if (key === "bot:b108bc00") yaw = 0.28;
-    else {
-      const c = this.cloudEntries.find((e) => `cloud:${e.id}` === key);
-      if (c && c.rig) yaw = c.rig.modelSlot.rotation.y;
-    }
-    const faceY = pos.y + (key === "bot:2639a317" || key === "bot:7f85b4f3" ? 1.34 : 1.50);
-    const dist = 1.48;
-    this.camAnim = null;
-    this.controls.target.set(pos.x, faceY, pos.z);
-    this.camera.position.set(
-      pos.x + Math.sin(yaw) * dist,
-      faceY + 0.16,
-      pos.z + Math.cos(yaw) * dist
-    );
-    this.controls.update();
-    return true;
-  }
-
   /* ============================================================================
    * Pointer Events, Raycasting & Resize
    * ========================================================================== */
@@ -2454,6 +2472,7 @@ export class OrbitalStudio3D {
     });
 
     dom.addEventListener("pointerup", (ev) => {
+      if (ev.button !== 0 || ev.shiftKey) return;
       const dist = Math.hypot(ev.clientX - this.downPos.x, ev.clientY - this.downPos.y);
       if (dist > 6) return;
       updatePointer(ev);
@@ -2502,8 +2521,11 @@ export class OrbitalStudio3D {
     for (const st of this.stations.values()) st._sizeDirty = true;
     if (this.nyLayout) {
       this._fitOverview();
-      if (this._nySelected) {
-        this._moveCamera(this._nyFocusView(), true);
+      if (this._viewOffset) this._setViewOffset(this._viewOffset.x, this._viewOffset.y);
+      if (this._focusedCharacter && !this._userInteracted) {
+        this.focusCharacterFace(this._focusedCharacter, true);
+      } else if (this._activeCameraView && this._activeCameraView !== "overview") {
+        this._moveCamera(this._presetView(this._activeCameraView), true);
       } else if (!this._userInteracted) {
         this._moveCamera({ pos: this.defaultCamPos, target: this.defaultTarget }, true);
       }
@@ -2520,18 +2542,10 @@ export class OrbitalStudio3D {
       return;
     }
     this._raf = requestAnimationFrame(this._frame);
-    const t = this.clock.getElapsedTime();
+    const dt = Math.min(this.clock.getDelta(), 0.25);
+    const t = this.clock.elapsedTime;
 
-    if (this.camAnim) {
-      const elapsed = performance.now() - this.camAnim.startTime;
-      const p = Math.min(1, elapsed / this.camAnim.duration);
-      const ease = 1 - Math.pow(1 - p, 3);
-      this.camera.position.lerpVectors(this.camAnim.fromPos, this.camAnim.toPos, ease);
-      this.controls.target.lerpVectors(this.camAnim.fromTarget, this.camAnim.toTarget, ease);
-      if (p >= 1) this.camAnim = null;
-    }
-
-    this.controls.update();
+    this._updateCameraNavigation(dt);
 
     for (const a of this.arcs) {
       for (const orb of a.orbs) {
@@ -2540,6 +2554,7 @@ export class OrbitalStudio3D {
       }
     }
 
+    this._updateCutaways(dt);
     this._updateLocationLabels();
     this._updateLabels();
     this.banter?.frame();
@@ -2595,7 +2610,7 @@ export class OrbitalStudio3D {
 
     for (const st of this.stations.values()) {
       v.copy(st.labelWorldPos).project(this.camera);
-      const outsideFocus = this._nySelected && st.id !== "2639a317" &&
+      const outsideFocus = Boolean(this._focusedCharacter) || this._nySelected && st.id !== "2639a317" &&
         (v.x < -0.96 || v.x > 0.96 || v.y < -0.9 || v.y > 0.9 ||
          (document.getElementById("inspectorCard") &&
           (v.x * 0.5 + 0.5) * w > document.getElementById("inspectorCard").offsetLeft - 40 &&
@@ -2909,7 +2924,7 @@ export class OrbitalStudio3D {
     this.defaultTarget.copy(view.target);
     this.camera.far = Math.max(140, view.pos.distanceTo(view.target) * 3);
     this.camera.updateProjectionMatrix();
-    this.controls.maxDistance = Math.max(40, view.pos.distanceTo(view.target) * 1.6);
+    this.controls.maxDistance = Math.max(46, view.pos.distanceTo(view.target) * 1.15);
   }
 
   _nyFocusView() {
@@ -2927,43 +2942,6 @@ export class OrbitalStudio3D {
     rect.top += 12;
     rect.bottom -= 12;
     return this._fitPoints(this._nyBounds(), rect);
-  }
-
-  _moveCamera(view, immediate = false) {
-    if (immediate) {
-      this.camAnim = null;
-      this.camera.position.copy(view.pos);
-      this.controls.target.copy(view.target);
-      this.controls.update();
-      return;
-    }
-    this.camAnim = {
-      fromPos: this.camera.position.clone(),
-      toPos: view.pos.clone(),
-      fromTarget: this.controls.target.clone(),
-      toTarget: view.target.clone(),
-      startTime: performance.now(),
-      duration: 850,
-    };
-  }
-
-  _syncInspectorSelection() {
-    const card = document.getElementById("inspectorCard");
-    const selected = Boolean(card?.classList.contains("open") &&
-      card.dataset.openType === "bot" && card.dataset.openId === "2639a317");
-    if (selected === Boolean(this._nySelected)) return;
-    this._nySelected = selected;
-    if (this.nyHighlight) this.nyHighlight.visible = selected;
-    this.locationLabels?.ny.classList.toggle("is-selected", selected);
-    const david = this.stations.get("bot:2639a317");
-    david?.el.classList.toggle("is-selected", selected);
-    if (selected) {
-      this._moveCamera(this._nyFocusView());
-    } else {
-      this._userInteracted = false;
-      this._fitOverview();
-      this._moveCamera({ pos: this.defaultCamPos, target: this.defaultTarget });
-    }
   }
 
   _updateLocationLabels() {
@@ -2998,7 +2976,7 @@ export class OrbitalStudio3D {
       const bw = el.offsetWidth || 150;
       const x = (v.x * 0.5 + 0.5) * w;
       const y = (-v.y * 0.5 + 0.5) * h;
-      const visible = v.z > -1 && v.z < 1 && x >= 0 && x <= w && y >= 0 && y <= h &&
+      const visible = !this._focusedCharacter && v.z > -1 && v.z < 1 && x >= 0 && x <= w && y >= 0 && y <= h &&
         !(this._nySelected && key === "scranton");
       setStyle(el, "opacity", visible ? "1" : "0");
       const cx = Math.max(bw / 2 + 10, Math.min(w - bw / 2 - 10, x));
@@ -3011,3 +2989,5 @@ export class OrbitalStudio3D {
     return escapeHtml(s);
   }
 }
+
+installCameraNavigation(OrbitalStudio3D, THREE);

@@ -1982,3 +1982,67 @@ body.page-floor .schedule-drawer .work-section-head h2 {
   border-color: #b68a43;
   box-shadow: 0 0 0 3px rgba(197, 139, 50, 0.25), 0 6px 18px -8px rgba(30, 36, 43, 0.3);
 }
+
+/* v25: compact camera navigation */
+.camera-controls {
+  position: fixed;
+  right: 22px;
+  bottom: 22px;
+  z-index: 36;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid #d8d1c4;
+  border-radius: 999px;
+  background: rgba(255, 253, 248, 0.94);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: 0 10px 28px -10px rgba(30, 36, 43, 0.22);
+  color: #4e4940;
+  font: 600 11.5px var(--font-sans);
+  transition: opacity 180ms ease, visibility 180ms ease;
+}
+.camera-controls button {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  min-height: 28px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 150ms ease, color 150ms ease;
+}
+.camera-controls button:hover { background: #f1e9da; color: #30291f; }
+.camera-controls button[aria-pressed="true"] { background: #eee3cf; color: #6f4b25; }
+.camera-controls button:focus-visible { outline: 2px solid #a86f38; outline-offset: 1px; }
+.camera-controls .camera-zoom { width: 28px; padding: 0; font-size: 16px; line-height: 1; font-weight: 500; }
+.camera-controls-divider { width: 1px; height: 17px; margin: 0 3px; background: #ddd5c8; }
+.camera-controls.is-hidden,
+body.page-floor:has(#inspectorCard.open) .camera-controls,
+body.page-floor:has(#scheduleDrawer:not([hidden])) .camera-controls {
+  opacity: 0;
+  visibility: hidden; display: none;
+  pointer-events: none;
+}
+@media (max-width: 720px) {
+  .camera-controls { right: 12px; bottom: 68px; }
+  .camera-controls button { padding: 4px 9px; }
+  .camera-controls .camera-zoom { padding: 0; }
+  body.page-floor .inspector-card {
+    top: auto;
+    bottom: 12px;
+    right: 12px;
+    left: 12px;
+    width: auto;
+    max-height: 46dvh;
+    padding: 14px 16px;
+    z-index: 45;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .camera-controls, .camera-controls button { transition: none; }
+}
