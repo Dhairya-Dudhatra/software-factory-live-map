@@ -108,7 +108,7 @@
       boardCss = new Promise((resolve) => {
         const link = document.createElement("link");
         link.rel = "stylesheet";
-        link.href = "/board.css?v=perf1";
+        link.href = "/board.css?v=perf1-check1";
         link.onload = resolve;
         link.onerror = () => { link.remove(); boardCss = null; resolve(); };
         // Keep the theme stylesheet last so it also styles the lazily loaded Board.
@@ -123,7 +123,7 @@
     if (tab === "floor") return Promise.resolve();
     if (tab === "flow") {
       if (!loaded.has("flow")) {
-        loaded.set("flow", import("/factory-flow.js?v=perf4").catch((err) => {
+        loaded.set("flow", import("/factory-flow.js?v=perf4-check1").catch((err) => {
           loaded.delete("flow");
           console.error("[Shell] Flow could not load:", err);
           return null;
@@ -138,9 +138,9 @@
     if (loaded.has(tab)) return loaded.get(tab);
     let p;
     if (tab === "roster") {
-      p = import("/roster.js?v=perf4");
+      p = import("/roster.js?v=perf4-check1");
     } else if (tab === "board") {
-      p = Promise.all([loadBoardCss(), import("/board.js?v=perf4")]).then((x) => x[1]);
+      p = Promise.all([loadBoardCss(), import("/board.js?v=perf4-check1")]).then((x) => x[1]);
     }
     p = p.catch((err) => {
       loaded.delete(tab);
@@ -221,7 +221,6 @@
   function prefetchReady() {
     const studio = window.__studio3d;
     if (!window.__GLBS_READY || !studio || studio._pendingModels > 0) return false;
-    if (!studio.ambientCoworkers || !studio.ambientCoworkers.ready) return false;
     const idle = studio.idleDwight;
     if (idle && (idle.loading || (idle.active && !idle.loaded))) return false;
     return Boolean(publicFeed);
@@ -365,7 +364,7 @@
     if (!feed || !window.lbmPreloadModel) return;
     const shown = displayFeed(feed);
     const agents = Array.isArray(shown.cloud_agents) ? shown.cloud_agents : [];
-    window.lbmPreloadModel(agents.length ? "dwight-schrute.glb?v=23" : "dwight-schrute-rigged.glb?v=31", "high");
+    window.lbmPreloadModel("dwight-schrute-rigged.glb?v=31", "high");
   }).catch(() => {});
   window.lbmShell.takeInitialFeed = async () => {
     const pending = initialFeedPromise;

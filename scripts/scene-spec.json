@@ -1,234 +1,34 @@
 {
-  "version": 2,
-  "blueprintSource": "/tmp/v32-scranton-expansion/real-dunder-mifflin-floorplan.png",
-  "coordinateSystem": "Scranton local (x, z) relative to ox = -roomW/2 + 6.9, oz = -roomD/2 + 6.3. Top/windows = -Z, bottom = +Z, left = -X, right = +X. David is relative to nyLayout (ny.x, ny.y, ny.z).",
-  "seatHeightTolerance": 0.1,
-  "standingFloorTolerance": 0.08,
+  "version": "v46-four-cast",
+  "roomW": 13.8,
+  "roomD": 12.6,
+  "seatHeightTolerance": 0.14,
+  "standingFloorTolerance": 0.1,
   "facingDotMin": 0.8,
+  "maxMonitorDist": 1.2,
+  "partitions": {
+    "maxFreestanding": 0,
+    "allowAccountingHalfWall": false
+  },
   "characters": {
-    "pam": {
-      "label": "Pam Beesly",
-      "role": "ambient",
-      "deskId": "desk-reception",
-      "posture": "seated",
-      "space": "scranton",
-      "zone": {
-        "minX": -6.3,
-        "maxX": -5.2,
-        "minZ": -2.3,
-        "maxZ": -0.8
-      },
-      "expectedFacing": [
-        1,
-        0
-      ],
-      "minWallClearance": 0.3,
-      "hasPill": false,
-      "realism": {
-        "assetType": "glb",
-        "requireLoaded": true
-      }
-    },
-    "jim": {
-      "label": "Jim Halpert",
-      "role": "ambient",
-      "deskId": "desk-jim",
-      "posture": "seated",
-      "space": "scranton",
-      "zone": {
-        "minX": -2.4,
-        "maxX": -0.7,
-        "minZ": -2.85,
-        "maxZ": -1.75
-      },
-      "expectedFacing": [
-        0,
-        1
-      ],
-      "minWallClearance": 0.75,
-      "hasPill": false,
-      "realism": {
-        "assetType": "glb",
-        "requireLoaded": true
-      }
-    },
-    "dwight": {
-      "label": "Dwight Schrute",
+    "david": {
+      "label": "David Wallace",
       "role": "live-bot",
-      "deskId": "desk-dwight",
-      "posture": "standing",
-      "space": "scranton",
-      "zone": {
-        "minX": -3.6,
-        "maxX": 1.5,
-        "minZ": -0.6,
-        "maxZ": 3.4
-      },
-      "expectedFacing": null,
-      "minWallClearance": 0.35,
-      "hasPill": true,
-      "realism": {
-        "assetType": "glb",
-        "requireLoaded": true
-      }
-    },
-    "phyllis": {
-      "label": "Phyllis Vance",
-      "role": "ambient",
-      "deskId": "desk-phyllis",
+      "deskId": "desk-david",
       "posture": "seated",
-      "space": "scranton",
+      "space": "ny",
       "zone": {
-        "minX": 0.35,
-        "maxX": 1.45,
-        "minZ": -1.4,
-        "maxZ": 0.55
+        "minX": -1.4,
+        "maxX": 0.2,
+        "minZ": -1.6,
+        "maxZ": -0.2
       },
       "expectedFacing": [
-        1,
-        0
-      ],
-      "minWallClearance": 0.35,
-      "hasPill": false,
-      "realism": {
-        "assetType": "glb",
-        "requireLoaded": true
-      }
-    },
-    "stanley": {
-      "label": "Stanley Hudson",
-      "role": "ambient",
-      "deskId": "desk-stanley",
-      "posture": "seated",
-      "space": "scranton",
-      "zone": {
-        "minX": 3.1,
-        "maxX": 4.1,
-        "minZ": -1.4,
-        "maxZ": 0.55
-      },
-      "expectedFacing": [
-        -1,
-        0
-      ],
-      "minWallClearance": 0.35,
-      "hasPill": false,
-      "realism": {
-        "assetType": "glb",
-        "requireLoaded": true
-      }
-    },
-    "angela": {
-      "label": "Angela Martin",
-      "role": "ambient",
-      "deskId": "desk-angela",
-      "posture": "seated",
-      "space": "scranton",
-      "zone": {
-        "minX": -6.4,
-        "maxX": -4.7,
-        "minZ": 1.65,
-        "maxZ": 2.55
-      },
-      "expectedFacing": [
-        0,
-        1
-      ],
-      "minWallClearance": 0.25,
-      "hasPill": false,
-      "realism": {
-        "assetType": "glb",
-        "requireLoaded": true
-      }
-    },
-    "kevin": {
-      "label": "Kevin Malone",
-      "role": "ambient",
-      "deskId": "desk-kevin",
-      "posture": "seated",
-      "space": "scranton",
-      "zone": {
-        "minX": -6.4,
-        "maxX": -4.7,
-        "minZ": 4,
-        "maxZ": 5.05
-      },
-      "expectedFacing": [
-        0,
-        -1
-      ],
-      "minWallClearance": 0.25,
-      "hasPill": false,
-      "realism": {
-        "assetType": "glb",
-        "requireLoaded": true
-      }
-    },
-    "oscar": {
-      "label": "Oscar Martinez",
-      "role": "ambient",
-      "deskId": "desk-oscar",
-      "posture": "seated",
-      "space": "scranton",
-      "zone": {
-        "minX": -4.15,
-        "maxX": -3.2,
-        "minZ": 2.65,
-        "maxZ": 3.95
-      },
-      "expectedFacing": [
-        -1,
-        0
-      ],
-      "minWallClearance": 0.25,
-      "hasPill": false,
-      "realism": {
-        "assetType": "glb",
-        "requireLoaded": true
-      }
-    },
-    "meredith": {
-      "label": "Meredith Palmer",
-      "role": "ambient",
-      "deskId": "desk-meredith",
-      "posture": "seated",
-      "space": "scranton",
-      "zone": {
-        "minX": -3.05,
-        "maxX": -2.15,
-        "minZ": 3.65,
-        "maxZ": 5.05
-      },
-      "expectedFacing": [
-        1,
-        0
-      ],
-      "minWallClearance": 0.3,
-      "hasPill": false,
-      "realism": {
-        "assetType": "glb",
-        "requireLoaded": true
-      }
-    },
-    "creed": {
-      "label": "Creed Bratton",
-      "role": "live-bot",
-      "deskId": "desk-creed",
-      "posture": "seated",
-      "space": "scranton",
-      "zone": {
-        "minX": 0.25,
-        "maxX": 1.05,
-        "minZ": 3.75,
-        "maxZ": 4.95
-      },
-      "expectedFacing": [
-        1,
-        0
+        0.5,
+        0.866
       ],
       "minFacingDot": 0.7,
-      "minWallClearance": 0.3,
-      "requirePartnerDesk": false,
+      "minWallClearance": 0.2,
       "hasPill": true,
       "realism": {
         "assetType": "glb",
@@ -259,29 +59,132 @@
         "requireLoaded": true
       }
     },
-    "david": {
-      "label": "David Wallace",
+    "creed": {
+      "label": "Creed Bratton",
       "role": "live-bot",
-      "deskId": "desk-david",
+      "deskId": "desk-creed",
       "posture": "seated",
-      "space": "ny",
+      "space": "scranton",
       "zone": {
-        "minX": -1.4,
-        "maxX": 0.2,
-        "minZ": -1.6,
-        "maxZ": -0.2
+        "minX": 0.25,
+        "maxX": 1.05,
+        "minZ": 3.75,
+        "maxZ": 4.95
       },
       "expectedFacing": [
-        0.5,
-        0.866
+        1,
+        0
       ],
       "minFacingDot": 0.7,
-      "minWallClearance": 0.2,
+      "minWallClearance": 0.3,
+      "requirePartnerDesk": false,
+      "hasPill": true,
+      "realism": {
+        "assetType": "glb",
+        "requireLoaded": true
+      }
+    },
+    "dwight": {
+      "label": "Dwight Schrute",
+      "role": "live-bot",
+      "deskId": "bullpen-idle",
+      "posture": "standing",
+      "space": "scranton",
+      "zone": {
+        "minX": -3.4,
+        "maxX": 3.6,
+        "minZ": -2.5,
+        "maxZ": 2.8
+      },
+      "expectedFacing": null,
+      "minWallClearance": 0.3,
       "hasPill": true,
       "realism": {
         "assetType": "glb",
         "requireLoaded": true
       }
     }
-  }
+  },
+  "dwightWorkingSlots": [
+    {
+      "deskX": -2.2,
+      "deskZ": -1.35,
+      "sitX": -2.93,
+      "sitZ": -1.35,
+      "expectedFacing": [
+        1,
+        0
+      ]
+    },
+    {
+      "deskX": 0.5,
+      "deskZ": -1.35,
+      "sitX": -0.23,
+      "sitZ": -1.35,
+      "expectedFacing": [
+        1,
+        0
+      ]
+    },
+    {
+      "deskX": -2.2,
+      "deskZ": 0.75,
+      "sitX": -2.93,
+      "sitZ": 0.75,
+      "expectedFacing": [
+        1,
+        0
+      ]
+    },
+    {
+      "deskX": 0.5,
+      "deskZ": 0.75,
+      "sitX": -0.23,
+      "sitZ": 0.75,
+      "expectedFacing": [
+        1,
+        0
+      ]
+    },
+    {
+      "deskX": 3.2,
+      "deskZ": -1.35,
+      "sitX": 2.47,
+      "sitZ": -1.35,
+      "expectedFacing": [
+        1,
+        0
+      ]
+    },
+    {
+      "deskX": 3.2,
+      "deskZ": 0.75,
+      "sitX": 2.47,
+      "sitZ": 0.75,
+      "expectedFacing": [
+        1,
+        0
+      ]
+    },
+    {
+      "deskX": 5.5,
+      "deskZ": -1.35,
+      "sitX": 4.77,
+      "sitZ": -1.35,
+      "expectedFacing": [
+        1,
+        0
+      ]
+    },
+    {
+      "deskX": 5.5,
+      "deskZ": 0.75,
+      "sitX": 4.77,
+      "sitZ": 0.75,
+      "expectedFacing": [
+        1,
+        0
+      ]
+    }
+  ]
 }

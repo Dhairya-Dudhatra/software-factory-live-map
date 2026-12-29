@@ -1,3 +1,17 @@
+export const MAX_DWIGHTS = 8;
+
+export const DWIGHT_DESK_SLOTS = [
+  // Row 1 & Row 2 form one tidy 2x2 center cluster for 1-4 builders, expanding cleanly to 3x2 (5-6) and 4x2 (7-8).
+  { deskX: -2.20, deskZ: -1.35, sitX: -2.93, sitZ: -1.35, chairX: -3.07, chairZ: -1.35, yaw: Math.PI / 2 },
+  { deskX:  0.50, deskZ: -1.35, sitX: -0.23, sitZ: -1.35, chairX: -0.37, chairZ: -1.35, yaw: Math.PI / 2 },
+  { deskX: -2.20, deskZ:  0.75, sitX: -2.93, sitZ:  0.75, chairX: -3.07, chairZ:  0.75, yaw: Math.PI / 2 },
+  { deskX:  0.50, deskZ:  0.75, sitX: -0.23, sitZ:  0.75, chairX: -0.37, chairZ:  0.75, yaw: Math.PI / 2 },
+  { deskX:  3.20, deskZ: -1.35, sitX:  2.47, sitZ: -1.35, chairX:  2.33, chairZ: -1.35, yaw: Math.PI / 2 },
+  { deskX:  3.20, deskZ:  0.75, sitX:  2.47, sitZ:  0.75, chairX:  2.33, chairZ:  0.75, yaw: Math.PI / 2 },
+  { deskX:  5.50, deskZ: -1.35, sitX:  4.77, sitZ: -1.35, chairX:  4.63, chairZ: -1.35, yaw: Math.PI / 2 },
+  { deskX:  5.50, deskZ:  0.75, sitX:  4.77, sitZ:  0.75, chairX:  4.63, chairZ:  0.75, yaw: Math.PI / 2 },
+];
+
 import * as THREE from "https://esm.sh/three@0.170.0";
 
 // v44: shared Scranton finishes, exterior views, and soft grounding.
@@ -443,7 +457,7 @@ function solidWall(axis, a0, a1, fixed, h = WALL_H, t = 0.12, mat = M.wall, door
 
 // ---------------------------------------------------------------- furniture
 function chair(x, z, ry, mat = M.fabricBlue, parent = root) {
-  if (parent === root) recBox(meta.chairs, "chair-" + meta.chairs.length, x, 0.44, z, 0.48, 0.88, 0.48, { seatY: 0.48, ry });
+  if (parent === root || parent?.name === "dwight-builder-desks") recBox(meta.chairs, "chair-" + meta.chairs.length, x, 0.44, z, 0.48, 0.88, 0.48, { seatY: 0.48, ry });
   const g = grp(x, 0, z, ry, parent);
   g.userData.furniture = "chair";
   g.userData.fx = x; g.userData.fz = z;
@@ -551,19 +565,14 @@ function tray(parent, x, y, z) {
   box(.235,.025,.30,M.white,x,y+.025,z+.005,parent,false);
   equipmentFace(parent, .22,.28,x,y+.038,z+.005,2,M.paperEquipment,true);
 }
-function plant(x, z, s = 1) {
-  cyl(0.2 * s, 0.16 * s, 0.34 * s, M.pot, x, 0.17 * s, z);
-  const f = new THREE.Mesh(new THREE.IcosahedronGeometry(0.36 * s, 1), M.plant);
-  f.position.set(x, 0.62 * s, z); f.castShadow = true; root.add(f);
-}
 // Desk whose sitter sits on local +Z side, facing -Z (toward local -Z).
 // w = width across the sitter, d = depth.
-function desk(x, z, ry, w = 1.5, d = 0.8, opts = {}) {
+function desk(x, z, ry, w = 1.5, d = 0.8, opts = {}, targetParent = root) {
   const isVert = Math.abs(Math.sin(ry)) > 0.5;
   const bw = isVert ? d : w;
   const bd = isVert ? w : d;
-  recBox(meta.desks, "desk-" + meta.desks.length, x, 0.38, z, bw, 0.76, bd, { ry });
-  const g = grp(x, 0, z, ry);
+  recBox(meta.desks, opts.deskId || ("desk-" + meta.desks.length), x, 0.38, z, bw, 0.76, bd, { ry });
+  const g = grp(x, 0, z, ry, targetParent);
   g.userData.furniture = "desk";
   g.userData.fx = x; g.userData.fz = z;
   box(w, 0.05, d, M.oak, 0, 0.735, 0, g);
@@ -588,14 +597,21 @@ function desk(x, z, ry, w = 1.5, d = 0.8, opts = {}) {
   if (opts.papers === true) papers(g, w / 2 - 0.42, 0.76, 0.12, 0.1);
   if (opts.mug) mug(g, w / 2 - 0.2, 0.76, -0.18, opts.mug === "red" ? M.red : M.white);
   if (opts.tray) tray(g, w / 2 - 0.2, 0.76, -0.2);
+  if (opts.bobblehead) {
+    const bob = grp(-w / 2 + 0.22, 0.76, -d / 2 + 0.18, 0, g);
+    cyl(0.07, 0.08, 0.03, M.charcoal, 0, 0.015, 0, bob, 12);
+    cyl(0.04, 0.05, 0.1, std(0xd8b25a), 0, 0.08, 0, bob, 10);
+    const bh = new THREE.Mesh(new THREE.SphereGeometry(0.075, 14, 10), std(0xe8c39e));
+    bh.position.y = 0.2;
+    bob.add(bh);
+  }
   return g;
 }
-function partition(x1, z1, x2, z2, h = 0.62) {
-  const L = Math.hypot(x2 - x1, z2 - z1);
-  const g = grp((x1 + x2) / 2, 0, (z1 + z2) / 2, Math.atan2(-(z2 - z1), x2 - x1));
-  g.userData.furniture = "partition";
-  box(L, h, 0.06, M.divider, 0, h / 2, 0, g);
-  box(L + 0.02, 0.035, 0.08, M.dividerTrim, 0, h + 0.015, 0, g);
+
+function verticalDesk(x, z, sitterSide, opts = {}, targetParent = root) {
+  // sitterSide +1 => sitter on +X facing -X; -1 => sitter on -X facing +X
+  const ry = sitterSide > 0 ? -Math.PI / 2 : Math.PI / 2;
+  return desk(x, z, ry, 1.55, 0.8, opts, targetParent);
 }
 
 // ---------------------------------------------------------------- top row rooms
@@ -616,10 +632,13 @@ box(1.06, 2.1, 0.03, M.glass, -5.8, 1.05, TOP_FRONT, root, false);
 box(0.03, 2.1, 0.03, M.frame, -5.8, 1.05, TOP_FRONT, root, false);
 
 // Michael's office: x [-4.75,-1.75], z [-6.3,-3.75]; glass front facing bullpen (+Z), door
-const MO_L = -4.75, MO_R = -1.75, CF_R = 1.45;
+const MO_L = -4.75, MO_R = -1.75;
 glassWall("x", MO_L, MO_R, TOP_FRONT, 2.4, [-3.0, -2.15]);
 glassWall("z", -hD, TOP_FRONT, MO_R);
 windowOnBack(-3.25, 2.2);
+windowOnBack(-0.15, 2.3);
+windowOnBack(3.65, 1.4);
+
 // Michael's desk (cherry), on window side; Michael sits behind it facing +Z
 box(1.9, 0.06, 0.85, M.cherry, -3.25, 0.75, -4.98);
 box(1.8, 0.66, 0.05, M.cherry, -3.25, 0.38, -5.35);
@@ -631,108 +650,27 @@ keyboard(root, -2.851, 0.78, -5.405, -1.821);
 phone(root, -2.6, 0.78, -5.08, -1.821);
 // World's Best Boss mug
 const wbbTex = textTex(128, 64, (c) => { c.fillStyle = "#111"; c.fillRect(0, 0, 128, 64); c.fillStyle = "#fff"; c.font = "bold 17px sans-serif"; c.textAlign = "center"; c.fillText("WORLD'S", 64, 27); c.fillText("BEST BOSS", 64, 50); });
-const wbb = cyl(0.045, 0.04, 0.1, new THREE.MeshStandardMaterial({ map: wbbTex, roughness: 0.4 }), -2.95, 0.83, -4.75, root, 16);
+cyl(0.045, 0.04, 0.1, new THREE.MeshStandardMaterial({ map: wbbTex, roughness: 0.4 }), -2.95, 0.83, -4.75, root, 16);
 chair(-3.3, -5.52, 0, M.charcoal); // Michael's chair behind him (clear of north wall)
-chair(-3.75, -4.32, Math.PI, M.fabric); // guest chairs
-chair(-2.8, -4.32, Math.PI, M.fabric);
 // credenza on side wall
 box(0.5, 0.72, 1.5, M.cherry, -4.45, 0.36, -5.0);
-// Compact desktop printer replaces the plain block on Michael's credenza.
-const credenzaPrinter=grp(-4.45,.72,-5.3,Math.PI/2);
-box(.40,.17,.32,M.beigeDark,0,.085,0,credenzaPrinter);
-box(.41,.035,.33,M.beige,0,.187,0,credenzaPrinter);
-box(.29,.035,.008,M.charcoal,0,.105,.164,credenzaPrinter,false);
-box(.25,.008,.12,M.white,0,.09,.20,credenzaPrinter,false);
-box(.27,.012,.20,M.white,0,.211,-.035,credenzaPrinter,false);
-box(.012,.012,.006,M.led,.16,.14,.164,credenzaPrinter,false);
-const credenzaFiles=grp(-4.45,.72,-4.63);
-for(let i=0;i<3;i++){
-  box(.30,.065,.20,[M.beige,M.white,M.beige][i],0,.033+i*.068,0,credenzaFiles);
-  box(.012,.035,.12,M.beigeDark,.153,.033+i*.068,0,credenzaFiles,false);
+// Compact desktop printer on Michael's credenza.
+const credenzaPrinter = grp(-4.45, .72, -5.3, Math.PI / 2);
+box(.40, .17, .32, M.beigeDark, 0, .085, 0, credenzaPrinter);
+box(.41, .035, .33, M.beige, 0, .187, 0, credenzaPrinter);
+box(.29, .035, .008, M.charcoal, 0, .105, .164, credenzaPrinter, false);
+box(.25, .008, .12, M.white, 0, .09, .20, credenzaPrinter, false);
+box(.27, .012, .20, M.white, 0, .211, -.035, credenzaPrinter, false);
+box(.012, .012, .006, M.led, .16, .14, .164, credenzaPrinter, false);
+const credenzaFiles = grp(-4.45, .72, -4.63);
+for (let i = 0; i < 3; i++) {
+  box(.30, .065, .20, [M.beige, M.white, M.beige][i], 0, .033 + i * .068, 0, credenzaFiles);
+  box(.012, .035, .12, M.beigeDark, .153, .033 + i * .068, 0, credenzaFiles, false);
 }
-// Dundie award shelf hint
+// Dundie award shelf
 box(0.5, 0.04, 0.9, M.oakDark, -2.0, 1.5, -6.0);
 
-// Conference room: x [-1.75, 1.45]
-glassWall("x", MO_R, CF_R, TOP_FRONT, 2.4, [-1.45, -0.65]);
-glassWall("z", -hD, TOP_FRONT, CF_R);
-windowOnBack(-0.15, 2.3);
-box(2.3, 0.06, 0.95, M.oak, -0.15, 0.74, -5.05);
-for (const lx of [-1.0, 0.7]) box(0.08, 0.7, 0.7, M.oakDark, lx, 0.35, -5.05);
-for (const cx of [-1.0, -0.15, 0.7]) { chair(cx, -5.85, 0, M.charcoal); chair(cx, -4.25, Math.PI, M.charcoal); }
-chair(-1.6, -5.05, -Math.PI / 2, M.charcoal); chair(1.25, -5.05, Math.PI / 2, M.charcoal);
-// whiteboard on right wall
-const wbTex = textTex(256, 160, (c) => { c.fillStyle = "#fbfbf8"; c.fillRect(0, 0, 256, 160); c.strokeStyle = "#c33"; c.lineWidth = 4; c.beginPath(); c.moveTo(30, 120); c.lineTo(90, 80); c.lineTo(150, 95); c.lineTo(220, 40); c.stroke(); c.strokeStyle = "#36c"; c.beginPath(); c.moveTo(30, 60); c.lineTo(220, 70); c.stroke(); });
-box(0.04, 0.95, 1.5, M.frame, CF_R - 0.05, 1.55, -5.1);
-plane(1.42, 0.87, wbTex, CF_R - 0.08, 1.55, -5.1, -Math.PI / 2);
-
-// Break room: x [2.75, 4.55]... top-right, left of annex? Blueprint: break room top right, annex below it on far right.
-const ANNEX_L = 4.55;
-windowOnBack(3.65, 1.2);
-// v37a: removed stray break-room table, chairs, and tall red cabinet/vending box.
-
-// Annex: far right column x [4.55, 6.9], z [-6.3, 6.3]
-// East window pane sat in the cutaway opening and read as a freestanding whiteboard (item 7). Removed.
-// annex desks (stubs)
-desk(5.75, -3.9, Math.PI, 1.4, 0.75, { mug: "white" });
-chair(5.75, -4.6, 0, M.fabricBlue);
-desk(5.75, 0.2, -Math.PI / 2, 1.3, 0.75);
-chair(6.45, 0.2, -Math.PI / 2, M.fabricBlue);
-desk(5.75, 4.3, Math.PI / 2, 1.3, 0.75);
-chair(5.05, 4.3, Math.PI / 2, M.fabricBlue);
-
-// ---------------------------------------------------------------- reception
-// Curved desk: opening faces -X (left wall / Pam inside), bulge toward +X (bullpen)
-const RC = { x: -5.75, z: -1.55 };
-function arcBand(cx, cz, r0, r1, a0, a1, h, y, mat) {
-  const s = new THREE.Shape();
-  s.absarc(0, 0, r1, a0, a1, false);
-  s.absarc(0, 0, r0, a1, a0, true);
-  const geo = new THREE.ExtrudeGeometry(s, { depth: h, bevelEnabled: false, curveSegments: 48 });
-  geo.rotateX(-Math.PI / 2);
-  const m = new THREE.Mesh(geo, mat);
-  m.position.set(cx, y, cz);
-  m.castShadow = true; m.receiveShadow = true;
-  root.add(m);
-  return m;
-}
-// angles: shape Y maps to -Z after rotateX. Use angles so arc spans the right side.
-// Extrude shape is in XY, rotateX(-90): (x, y) -> (x, 0, -y). So angle a -> (cos a, -sin a) in XZ.
-// Right side (+X) is angle 0. Span from -80deg to +80deg covers the bulge to +X.
-const A0 = THREE.MathUtils.degToRad(-78), A1 = THREE.MathUtils.degToRad(78);
-arcBand(RC.x, RC.z, 1.02, 1.2, A0, A1, 0.74, 0, M.oakDark);        // front panel
-arcBand(RC.x, RC.z, 0.62, 1.02, A0, A1, 0.72, 0, M.oak);            // work surface
-arcBand(RC.x, RC.z, 1.0, 1.26, A0, A1, 0.05, 1.02, M.oakLight);     // raised counter lip
-arcBand(RC.x, RC.z, 1.0, 1.2, A0, A1, 0.28, 0.74, M.oakDark);       // counter riser
-// returns at both ends of the curve, running back toward the left wall
-for (const s of [-1, 1]) {
-  const ang = s < 0 ? A0 : A1;
-  const ex = RC.x + Math.cos(ang) * 0.92, ez = RC.z - Math.sin(ang) * 0.92;
-  const g = grp(ex - 0.42, 0, ez, 0);
-  box(0.86, 0.72, 0.5, M.oak, 0, 0.36, 0, g);
-  box(0.9, 0.05, 0.56, M.oakLight, 0, 1.045, 0, g);
-}
-// Pam's workstation: Pam sits inside the curve at x ~ -5.95, facing +X.
-// Work surface top is y=0.72 between r 0.62 and 1.02 -> x from -5.13 to -4.73 at z = RC.z.
-const PAM = { x: -5.78, z: RC.z };
-// monitor directly in front of Pam, screen facing her (-X)
-monitor(root, -4.98, 0.72, RC.z + 0.02, -Math.PI / 2, 0.46);
-keyboard(root, -5.32, 0.72, RC.z + 0.02, -Math.PI / 2);
-phone(root, -5.25, 0.72, RC.z - 0.42, -Math.PI / 2);
-papers(root, -5.3, 0.72, RC.z + 0.38, 0.2);
-// candy dish on the raised counter
-cyl(0.13, 0.08, 0.1, new THREE.MeshStandardMaterial({ color: 0xdff1f7, transparent: true, opacity: 0.55, roughness: 0.1 }), RC.x + 1.12, 1.12, RC.z + 0.35, root, 20);
-for (let i = 0; i < 7; i++) { const s = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 8), [M.red, M.candy, M.fabricBlue][i % 3]); s.position.set(RC.x + 1.12 + Math.cos(i) * 0.06, 1.17, RC.z + 0.35 + Math.sin(i * 2) * 0.06); root.add(s); }
-// Pam's chair behind her (toward left wall / entrance side)
-chair(PAM.x - 0.12, PAM.z, Math.PI / 2, M.fabricBlue, root, false);
-// waiting chairs along left wall
-for (const z of [-2.75, -2.1, -0.95, -0.3]) {
-  const g = grp(-hW + 0.36, 0, z, Math.PI / 2);
-  box(0.5, 0.08, 0.48, M.fabric, 0, 0.42, 0, g);
-  box(0.5, 0.5, 0.07, M.fabric, 0, 0.7, -0.22, g);
-  for (const [lx, lz] of [[-0.2, -0.18], [0.2, -0.18], [-0.2, 0.18], [0.2, 0.18]]) box(0.04, 0.4, 0.04, M.metal, lx, 0.2, lz, g);
-}
-// Dunder Mifflin plaque on left wall above waiting area
+// ---------------------------------------------------------------- Dunder Mifflin wall landmark
 const plaqueTex = textTex(512, 256, (c) => {
   c.fillStyle = "#5a3a22"; c.fillRect(0, 0, 512, 256);
   c.fillStyle = "#1f4d36"; c.fillRect(18, 18, 476, 220);
@@ -745,249 +683,57 @@ const plaqueTex = textTex(512, 256, (c) => {
 box(0.05, 1.05, 1.95, M.oakDark, -hW + 0.03, 1.62, -1.55);
 plane(1.85, 0.95, plaqueTex, -hW + 0.065, 1.62, -1.55, Math.PI / 2);
 
-// copier between reception and accounting
-// Multifunction office copier; local +Z faces the bullpen.
-const copier = grp(-6.25, 0, 0.95, Math.PI / 2);
-box(.64,.08,.68,M.charcoal,0,.04,0,copier);
-box(.68,.62,.73,M.beige,0,.39,0,copier);
-for(let i=0;i<3;i++){
-  const y=.18+i*.19;
-  box(.62,.17,.018,M.beigeDark,0,y,.373,copier,false);
-  box(.22,.025,.025,M.charcoal,0,y+.035,.39,copier,false);
-  box(.07,.028,.006,M.white,-.22,y+.005,.385,copier,false);
-}
-box(.64,.08,.70,M.charcoal,0,.75,0,copier);
-box(.40,.012,.32,M.white,0,.797,.12,copier,false);
-for(const side of [-1,1])box(.10,.25,.70,M.beigeDark,side*.28,.86,0,copier);
-box(.46,.25,.20,M.charcoal,0,.86,-.25,copier);
-box(.70,.13,.75,M.beige,0,1.035,0,copier);
-box(.60,.07,.57,M.beigeDark,0,1.135,-.055,copier);
-box(.48,.025,.35,M.charcoal,0,1.182,-.06,copier,false);
-const feeder=box(.40,.012,.29,M.white,0,1.207,-.075,copier,false);
-feeder.rotation.x=-.08;
-box(.30,.045,.16,M.charcoal,.17,1.115,.315,copier);
+// ---------------------------------------------------------------- Creed's desk (bottom)
+// Creed sits at (0.62, 4.35) facing +X toward his monitor; holds his single red pen in hand.
+verticalDesk(1.35, 4.35, -1, { deskId: "desk-creed", mug: "white", papers: true, tray: true });
+chair(0.48, 4.35, Math.PI / 2, M.fabricBlue);
 
-box(.12,.008,.08,M.led,.11,1.141,.315,copier,false);
-for(let i=0;i<3;i++)box(.023,.009,.035,M.white,.21+i*.032,1.141,.315,copier,false);
-box(.50,.025,.05,M.beigeDark,0,.035,.36,copier,false);
-
-// ---------------------------------------------------------------- sales clumps
-// Jim & Dwight clump — clear 1.40m aisle in front of Michael's/Conference glass wall (z = -3.75)
-const JD = { x: -1.55 };
-// Jim's desk: horizontal, Jim sits on -Z side (z = -2.35) facing +Z (down toward his monitor & Dwight)
-desk(JD.x, -1.65, Math.PI, 2.3, 0.8, { mug: "white", tray: true });
-chair(JD.x, -2.35, 0, M.fabricBlue, root, false); // Jim GLB includes chair
-function verticalDesk(x, z, sitterSide, opts = {}) {
-  // sitterSide +1 => sitter on +X facing -X; -1 => sitter on -X facing +X
-  const ry = sitterSide > 0 ? -Math.PI / 2 : Math.PI / 2;
-  return desk(x, z, ry, 1.7, 0.8, opts);
-}
-verticalDesk(JD.x - 0.62, -0.25, -1, { monitor: true });   // empty sales desk (later Pam)
-verticalDesk(JD.x + 0.62, -0.25, +1, { mug: "white" });    // Dwight
-chair(JD.x - 1.34, -0.25, Math.PI / 2, M.fabricBlue);      // empty seat facing +X
-chair(JD.x + 1.34, -0.25, -Math.PI / 2, M.fabricBlue);     // Dwight's chair facing -X
-// low dividers: between Jim's desk and lower pair, and between the lower pair
-// Dwight's bobblehead
-const bob = grp(JD.x + 0.62, 0.76, 0.38);
-cyl(0.07, 0.08, 0.03, M.charcoal, 0, 0.015, 0, bob, 12);
-cyl(0.04, 0.05, 0.1, std(0xd8b25a), 0, 0.08, 0, bob, 10);
-const bh = new THREE.Mesh(new THREE.SphereGeometry(0.075, 14, 10), std(0xe8c39e)); bob.add(bh); bh.position.y = 0.2;
-
-// Phyllis & Stanley clump, to the right of Jim & Dwight
-const PS = { x: 2.30 };
-desk(PS.x, -1.65, Math.PI, 2.3, 0.8, { monitor: true });  // Andy's desk (season 4+), empty
-chair(PS.x, -2.35, 0, M.fabricBlue);
-verticalDesk(PS.x - 0.62, -0.25, -1, { mug: "red" });     // Phyllis (left) sits at x=0.96 facing +X
-verticalDesk(PS.x + 0.62, -0.25, +1, { mug: "white" });   // Stanley (right) sits at x=3.64 facing -X
-chair(PS.x - 1.34, -0.25, Math.PI / 2, M.fabricBlue, root, false);     // Phyllis GLB includes chair
-chair(PS.x + 1.34, -0.25, -Math.PI / 2, M.fabricBlue, root, false);    // Stanley GLB includes chair
-
-// ---------------------------------------------------------------- accounting (bottom-left)
-// Canonical blueprint: horizontal half-wall separates Reception/Copier from Accounting (z = 1.45).
-// Angela top horizontal desk facing down (+Z), Kevin bottom horizontal desk facing up (-Z),
-// Oscar right vertical desk directly abutting Angela & Kevin's right end, facing left (-X).
-solidWall("x", -hW, -3.95, 1.45, 1.08, 0.12, M.wall, null, "accounting-half-wall");
-desk(-5.55, 2.75, Math.PI, 1.8, 0.78, { mug: "white" });   // Angela sits at (-5.55, 2.10) facing +Z
-chair(-5.55, 2.10, 0, M.fabricBlue, root, false);                       // Angela GLB includes chair
-desk(-5.55, 3.95, 0, 1.8, 0.78, { mug: "red" });           // Kevin sits at (-5.55, 4.60) facing -Z
-chair(-5.55, 4.60, Math.PI, M.fabricBlue, root, false);                 // Kevin GLB includes chair
-verticalDesk(-4.22, 3.35, +1, { mug: "white" });           // Oscar sits at (-3.55, 3.35) facing -X
-chair(-3.55, 3.35, -Math.PI / 2, M.fabricBlue, root, false);            // Oscar GLB includes chair
-// File cabinets along back/south wall of accounting (clear of Kevin's chair)
-for (const x of [-6.3]) {
-  box(0.68, 1.20, 0.48, M.cabinet, x, 0.60, 5.75);
-  for (let k = 0; k < 4; k++) box(0.6, 0.02, 0.01, M.charcoal, x, 0.2 + k * 0.28, 5.50, root, false);
-}
-
-// ---------------------------------------------------------------- Meredith & Creed (bottom)
-// Meredith & Ryan pair: Meredith sits on left (-2.60, 4.35) facing +X toward Ryan's desk
-verticalDesk(-1.90, 4.35, -1, { mug: "white" });
-verticalDesk(-0.70, 4.35, +1, { monitor: true, papers: true });
-chair(-2.60, 4.35, Math.PI / 2, M.fabricBlue, root, false);             // Meredith GLB includes chair
-chair(0.02, 4.35, -Math.PI / 2, M.fabricBlue);             // Ryan chair facing -X
-
-// Creed & Devin pair: Creed sits at (0.62, 4.35) facing +X toward his monitor & Devin's desk
-verticalDesk(1.35, 4.35, -1, { mug: "white", papers: true, tray: true });
-verticalDesk(2.55, 4.35, +1, { monitor: true, papers: true, mug: "white" });
-chair(0.48, 4.35, Math.PI / 2, M.fabricBlue);             // Creed sits in this chair, facing +X toward his monitor
-chair(3.26, 4.35, -Math.PI / 2, M.fabricBlue);             // Partner (Devin) chair across from Creed
-// v39: no desk pen; Creed holds the single red pen in his hand.
-
-// ---------------------------------------------------------------- kitchen & restrooms
-// v37b: subtle low-profile Kitchen & Break Room floor zone along east wall (no empty void, no tall clutter)
-// v37c: low-profile kitchenette — warm floor patch close to carpet tone, short counter with sink, under-counter fridge, bistro table.
-const kitchenTileMat = std(0xffffff, 0.9, {map:canvasTexture(256,256,(c,w,h)=>{
-  c.fillStyle="#aaa69b";c.fillRect(0,0,w,h);
-  c.fillStyle="#c5c0b2";c.fillRect(3,3,w-6,h-6);
-},8,20)});
-// Keep the kitchen floor subdued and close to the surrounding carpet.
-kitchenTileMat.color.set(0xb5b7b4);
-const kitchenFloor = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 5.2), kitchenTileMat);
-kitchenFloor.rotation.x = -Math.PI / 2;
-kitchenFloor.position.set(5.7, 0.006, 0.9);
-kitchenFloor.receiveShadow = true;
-root.add(kitchenFloor);
-// Short counter run against the east wall
-box(0.58, 0.86, 2.2, M.oakLight, 6.56, 0.43, -0.6);
-box(0.62, 0.04, 2.26, M.counter, 6.55, 0.88, -0.6);
-// Sink basin + faucet
-box(.42,.014,.48,M.metal,6.52,.907,-.25);
-box(.34,.006,.39,M.charcoal,6.52,.916,-.25,root,false);
-box(.30,.005,.35,M.gray,6.52,.920,-.25,root,false);
-cyl(.025,.025,.004,M.charcoal,6.52,.924,-.25,root,12);
-cyl(.032,.032,.018,M.metal,6.76,.909,-.25,root,12);
-cyl(.014,.014,.20,M.metal,6.76,1.009,-.25,root,10);
-box(.19,.026,.026,M.metal,6.675,1.105,-.25);
-cyl(.014,.014,.06,M.metal,6.59,1.078,-.25,root,10);
-box(.035,.025,.10,M.metal,6.76,.94,-.12,root,false);
-
-// Coffee maker and glass-like carafe on the existing counter.
-const coffeeMaker=grp(6.54,.90,-1.35,-Math.PI/2);
-box(.23,.025,.23,M.charcoal,0,.0125,0,coffeeMaker);
-box(.23,.29,.065,M.charcoal,0,.17,-.082,coffeeMaker);
-box(.23,.055,.23,M.black,0,.29,0,coffeeMaker);
-cyl(.065,.072,.15,M.coffee,0,.102,.025,coffeeMaker,16);
-cyl(.066,.066,.018,M.black,0,.184,.025,coffeeMaker,16);
-cyl(.058,.058,.055,M.gray,0,.23,.025,coffeeMaker,12);
-box(.025,.09,.035,M.black,.087,.11,.025,coffeeMaker);
-box(.018,.012,.008,M.led,.075,.285,.117,coffeeMaker,false);
-mug(root,6.36,.90,-1.13);
-mug(root,6.40,.90,-.98,M.red);
-
-// A single neat stack of plates at the other end of the counter.
-for(let i=0;i<3;i++)cyl(.115,.10,.012,M.white,6.56,.908+i*.014,.32,root,20);
-// Cabinet doors and handles on the existing kitchen counter.
-for (let k = 0; k < 4; k++) {
-  const z = -1.425 + k * .55;
-  box(.012, .69, .012, M.oakDark, 6.264, .43, z + .275, root, true);
-  box(.025, .018, .15, M.metal, 6.25, .70, z + (k % 2 ? -.12 : .12), root, true);
-}
-// Under-counter height fridge beside the counter (low, 0.9m)
-box(0.58, 0.90, 0.62, M.white, 6.56, 0.45, 0.86);
-box(.018,.035,.58,M.charcoal,6.265,.035,.86,root,false);
-box(.022,.012,.60,M.gray,6.262,.64,.86,root,false);
-box(.035,.17,.025,M.metal,6.245,.76,.62,root,false);
-box(.035,.32,.025,M.metal,6.245,.43,.62,root,false);
-
-// Bistro table + 2 muted chairs
-cyl(0.42, 0.42, 0.035, M.oakLight, 5.35, 0.72, 2.55);
-cyl(0.045, 0.045, 0.70, M.metal, 5.35, 0.35, 2.55);
-chair(5.35, 1.92, 0, M.fabric);
-chair(5.35, 3.18, Math.PI, M.fabric);
-// Darryl's office (added later) along bottom wall - low stub
-
-// wall art: watercolor + bulletin on back? place on left wall near accounting
-box(0.04, 0.7, 1.0, M.oakDark, -hW + 0.03, 1.7, 2.6);
-// Record Michael's cherry desk and Reception counter as desk colliders
+// Record Michael's cherry desk as a desk collider
 recBox(meta.desks, "desk-michael", -3.25, 0.39, -4.98, 1.9, 0.78, 0.85);
-recBox(meta.desks, "desk-reception-curve", RC.x + 0.78, 0.52, RC.z, 0.72, 1.05, 2.2);
-// Collect all monitor world positions
-root.updateMatrixWorld(true);
-const _mp = new THREE.Vector3();
-root.traverse((o) => {
-  if (o.userData && o.userData._isVerifyMonitor) {
-    o.getWorldPosition(_mp);
-    meta.monitors.push({
-      id: "mon-" + meta.monitors.length,
-      minX: _mp.x - 0.25, maxX: _mp.x + 0.25,
-      minY: _mp.y, maxY: _mp.y + 0.45,
-      minZ: _mp.z - 0.25, maxZ: _mp.z + 0.25,
-    });
-  }
-});
+
+function collectMonitors() {
+  meta.monitors.length = 0;
+  root.updateMatrixWorld(true);
+  const _mp = new THREE.Vector3();
+  root.traverse((o) => {
+    if (o.userData && o.userData._isVerifyMonitor) {
+      o.getWorldPosition(_mp);
+      meta.monitors.push({
+        id: "mon-" + meta.monitors.length,
+        minX: _mp.x - 0.25, maxX: _mp.x + 0.25,
+        minY: _mp.y, maxY: _mp.y + 0.45,
+        minZ: _mp.z - 0.25, maxZ: _mp.z + 0.25,
+      });
+    }
+  });
+}
 
 // v36.1: ceiling removed entirely. No tiles, fluorescent panels, or roof in any mode.
 studio._scrantonCeiling = null;
 
-// v37 furniture declutter: keep occupied blueprint desks and landmarks only.
-(function declutterFurniture() {
-  const dropDesks = [
-    [5.75, -3.9], [5.75, 0.2], [5.75, 4.3],
-    [JD.x - 0.62, -0.25],
-    [PS.x, -1.65],
-    [-0.70, 4.35],
-    [2.55, 4.35],
-  ];
-  const dropChairs = [
-    [5.75, -4.6], [6.45, 0.2], [5.05, 4.3],
-    [JD.x - 1.34, -0.25],
-    [PS.x, -2.35],
-    [0.02, 4.35],
-    [3.26, 4.35],
-    [0.62, 4.98],
-    [-3.75, -4.32], [-2.8, -4.32],
-  ];
-  const near = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.18;
-  root.traverse((o) => {
-    const kind = o.userData && o.userData.furniture;
-    if (!kind) return;
-    const pt = [o.userData.fx, o.userData.fz];
-    const list = kind === "desk" ? dropDesks : dropChairs;
-    if (list.some((d) => near(pt, d))) {
-      o.visible = false;
-      o.userData.decluttered = true;
-    }
-  });
-  // plants
-  root.traverse((o) => {
-    if (o.geometry && o.geometry.type === "IcosahedronGeometry") o.visible = false;
-  });
-  root.traverse((o) => {
-    if (o.userData && o.userData.furniture === "partition") o.visible = false;
-  });
-  // Keep one accounting file cabinet; hide the duplicate pair.
-  const cabKeep = [];
-  root.children.forEach((o) => {
-    if (!o.isMesh || !o.geometry || o.geometry.type !== "BoxGeometry") return;
-    const pr = o.geometry.parameters || {};
-    if (Math.abs((pr.width || 0) - 0.68) < 0.01 && Math.abs((pr.height || 0) - 1.20) < 0.01 && Math.abs(o.position.z - 5.75) < 0.05) {
-      cabKeep.push(o);
-    }
-  });
-  cabKeep.slice(1).forEach((o) => { o.visible = false; });
-  // waiting-room chairs along the left wall
-  root.children.forEach((o) => {
-    if (o.isGroup && Math.abs(o.position.x - (-hW + 0.36)) < 0.05 && o.position.z < 0 && o.position.z > -3.1) o.visible = false;
-  });
-  meta.desks = meta.desks.filter((d) => {
-    const cx = (d.minX + d.maxX) / 2 - ox;
-    const cz = (d.minZ + d.maxZ) / 2 - oz;
-    return !dropDesks.some((p) => near([cx, cz], p));
-  });
-  meta.chairs = meta.chairs.filter((d) => {
-    const cx = (d.minX + d.maxX) / 2 - ox;
-    const cz = (d.minZ + d.maxZ) / 2 - oz;
-    return !dropChairs.some((p) => near([cx, cz], p));
-  });
-  studio._furnitureDeclutter = { dropDesks: dropDesks.length, dropChairs: dropChairs.length };
-})();
+// Dynamic Dwight builder desks: 0 desks when idle (open karate/parkour floor), N desks for N active builders.
+// Mount on studio.root (not architectureGroup) so batchStaticGroup never detaches dynamic desks.
+collectMonitors();
+const baseDesks = meta.desks.slice();
+const baseChairs = meta.chairs.slice();
+const baseMonitors = meta.monitors.slice();
+if (studio._dwightDeskGroup && studio._dwightDeskGroup.parent) {
+  studio._dwightDeskGroup.parent.remove(studio._dwightDeskGroup);
+}
+const dwightDeskGroup = new THREE.Group();
+dwightDeskGroup.name = "dwight-builder-desks";
+dwightDeskGroup.position.set(ox, 0, oz);
+studio.root.add(dwightDeskGroup);
+studio._dwightDeskGroup = dwightDeskGroup;
 
-
-
-// v44: soft grounding beneath existing furniture and along the perimeter walls.
-(function addGrounding() {
+let groundingMesh = null;
+function rebuildGrounding() {
+  if (studio._scrantonGrounding && studio._scrantonGrounding.parent) {
+    studio._scrantonGrounding.parent.remove(studio._scrantonGrounding);
+    studio._scrantonGrounding.geometry?.dispose?.();
+    studio._scrantonGrounding = null;
+  }
   const positions = [], normals = [], uvs = [], indices = [];
-  // Corners follow upward-facing winding: near/left convention is checked below.
   function add(points, coords) {
     const base = positions.length / 3;
     points.forEach(([x, z], i) => {
@@ -1010,28 +756,62 @@ studio._scrantonCeiling = null;
     quad((d.minX+d.maxX)/2-ox+.035, (d.minZ+d.maxZ)/2-oz+.035,
       d.maxX-d.minX+.30, d.maxZ-d.minZ+.30);
   }
-  quad(-.15,-5.05,2.7,1.35);
-  quad(RC.x+.65,RC.z,1.35,2.9);
-  quad(-6.25,.95,1.15,1.1);
-  quad(-6.3,5.75,1.05,.85);
-  quad(6.53,-.32,1.02,3.55);
-  quad(-5.425,1.45,3.35,.52);
   add([[-hW,-hD],[-hW,-hD+.7],[hW,-hD+.7],[hW,-hD]],
       [[.505,.1],[.995,.1],[.995,.9],[.505,.9]]);
   add([[-hW,-hD],[-hW,hD],[-hW+.7,hD],[-hW+.7,-hD]],
       [[.505,.1],[.505,.9],[.995,.9],[.995,.1]]);
 
   const geo = new THREE.BufferGeometry();
-  geo.setAttribute("position",new THREE.Float32BufferAttribute(positions,3));
-  geo.setAttribute("normal",new THREE.Float32BufferAttribute(normals,3));
-  geo.setAttribute("uv",new THREE.Float32BufferAttribute(uvs,2));
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
+  geo.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
   geo.setIndex(indices);
   geo.computeBoundingSphere();
-  const shade = new THREE.Mesh(geo,finish.shadeMaterial);
+  const shade = new THREE.Mesh(geo, finish.shadeMaterial);
   shade.name = "scranton-furniture-grounding";
   shade.renderOrder = 2;
   shade.raycast = () => {};
-  root.add(shade);
-})();
+  shade.position.set(ox, 0, oz);
+  studio.root.add(shade);
+  studio._scrantonGrounding = shade;
+}
+
+studio._syncDwightDesks = (count) => {
+  const n = Math.max(0, Math.min(MAX_DWIGHTS, count | 0));
+  while (dwightDeskGroup.children.length) dwightDeskGroup.remove(dwightDeskGroup.children[0]);
+  meta.desks.length = 0;
+  meta.desks.push(...baseDesks);
+  meta.chairs.length = 0;
+  meta.chairs.push(...baseChairs);
+  for (let i = 0; i < n; i++) {
+    const slot = DWIGHT_DESK_SLOTS[i];
+    verticalDesk(slot.deskX, slot.deskZ, -1, {
+      deskId: "desk-dwight-" + (i + 1),
+      mug: i % 2 === 0 ? "white" : null,
+      papers: true,
+      phone: i === 0,
+      bobblehead: i === 0,
+    }, dwightDeskGroup);
+    chair(slot.chairX, slot.chairZ, slot.yaw, M.fabricBlue, dwightDeskGroup);
+  }
+  meta.monitors.length = 0;
+  meta.monitors.push(...baseMonitors);
+  dwightDeskGroup.updateMatrixWorld(true);
+  const _dmp = new THREE.Vector3();
+  dwightDeskGroup.traverse((o) => {
+    if (o.userData && o.userData._isVerifyMonitor) {
+      o.getWorldPosition(_dmp);
+      meta.monitors.push({
+        id: "mon-" + meta.monitors.length,
+        minX: _dmp.x - 0.25, maxX: _dmp.x + 0.25,
+        minY: _dmp.y, maxY: _dmp.y + 0.45,
+        minZ: _dmp.z - 0.25, maxZ: _dmp.z + 0.25,
+      });
+    }
+  });
+  rebuildGrounding();
+};
+
+rebuildGrounding();
 
 }

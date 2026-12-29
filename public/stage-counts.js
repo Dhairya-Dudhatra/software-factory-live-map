@@ -7,8 +7,17 @@ export function isReviewAgent(a) {
   return Boolean(a.status === "pr_open" || a.status === "in_review" || a.pr_open);
 }
 
+export function isCheckerAgent(a) {
+  if (a.status !== "running") return false;
+  if (a.stage === "checking" || a.owner_role === "checker" || a.role === "checker") return true;
+  if (a.owner_role && a.owner_role !== "checker") return false;
+  return /^\s*\[?checker\]?\s*:/i.test(String(a.title || a.working_on?.title || ""));
+}
+
 export function stageOfAgent(a) {
-  if (isErrorAgent(a) || isReviewAgent(a)) return "review";
+  if (isErrorAgent(a)) return "review";
+  if (isCheckerAgent(a)) return "checking";
+  if (isReviewAgent(a)) return "review";
   if (a.status === "running") return "build";
   return null;
 }
@@ -23,12 +32,14 @@ export function stageWork(feed) {
 
 export function getStageCounts(feed) {
   const { running, reviews, errored } = stageWork(feed);
-  const build = running.length;
-  const review = reviews.length + errored.length;
+  const checking = running.filter(isCheckerAgent).length;
+  const build = running.length - checking;
+  const review = reviews.filter((a) => !isErrorAgent(a) && !isCheckerAgent(a)).length + errored.length;
   return {
-    plan: build > 0 || review > 0 ? 1 : 0,
+    plan: build > 0 || review > 0 || checking > 0 ? 1 : 0,
     dispatch: running.length,
     build,
     review,
+    checking,
   };
 }

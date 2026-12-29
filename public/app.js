@@ -2,7 +2,7 @@ import { ownerLinks, mergeOwnerFeed, isOwner } from "./owner.js?v=41";
 import { escapeHtml as esc } from "./factory-inspector.js?v=perf4";
 import { fetchFeed, feedSignature, formatLivePtClock, pacificDateKey, startPolling, updateLiveClock } from "./feed.js?v=39";
 import { getCastFor } from "./office-cast.js?v=perf4";
-import { isErrorAgent, isReviewAgent } from "./stage-counts.js?v=perf3";
+import { isErrorAgent, isReviewAgent, stageOfAgent } from "./stage-counts.js?v=perf3-check1";
 import {
   PEOPLE, personFor, plainNode, plainHandoff, plainText, plainTask, plainWorkTitle,
   plainStatus, plainRoutine, builderStatus, FLOOR_HANDOFF_ORDER, FLOOR_EXTRA_HANDOFFS,
@@ -16,10 +16,10 @@ let renderFactoryFlow;
 
 const isFloor = document.body.dataset.page === "floor";
 const [studio, data, inspector, flow, banterModule] = await Promise.all([
-  isFloor ? import("./studio3d.js?v=45") : null,
+  isFloor ? import("./studio3d.js?v=46-check1") : null,
   import("./factory-flow-data.js?v=39"),
   import("./factory-inspector.js?v=perf4"),
-  isFloor ? null : import("./factory-flow.js?v=perf4"),
+  isFloor ? null : import("./factory-flow.js?v=perf4-check1"),
   isFloor ? import("./office-banter.js?v=perf4") : null,
 ]);
 if (studio) ({ OrbitalStudio3D } = studio);
@@ -89,10 +89,12 @@ function renderTopPill(feed) {
   }
   const countEl = document.getElementById("countPill");
   if (countEl) {
+    const coreCount = Array.isArray(feed.bots) ? feed.bots.length : (s?.core_bots ?? 0);
+    const cloudCount = Array.isArray(feed.cloud_agents) ? feed.cloud_agents.length : (s?.total_cloud ?? 0);
     const flowPage = document.body.classList.contains("page-flow");
     countEl.textContent = (isFloor || flowPage)
-      ? `${s.core_bots} Team ${s.core_bots === 1 ? "Lead" : "Leads"} · ${s.total_cloud} ${s.total_cloud === 1 ? "Builder" : "Builders"}`
-      : `${s.core_bots} Core · ${s.total_cloud} Cloud`;
+      ? `${coreCount} Team ${coreCount === 1 ? "Lead" : "Leads"} · ${cloudCount} ${cloudCount === 1 ? "Builder" : "Builders"}`
+      : `${coreCount} Core · ${cloudCount} Cloud`;
   }
   updateLiveClock();
 }
@@ -115,17 +117,21 @@ function renderHandoffDock() {
   if (countEl) countEl.textContent = String(cloud.length);
 
   const liveRows = cloud.map((a) => {
-    const isReview = isReviewAgent(a);
+    const stage = stageOfAgent(a);
+    const isChecking = stage === "checking";
     const isErr = isErrorAgent(a);
-    const stageLabel = isErr ? "Needs Attention" : (isReview ? "Review" : "Build");
+    const isReview = !isErr && stage === "review";
+    const stageLabel = isErr ? "Needs Attention" : (isChecking ? "Independent check" : isReview ? "Review" : "Build");
     const route = isErr
       ? "Creed Bratton (PR Reviewer) → Michael Scott (Engineering Lead)"
+      : isChecking
+        ? "Dwight Schrute (Independent Checker) → David Wallace (Chief of Staff)"
       : isReview
         ? "Dwight Schrute (Builder) → Creed Bratton (PR Reviewer)"
         : "Michael Scott (Engineering Lead) → Dwight Schrute (Builder)";
     const taskId = (isErr ? "triage:" : isReview ? "review:" : "task:") + a.id;
     return '<button type="button" class="handoff-live-row" data-live-task-id="' + esc(taskId) + '">' +
-      '<span class="handoff-live-badge wf-dot-' + (isReview || isErr ? "review" : "build") + '"></span>' +
+      '<span class="handoff-live-badge wf-dot-' + (isChecking ? "checking" : isReview || isErr ? "review" : "build") + '"></span>' +
       '<span class="handoff-live-main"><strong>' + esc(plainTask(a)) + '</strong>' +
       '<small>' + esc(route) + '</small></span>' +
       '<span class="handoff-live-stage">' + esc(stageLabel) + '</span>' +
@@ -179,7 +185,7 @@ function workBadge(status) {
 
 function workItem(ca, relation = "") {
   const title = plainTask(ca);
-  return '<div class="work-item"><div class="work-item-top">' + workBadge(ca.status) +
+  return '<div class="work-item"><div class="work-item-top">' + (stageOfAgent(ca) === "checking" ? '<span class="work-badge work-pr_open"><i aria-hidden="true"></i>Independent check</span>' : workBadge(ca.status)) +
     (relation ? '<span class="work-relation">' + esc(plainStatus(relation)) + '</span>' : '') +
     '</div><button type="button" class="work-item-title" data-work-type="cloud" data-work-id="' + esc(ca.id) + '">' +
     esc(title) + '</button>' + (isFloor ? ownerLinks(ca) : '') + '</div>';
@@ -632,3 +638,11 @@ function init() {
 // Requests started during the initial load can be canceled by the browser.
 if (document.readyState === "complete") setTimeout(init, 0);
 else window.addEventListener("load", () => setTimeout(init, 0), { once: true });
+
+window.addEventListener("lbm-feed-synced", (ev) => {
+  const feed = ev.detail;
+  if (!feed) return;
+  currentFeed = feed;
+  renderTopPill(feed);
+  renderHandoffDock();
+});

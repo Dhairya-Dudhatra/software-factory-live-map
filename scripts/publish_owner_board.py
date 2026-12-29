@@ -133,8 +133,8 @@ def build_payload(raw_board, url_cache, linear_base):
 
 
 PUBLIC_TITLE_OVERRIDES = {"AIOS-3922": "Security fix"}
-PUBLIC_ROLES = frozenset({"builder", "pr_reviewer", "chief_of_staff", "engineering_lead", "dhairya"})
-PUBLIC_STAGES = frozenset({"queued", "building", "in_review", "cos_check", "fixing", "awaiting_merge",
+PUBLIC_ROLES = frozenset({"builder", "checker", "pr_reviewer", "chief_of_staff", "engineering_lead", "dhairya"})
+PUBLIC_STAGES = frozenset({"queued", "building", "in_review", "checking", "cos_check", "fixing", "awaiting_merge",
                            "merged", "deployed", "needs_follow_up"})
 PUBLIC_STEPS = frozenset({"deployed", "metric_check", "follow_up"})
 PUBLIC_RESULTS = frozenset({"live", "not_live", "pass", "fail", "pending"})

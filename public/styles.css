@@ -2408,3 +2408,7 @@ body.page-floor #boardOverlay {
   overflow: auto;
   overscroll-behavior: contain;
 }
+
+.wf-stage.is-active.wf-checking { background: rgba(124, 58, 237, 0.12); color: #5b21b6; }
+.wf-dot-checking { background: #8b5cf6; }
+.handoff-live-badge.wf-dot-checking { background: #8b5cf6; }

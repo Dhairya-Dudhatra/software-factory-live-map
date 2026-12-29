@@ -1,3 +1,4 @@
+import { isCheckerAgent } from "./stage-counts.js?v=perf3-check1";
 import { ownerLinks, mergeOwnerFeed } from "./owner.js?v=41";
 import { getCastFor } from "./office-cast.js?v=perf4";
 import { fetchFeed, feedSignature, startPolling, updateLiveClock as updateClock } from "./feed.js?v=39";
@@ -92,13 +93,14 @@ function buildEntries(data) {
     const owner = bots.find((b) => b.id === c.owner_bot);
     const title = clean(c.working_on?.title || c.title || "Cloud agent task");
     const detail = clean(c.working_on?.detail || "");
-    const status = statusOf(c, "cloud");
+    const checking = isCheckerAgent(c);
+    const status = checking ? { key: "running", label: "Independent check" } : statusOf(c, "cloud");
     return {
       key: "cloud:" + c.id, type: "cloud", id: c.id, item: c, cast,
       name: clean(cast.character),
-      subtitle: owner ? "Cloud Agent · " + clean(owner.name) : "Cloud Agent",
-      title, detail: detail === title ? "" : detail,
-      status, activity: clean(c.doing_now || status.label),
+      subtitle: (checking ? "Independent Checker" : "Cloud Agent") + (owner ? " · " + clean(owner.name) : ""),
+      title, detail: checking ? "Independently verifying the requested changes." : (detail === title ? "" : detail),
+      status, activity: checking ? "Independent check" : clean(c.doing_now || status.label),
       related: [],
       search: [cast.character, "Cloud Agent", owner?.name, title, clean(c.title), detail].map(clean).join(" ").toLowerCase(),
     };

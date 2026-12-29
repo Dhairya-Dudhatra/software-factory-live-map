@@ -9,10 +9,10 @@
   <title>The Office · Software Factory</title>
   <link rel="preconnect" href="https://obs1hq0fcjizqfpk.public.blob.vercel-storage.com" crossorigin>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
-  <link rel="stylesheet" href="./styles.css?v=perf3">
-  <link rel="stylesheet" href="./factory-flow.css?v=39">
-  <link rel="stylesheet" href="./dark.css?v=43">
-  <link rel="modulepreload" href="./studio3d.js?v=45">
+  <link rel="stylesheet" href="./styles.css?v=perf3-check1">
+  <link rel="stylesheet" href="./factory-flow.css?v=39-check1">
+  <link rel="stylesheet" href="./dark.css?v=43-check1">
+  <link rel="modulepreload" href="./studio3d.js?v=46-check1">
   <link rel="modulepreload" href="./idle-dwight.js?v=39">
   <link rel="modulepreload" href="./office-cast.js?v=perf4">
   <link rel="modulepreload" href="./office-banter.js?v=perf4">
@@ -23,13 +23,13 @@
   <link rel="preconnect" href="https://esm.sh" crossorigin>
   <link rel="modulepreload" href="https://esm.sh/three@0.170.0">
   <link rel="modulepreload" href="./owner.js?v=41">
-  <link rel="modulepreload" href="./stage-counts.js?v=perf3">
+  <link rel="modulepreload" href="./stage-counts.js?v=perf3-check1">
   <link rel="modulepreload" href="./camera-navigation.js?v=perf1">
   <link rel="modulepreload" href="./new-york-hq.js?v=39">
-  <link rel="modulepreload" href="./blueprint-scranton.js?v=45">
-  <link rel="modulepreload" href="./walk-mode.js?v=perf1b">
-  <link rel="modulepreload" href="./work-flow-3d.js?v=perf4">
-  <link rel="modulepreload" href="./ambient-coworkers.js?v=39">
+  <link rel="modulepreload" href="./blueprint-scranton.js?v=46">
+  <link rel="modulepreload" href="./walk-mode.js?v=46">
+  <link rel="modulepreload" href="./work-flow-3d.js?v=perf4-check1">
+  <link rel="modulepreload" href="https://esm.sh/three@0.170.0/examples/jsm/utils/SkeletonUtils.js">
   <link rel="modulepreload" href="https://esm.sh/three@0.170.0/examples/jsm/controls/OrbitControls.js">
   <link rel="modulepreload" href="https://esm.sh/three@0.170.0/examples/jsm/loaders/GLTFLoader.js">
   <script>
@@ -60,10 +60,9 @@
       const hash = location.hash.replace(/^#\/?/, "");
       const floor = !["flow", "roster", "board"].includes(hash);
       const start = () => {
-        for (const path of ["michael-scott.glb?v=23", "david-wallace.glb?v=23", "creed-bratton.glb?v=27", "creed-seated-delta.bin.gz?v=39"]) {
+        for (const path of ["michael-scott.glb?v=23", "david-wallace.glb?v=23", "creed-bratton.glb?v=27", "creed-seated-delta.bin.gz?v=39", "dwight-schrute-rigged.glb?v=31"]) {
           window.lbmPreloadModel(path, floor ? "high" : "auto");
         }
-        for (const path of ["coworker-pam.glb?v=39","coworker-jim.glb?v=39","coworker-phyllis.glb?v=39","coworker-stanley.glb?v=39","coworker-angela.glb?v=39","coworker-kevin.glb?v=39","coworker-oscar.glb?v=39","coworker-meredith.glb?v=39"]) window.lbmPreloadModel(path, "low");
       };
       if (floor) start();
       else window.addEventListener("load", start, { once: true });
@@ -254,7 +253,7 @@
   </div>
 
   <script defer src="./config.js?v=39"></script>
-  <script defer src="./shell.js?v=perf5"></script>
-  <script type="module" src="./app.js?v=45"></script>
+  <script defer src="./shell.js?v=46-check1"></script>
+  <script type="module" src="./app.js?v=46-check1"></script>
 </body>
 </html>

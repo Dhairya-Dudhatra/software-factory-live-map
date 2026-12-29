@@ -289,3 +289,11 @@ button:focus-visible { outline:2px solid var(--brass); outline-offset:3px; }
   body.page-flow #countPill, body.page-flow #timePill, body.page-flow .pill-glass .meta-divider { display: none; }
   body.page-flow .nav-link { padding: 6px 9px; font-size: 11.5px; }
 }
+
+@media (min-width: 861px) {
+  .v38-pipe { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
+@media (min-width: 861px) and (max-width: 1200px) {
+  .v38-pipe { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 0; }
+  .v38-arrow { display: none; }
+}

@@ -9,10 +9,12 @@ const LOCK_SVG = '<svg class="kb-lock" viewBox="0 0 24 24" width="13" height="13
 const COLUMNS = [
   { key: "queued", num: 1, title: "Queued", sub: "Not started yet", cls: "kb-col-queued", stages: new Set(["queued"]) },
   { key: "building", num: 2, title: "Building", sub: "Active work or rework", cls: "kb-col-building", stages: new Set(["building", "fixing"]) },
-  { key: "review", num: 3, title: "Review", sub: "PR Reviewer and Chief of Staff", cls: "kb-col-review", stages: new Set(["in_review", "cos_check"]) },
-  { key: "merge", num: 4, title: "Awaiting merge", sub: "Ready for your review", cls: "kb-col-merge", stages: new Set(["awaiting_merge"]) },
-  { key: "merged", num: 5, title: "Merged & deploying", sub: "Waiting to go live", cls: "kb-col-merged", stages: new Set(["merged"]) },
-  { key: "verify", num: 6, title: "Verifying / follow-up", sub: "Checking the live result", cls: "kb-col-verify", stages: new Set(["deployed", "needs_follow_up"]) },
+  { key: "review", num: 3, title: "Review", sub: "PR Reviewer", cls: "kb-col-review", stages: new Set(["in_review"]) },
+  { key: "checking", num: 4, title: "Independent check", sub: "Independent verification", cls: "kb-col-checking", stages: new Set(["checking"]) },
+  { key: "cos_check", num: 5, title: "Chief of Staff", sub: "Final check before merge", cls: "kb-col-review", stages: new Set(["cos_check"]) },
+  { key: "merge", num: 6, title: "Awaiting merge", sub: "Ready for your review", cls: "kb-col-merge", stages: new Set(["awaiting_merge"]) },
+  { key: "merged", num: 7, title: "Merged & deploying", sub: "Waiting to go live", cls: "kb-col-merged", stages: new Set(["merged"]) },
+  { key: "verify", num: 8, title: "Verifying / follow-up", sub: "Checking the live result", cls: "kb-col-verify", stages: new Set(["deployed", "needs_follow_up"]) },
 ];
 
 const STAGE_META = {
@@ -20,6 +22,7 @@ const STAGE_META = {
   building: { label: "Building", tone: "teal" },
   fixing: { label: "Fixing", tone: "red" },
   in_review: { label: "PR Review", tone: "teal" },
+  checking: { label: "Independent check", tone: "violet" },
   cos_check: { label: "Chief of Staff", tone: "teal" },
   awaiting_merge: { label: "Awaiting merge", tone: "amber" },
   merged: { label: "Merged", tone: "teal" },
@@ -29,6 +32,7 @@ const STAGE_META = {
 
 const OWNER_META = {
   builder: { name: "Dwight", role: "Builder", avatar: "./assets/avatars/dwight-schrute.png?v=perf4" },
+  checker: { name: "Dwight", role: "Independent Checker", avatar: "./assets/avatars/dwight-schrute.png?v=perf4" },
   pr_reviewer: { name: "Creed", role: "PR Reviewer", avatar: "./assets/avatars/creed-bratton.png?v=perf4" },
   chief_of_staff: { name: "David", role: "Chief of Staff", avatar: "./assets/avatars/david-wallace.png?v=perf4" },
   engineering_lead: { name: "Michael", role: "Engineering Lead", avatar: "./assets/avatars/michael-scott.webp?v=perf4" },
@@ -101,8 +105,8 @@ function renderVerificationChips(ticket) {
 }
 
 function renderTile(ticket, linked) {
-  const stageInfo = STAGE_META[ticket.stage] || { label: String(ticket.stage || "Open"), tone: "neutral" };
-  const owner = OWNER_META[ticket.owner_role] || OWNER_META.engineering_lead;
+  const stageInfo = Object.hasOwn(STAGE_META, ticket.stage) ? STAGE_META[ticket.stage] : { label: String(ticket.stage || "Open").replaceAll("_", " "), tone: "neutral" };
+  const owner = Object.hasOwn(OWNER_META, ticket.owner_role) ? OWNER_META[ticket.owner_role] : OWNER_META.engineering_lead;
   const ticketUrl = linked ? validUrl(ticket.ticket_url, "ticket") : null;
   const agentUrl = Array.isArray(ticket.agent_urls) && ticket.agent_urls.length
     ? validUrl(ticket.agent_urls[0], "agent")
@@ -165,10 +169,15 @@ function renderBoard(board, errorMsg, linked) {
     items: tickets.filter((t) => col.stages.has(t.stage)),
   }));
 
+  const other = tickets.filter((t) => !COLUMNS.some((col) => col.stages.has(t.stage)));
+  if (other.length) {
+    buckets.push({ key: "other", num: COLUMNS.length + 1, title: "Other", sub: "Unclassified tickets", cls: "kb-col-other", items: other });
+  }
+
   const gridTemplate = buckets.map((b) => {
-    if (b.items.length === 0) return "76px";
-    if (b.items.length >= 5) return "2fr";
-    return "1fr";
+    if (b.items.length === 0) return "64px";
+    if (b.items.length >= 5) return "minmax(380px, 2fr)";
+    return "minmax(190px, 1fr)";
   }).join(" ");
 
   const updatedStr = formatPt(board?.generated_at);

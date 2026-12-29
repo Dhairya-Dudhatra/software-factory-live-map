@@ -1,6 +1,6 @@
 import { escapeHtml as e } from "./factory-inspector.js?v=perf4";
 import { plainTask } from "./floor-copy.js?v=39";
-import { getStageCounts, isErrorAgent, isReviewAgent, stageOfAgent } from "./stage-counts.js?v=perf3";
+import { getStageCounts, isErrorAgent, isReviewAgent, stageOfAgent } from "./stage-counts.js?v=perf3-check1";
 
 // v38: calm pipeline view. Chief of Staff -> Engineering Lead -> Builder -> PR Reviewer.
 const STEPS = [
@@ -8,6 +8,7 @@ const STEPS = [
   { key: "dispatch", num: "2 · Dispatch", role: "Engineering Lead", person: "Michael Scott", avatar: "michael-scott", botId: "7f85b4f3", fallback: "Checking progress", does: "Breaks work into tasks and assigns Builders" },
   { key: "build", num: "3 · Build", role: "Builder", person: "Dwight Schrute", avatar: "dwight-schrute", botId: null, fallback: "Standby", does: "Does the work and opens a pull request" },
   { key: "review", num: "4 · Review", role: "PR Reviewer", person: "Creed Bratton", avatar: "creed-bratton", botId: "b108bc00", fallback: "Checking finished work", does: "Checks finished work and sends fixes back" },
+  { key: "checking", num: "5 · Independent check", role: "Independent Checker", person: "Dwight Schrute", avatar: "dwight-schrute", botId: null, fallback: "Standby", does: "Independently verifies the pull request before Chief of Staff review" },
 ];
 
 let initialized = false;
@@ -18,11 +19,12 @@ function tasksOf(feed) {
   return (feed && Array.isArray(feed.cloud_agents) ? feed.cloud_agents : []).map((a, i) => {
     const review = isReviewAgent(a);
     const error = isErrorAgent(a);
+    const stage = stageOfAgent(a);
     return {
       id: String(a.id || i),
       title: plainTask(a),
-      step: stageOfAgent(a) === "review" ? 3 : 2,
-      state: error ? "Needs attention" : review ? "In review" : "Building",
+      step: stage === "checking" ? 4 : stage === "review" ? 3 : 2,
+      state: error ? "Needs attention" : stage === "checking" ? "Independent check" : review ? "In review" : "Building",
       warn: error,
       updated: a.last_active_pt || "",
       detail: a.working_on && a.working_on.detail ? String(a.working_on.detail) : "",
@@ -39,7 +41,7 @@ function botNow(feed, step) {
 function shell() {
   return '<div class="v38-flow">' +
     '<div class="v38-head"><div class="v38-eyebrow">Work flow</div><h1>How work moves</h1>' +
-    '<p class="v38-sub">Each task goes from the Chief of Staff to the Engineering Lead, then to a Builder, then to the PR Reviewer.</p></div>' +
+    '<p class="v38-sub">Each task goes from the Chief of Staff to the Engineering Lead, then to a Builder, then to the PR Reviewer and an Independent Checker.</p></div>' +
     '<ol class="v38-pipe" aria-label="Work flow steps">' + STEPS.map((s, i) =>
       '<li class="v38-stage" data-step="' + s.key + '">' +
       '<div class="v38-num">' + s.num + '</div>' +
@@ -72,12 +74,13 @@ export function renderFactoryFlow(feed) {
   if (!selectedId && tasks.length) selectedId = tasks[0].id;
   const sharedCounts = getStageCounts(latest);
   const counts = STEPS.map((s) => sharedCounts[s.key]);
-  const units = ["waiting", "dispatched", "building", "in review"];
+  const units = ["waiting", "dispatched", "building", "in review", "checking"];
   STEPS.forEach((s, i) => {
     const now = root.querySelector('[data-now="' + s.key + '"]');
     const cnt = root.querySelector('[data-count="' + s.key + '"]');
     let text = botNow(latest, s);
     if (s.key === "build") text = counts[2] ? counts[2] + (counts[2] === 1 ? " Builder working" : " Builders working") : "Standby";
+    if (s.key === "checking") text = counts[i] ? counts[i] + (counts[i] === 1 ? " Checker working" : " Checkers working") : "Standby";
     now.textContent = text || s.fallback;
     cnt.textContent = counts[i] + " " + units[i];
     root.querySelector('.v38-stage[data-step="' + s.key + '"]').classList.toggle("has-work", counts[i] > 0);
@@ -108,7 +111,7 @@ export function renderFactoryFlow(feed) {
       '<div class="v38-kv"><span>Status</span><span>' + e(sel.state) + '</span></div>' +
       '<div class="v38-kv"><span>Current step</span><span>' + e(cur.num.replace(/^\d · /, "") + " · " + cur.person + " · " + cur.role) + '</span></div>' +
       '<div class="v38-kv"><span>Assigned by</span><span>Michael Scott · Engineering Lead</span></div>' +
-      '<div class="v38-kv"><span>Next</span><span>' + (sel.step === 2 ? "Creed Bratton · PR Reviewer" : "Engineering Lead checks the review") + '</span></div>' +
+      '<div class="v38-kv"><span>Next</span><span>' + (sel.step === 2 ? "Creed Bratton · PR Reviewer" : sel.step === 4 ? "David Wallace · Chief of Staff" : "Engineering Lead checks the review") + '</span></div>' +
       (sel.updated ? '<div class="v38-kv"><span>Last update</span><span>' + e(sel.updated) + '</span></div>' : "");
   }
 }
