@@ -1,17 +1,17 @@
-import { handoffsBetween, handoffById } from "./factory-flow-data.js?v=38";
-import { escapeHtml } from "./factory-inspector.js?v=38";
-import { OFFICE_CAST } from "./office-cast.js?v=38";
-import { personFor, plainStatus, plainHandoff, plainNode, plainTask, builderStatus } from "./floor-copy.js?v=38";
+import { handoffsBetween, handoffById } from "./factory-flow-data.js?v=39";
+import { escapeHtml } from "./factory-inspector.js?v=39";
+import { OFFICE_CAST } from "./office-cast.js?v=39";
+import { personFor, plainStatus, plainHandoff, plainNode, plainTask, builderStatus } from "./floor-copy.js?v=39";
 import * as THREE from "https://esm.sh/three@0.170.0";
 import { OrbitControls } from "https://esm.sh/three@0.170.0/examples/jsm/controls/OrbitControls.js";
-import { installCameraNavigation } from "./camera-navigation.js?v=38";
-import { buildNewYorkHQ, createChartTexture } from "./new-york-hq.js?v=38";
-import { IdleDwightController } from "./idle-dwight.js?v=38";
-import { buildBlueprintScranton } from "./blueprint-scranton.js?v=38";
-import { installVerifyHook } from "./verify-hook.js?v=38";
-import { installWalkMode } from "./walk-mode.js?v=38";
-import { WorkFlow3D } from "./work-flow-3d.js?v=38";
-import { AmbientCoworkers } from "./ambient-coworkers.js?v=38";
+import { installCameraNavigation } from "./camera-navigation.js?v=39";
+import { buildNewYorkHQ, createChartTexture } from "./new-york-hq.js?v=39";
+import { IdleDwightController } from "./idle-dwight.js?v=39";
+import { buildBlueprintScranton } from "./blueprint-scranton.js?v=39";
+import { installVerifyHook } from "./verify-hook.js?v=39";
+import { installWalkMode } from "./walk-mode.js?v=39";
+import { WorkFlow3D } from "./work-flow-3d.js?v=39";
+import { AmbientCoworkers } from "./ambient-coworkers.js?v=39";
 import { GLTFLoader } from "https://esm.sh/three@0.170.0/examples/jsm/loaders/GLTFLoader.js";
 
 /* ============================================================================
@@ -2287,8 +2287,9 @@ export class OrbitalStudio3D {
           }
         });
 
-        if (modelUrl && modelUrl.includes("creed-bratton.glb")) {
-          this._cleanCreedBakedHandPen(clone);
+        // v39: keep the single red pen baked into Creed's hand. Do not repaint it away.
+        if (modelUrl && modelUrl.includes("creed-bratton")) {
+          this._creedHandPenCleaned = { cleaned: false, cleanedVerts: 0, cleanedTexels: 0 };
         }
         clone.userData.sharedModel = true;
         modelSlot.add(clone);
@@ -2476,10 +2477,10 @@ export class OrbitalStudio3D {
       elCast.accent
     );
 
-    // 3. Creed Bratton (PR Reviewer) — Standing at Quality Assurance corner desk
+    // 3. Creed Bratton (PR Reviewer) — seated at his desk on the bottom wall
     const prrCast = OFFICE_CAST["b108bc00"];
     this.prrRig = this._mount3DCharacter({
-      modelUrl: "./assets/models/creed-bratton.glb?v=27",
+      modelUrl: "./assets/models/creed-bratton-seated.glb?v=39",
       targetHeight: 1.78,
       yaw: Math.PI / 2,
       contactRadius: 0.46,

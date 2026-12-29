@@ -1,5 +1,5 @@
-import { escapeHtml as e } from "./factory-inspector.js?v=38";
-import { plainTask } from "./floor-copy.js?v=38";
+import { escapeHtml as e } from "./factory-inspector.js?v=39";
+import { plainTask } from "./floor-copy.js?v=39";
 
 // v38: calm pipeline view. Chief of Staff -> Engineering Lead -> Builder -> PR Reviewer.
 const STEPS = [

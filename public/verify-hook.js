@@ -102,6 +102,74 @@ export function installVerifyHook(studio, THREE) {
 
     const characters = {};
 
+
+    function legForwardReach(obj, worldPos, fwd) {
+      // How far the lower legs/feet extend in front of the hips, along facing.
+      // A standing figure keeps feet under the body; a seated figure puts shins and feet forward.
+      let maxF = -999;
+      const v = new THREE.Vector3();
+      obj.updateMatrixWorld(true);
+      obj.traverse((m) => {
+        if (!m.isMesh || !m.geometry?.attributes?.position) return;
+        const pos = m.geometry.attributes.position;
+        const step = Math.max(1, Math.floor(pos.count / 4000));
+        for (let i = 0; i < pos.count; i += step) {
+          v.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld);
+          if (v.y < 0.12 || v.y > 0.62) continue;
+          const f = (v.x - worldPos.x) * fwd[0] + (v.z - worldPos.z) * fwd[1];
+          if (f > maxF) maxF = f;
+        }
+      });
+      return maxF;
+    }
+
+
+    function headNeckGap(obj) {
+      // Distance from the bottom rim of Creed's separate face mesh to the nearest body vertex.
+      // An attached head sits on the neck (gap ~0). A detached head floats away (> 0.15 m).
+      let head = null, body = null;
+      obj.updateMatrixWorld(true);
+      obj.traverse((m) => {
+        if (!m.isMesh || !m.geometry?.attributes?.position) return;
+        const n = (m.name || "").toLowerCase();
+        if (n.includes("creed_head")) head = m;
+        else if (n.includes("creed_body")) body = m;
+      });
+      if (!head || !body) return null;
+      const v = new THREE.Vector3();
+      const hp = head.geometry.attributes.position;
+      const heads = [];
+      let minY = Infinity, maxY = -Infinity;
+      for (let i = 0; i < hp.count; i++) {
+        v.fromBufferAttribute(hp, i).applyMatrix4(head.matrixWorld);
+        heads.push([v.x, v.y, v.z]);
+        if (v.y < minY) minY = v.y;
+        if (v.y > maxY) maxY = v.y;
+      }
+      const cut = minY + (maxY - minY) * 0.10;
+      const rim = heads.filter((p) => p[1] <= cut);
+      const bp = body.geometry.attributes.position;
+      const bodies = [];
+      for (let i = 0; i < bp.count; i += 2) {
+        v.fromBufferAttribute(bp, i).applyMatrix4(body.matrixWorld);
+        bodies.push([v.x, v.y, v.z]);
+      }
+      let worst = 0;
+      const dists = [];
+      for (const h of rim) {
+        let best = Infinity;
+        for (const b of bodies) {
+          const dx = h[0]-b[0], dy = h[1]-b[1], dz = h[2]-b[2];
+          const d = dx*dx + dy*dy + dz*dz;
+          if (d < best) best = d;
+        }
+        dists.push(Math.sqrt(best));
+      }
+      dists.sort((a,b)=>a-b);
+      const p90 = dists[Math.min(dists.length-1, Math.floor(dists.length*0.9))] ?? 999;
+      return { gap: p90, rim: rim.length, headMinY: minY, headMaxY: maxY };
+    }
+
     function recordChar(id, obj, opts = {}) {
       if (!obj) return;
       const worldPos = new THREE.Vector3();
@@ -172,6 +240,8 @@ export function installVerifyHook(studio, THREE) {
         deskIntersections: deskHits,
         partnerDeskPresent,
         hasPill,
+        legForwardReach: id === "creed" ? legForwardReach(obj, worldPos, fwd) : undefined,
+        headNeck: id === "creed" ? headNeckGap(obj) : undefined,
       };
     }
 
@@ -194,6 +264,7 @@ export function installVerifyHook(studio, THREE) {
       recordChar("creed", studio.prrRig.modelSlot || studio.prrRig.group, {
         space: "scranton",
         stationKey: "bot:b108bc00",
+        seatContactY: 0.48,
       });
     }
     // Dwight (idle or first active builder)
@@ -321,6 +392,8 @@ export function installVerifyHook(studio, THREE) {
         azimuth: Math.atan2(dx, dz),
         walkYaw: studio._walkYaw ?? null,
         walkPitch: studio._walkPitch ?? null,
+        forward: (() => { const f = new THREE.Vector3(); studio.camera.getWorldDirection(f); return [f.x, f.y, f.z]; })(),
+        right: (() => { studio.camera.updateMatrixWorld(true); const r = new THREE.Vector3().setFromMatrixColumn(studio.camera.matrixWorld, 0); return [r.x, r.y, r.z]; })(),
       };
     },
     enterWalkMode(pos, yaw = 0, pitch = -0.05) {

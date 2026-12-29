@@ -1,11 +1,11 @@
-import { ownerLinks, mergeOwnerFeed, isOwner } from "./owner.js?v=38";
-import { escapeHtml as esc } from "./factory-inspector.js?v=38";
-import { fetchFeed, feedSignature, formatLivePtClock, pacificDateKey, startPolling, updateLiveClock } from "./feed.js?v=38";
-import { getCastFor } from "./office-cast.js?v=38";
+import { ownerLinks, mergeOwnerFeed, isOwner } from "./owner.js?v=39";
+import { escapeHtml as esc } from "./factory-inspector.js?v=39";
+import { fetchFeed, feedSignature, formatLivePtClock, pacificDateKey, startPolling, updateLiveClock } from "./feed.js?v=39";
+import { getCastFor } from "./office-cast.js?v=39";
 import {
   PEOPLE, personFor, plainNode, plainHandoff, plainText, plainTask, plainWorkTitle,
   plainStatus, plainRoutine, builderStatus, FLOOR_HANDOFF_ORDER, FLOOR_EXTRA_HANDOFFS,
-} from "./floor-copy.js?v=38";
+} from "./floor-copy.js?v=39";
 
 let OrbitalStudio3D;
 let createOfficeBanter;
@@ -15,11 +15,11 @@ let renderFactoryFlow;
 
 const isFloor = document.body.dataset.page === "floor";
 const [studio, data, inspector, flow, banterModule] = await Promise.all([
-  isFloor ? import("./studio3d.js?v=38") : null,
-  import("./factory-flow-data.js?v=38"),
-  import("./factory-inspector.js?v=38"),
-  isFloor ? null : import("./factory-flow.js?v=38"),
-  isFloor ? import("./office-banter.js?v=38") : null,
+  isFloor ? import("./studio3d.js?v=39") : null,
+  import("./factory-flow-data.js?v=39"),
+  import("./factory-inspector.js?v=39"),
+  isFloor ? null : import("./factory-flow.js?v=39"),
+  isFloor ? import("./office-banter.js?v=39") : null,
 ]);
 if (studio) ({ OrbitalStudio3D } = studio);
 ({ strip, handoffById, nodeById } = data);
@@ -608,7 +608,7 @@ document.addEventListener("click", (ev) => {
   }
   overlay.hidden = false;
   document.querySelectorAll("a.nav-link").forEach((el) => el.classList.toggle("active", el === a));
-  import("./factory-flow.js?v=38").then((m) => {
+  import("./factory-flow.js?v=39").then((m) => {
     renderFactoryFlow = m.renderFactoryFlow;
     if (currentFeed) renderFactoryFlow(currentFeed);
   });

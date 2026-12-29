@@ -477,18 +477,12 @@ verticalDesk(-0.70, 4.35, +1, { monitor: true, papers: true });
 chair(-2.60, 4.35, Math.PI / 2, M.fabricBlue, root, false);             // Meredith GLB includes chair
 chair(0.02, 4.35, -Math.PI / 2, M.fabricBlue);             // Ryan chair facing -X
 
-// Creed & Devin pair: Creed stands at (0.62, 4.35) facing +X toward his monitor & Devin's desk
+// Creed & Devin pair: Creed sits at (0.62, 4.35) facing +X toward his monitor & Devin's desk
 verticalDesk(1.35, 4.35, -1, { mug: "white", papers: true, tray: true });
 verticalDesk(2.55, 4.35, +1, { monitor: true, papers: true, mug: "white" });
-chair(0.62, 4.98, Math.PI / 2 + 0.3, M.fabricBlue);        // Creed's chair tucked beside him so he stands cleanly at his desk
+chair(0.48, 4.35, Math.PI / 2, M.fabricBlue);             // Creed sits in this chair, facing +X toward his monitor
 chair(3.26, 4.35, -Math.PI / 2, M.fabricBlue);             // Partner (Devin) chair across from Creed
-// Crisp 3D red pen on Creed's desk papers (clean realistic red barrel + silver clip + tip)
-const penGrp = grp(1.12, 0.775, 4.58, 0.45);
-const penBody = cyl(0.008, 0.008, 0.16, M.red, 0, 0, 0, penGrp, 10);
-penBody.rotation.z = Math.PI / 2;
-const penTip = cyl(0.001, 0.008, 0.028, M.metal, 0.094, 0, 0, penGrp, 10);
-penTip.rotation.z = -Math.PI / 2;
-box(0.055, 0.005, 0.008, M.metal, -0.04, 0.01, 0, penGrp, false);
+// v39: no desk pen; Creed holds the single red pen in his hand.
 
 // ---------------------------------------------------------------- kitchen & restrooms
 // v37b: subtle low-profile Kitchen & Break Room floor zone along east wall (no empty void, no tall clutter)

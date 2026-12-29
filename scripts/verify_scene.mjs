@@ -240,6 +240,21 @@ function evaluateCharacter(id, charSpec, data, spec) {
   }
 
   // 4. Posture check (seated vs standing)
+  if (id === "creed" && charSpec.posture !== "seated") {
+    failures.push("Creed must be specified as seated");
+  }
+  if (id === "creed" && charSpec.posture === "seated") {
+    const reach = data.legForwardReach;
+    if (!(reach >= 0.20)) {
+      failures.push(`Creed is standing or not seated (lower-leg forward reach ${Number(reach ?? -1).toFixed(2)}m < 0.20m)`);
+    }
+  }
+  if (id === "creed") {
+    const gap = data.headNeck?.gap;
+    if (!(gap <= 0.15)) {
+      failures.push(`Creed head detached from neck (head-to-neck gap ${gap == null ? "missing" : Number(gap).toFixed(3) + "m"} > 0.15m)`);
+    }
+  }
   if (charSpec.posture === "seated") {
     if (!data.chairId) {
       failures.push(`no chair under seated character (nearest chair ${(data.chairDist ?? 99).toFixed(2)}m away)`);
@@ -298,6 +313,7 @@ function evaluateCharacter(id, charSpec, data, spec) {
       nearestWallDist: Number((data.nearestWallDist ?? 99).toFixed(3)),
       nearestWallId: data.nearestWallId,
       hasPill: data.hasPill,
+      ...(id === "creed" ? { legForwardReach: data.legForwardReach ?? null, headNeckGap: data.headNeck?.gap ?? null } : {}),
     },
   };
 }
@@ -430,9 +446,11 @@ async function run() {
       if (!snap.partitions || snap.partitions.accountingHalfWall < 1) {
         report.globalFailures.push("accounting half-wall missing");
       }
+      // v39: Creed keeps the single red pen in his hand. The old runtime cleanup
+      // repainted that pen to skin, so the gate now fails if the cleanup ran.
       report.creedHandPen = snap.creedHandPen || { cleaned: false };
-      if (!snap.creedHandPen?.cleaned) {
-        report.globalFailures.push("Creed baked red hand-pen blob was not cleaned at runtime");
+      if (snap.creedHandPen?.cleaned) {
+        report.globalFailures.push("Creed's hand pen was removed by the runtime cleanup");
       }
 
       // Per-character evaluation + crops
@@ -552,6 +570,29 @@ async function run() {
         await mouseDrag(cdp, 640, 400, 720, 400, { button: "left" });
         const wLook = await cdp.eval("window.__VERIFY_SCENE__.getNavState()");
         const lookDelta = Math.abs((wLook.walkYaw ?? 0) - (w0.walkYaw ?? 0));
+
+        // v39: walk look must follow the cursor like a first-person view.
+        // Drag right (+X) turns the view toward screen-right; drag up (-Y) pitches up.
+        await cdp.eval(`window.__VERIFY_SCENE__.enterWalkMode([${snap.ox - 3.65}, 1.62, ${snap.oz - 3.15}], 1.57, -0.05)`);
+        await sleep(200);
+        const look0 = await cdp.eval("window.__VERIFY_SCENE__.getNavState()");
+        await mouseDrag(cdp, 640, 420, 780, 420, { button: "left" });
+        await sleep(200);
+        const lookRight = await cdp.eval("window.__VERIFY_SCENE__.getNavState()");
+        const rightDot = lookRight.forward[0] * look0.right[0] + lookRight.forward[1] * look0.right[1] + lookRight.forward[2] * look0.right[2];
+        const beforeRightDot = look0.forward[0] * look0.right[0] + look0.forward[1] * look0.right[1] + look0.forward[2] * look0.right[2];
+        await mouseDrag(cdp, 640, 420, 640, 300, { button: "left" });
+        await sleep(200);
+        const lookUp = await cdp.eval("window.__VERIFY_SCENE__.getNavState()");
+        const pitchUp = lookUp.forward[1] - lookRight.forward[1];
+        report.navigation.walkLookDirection = {
+          pass: rightDot - beforeRightDot > 0.08 && pitchUp > 0.05,
+          rightTurnTowardScreenRight: Number((rightDot - beforeRightDot).toFixed(3)),
+          pitchUpDelta: Number(pitchUp.toFixed(3)),
+          beforeForward: look0.forward.map((n) => Number(n.toFixed(3))),
+          afterRightForward: lookRight.forward.map((n) => Number(n.toFixed(3))),
+          afterUpForward: lookUp.forward.map((n) => Number(n.toFixed(3))),
+        };
         // Face east along clear aisle and test WASD + wheel + click-to-walk
         await cdp.eval(`window.__VERIFY_SCENE__.enterWalkMode([${snap.ox - 3.65}, 1.62, ${snap.oz - 3.15}], 1.57, -0.05)`);
         await sleep(150);
