@@ -7,14 +7,14 @@ import { OrbitControls } from "https://esm.sh/three@0.170.0/examples/jsm/control
 import { installCameraNavigation } from "./camera-navigation.js?v=perf1";
 import { buildNewYorkHQ, createChartTexture } from "./new-york-hq.js?v=39";
 import { IdleDwightController } from "./idle-dwight.js?v=39";
-import { buildBlueprintScranton } from "./blueprint-scranton.js?v=45";
-import { installWalkMode } from "./walk-mode.js?v=perf1b";
+import { buildBlueprintScranton, DWIGHT_DESK_SLOTS, MAX_DWIGHTS } from "./blueprint-scranton.js?v=46";
+import { installWalkMode } from "./walk-mode.js?v=46";
 import { WorkFlow3D } from "./work-flow-3d.js?v=perf4";
-import { AmbientCoworkers } from "./ambient-coworkers.js?v=39";
 import { GLTFLoader } from "https://esm.sh/three@0.170.0/examples/jsm/loaders/GLTFLoader.js";
+import { clone as cloneSkinned } from "https://esm.sh/three@0.170.0/examples/jsm/utils/SkeletonUtils.js";
 
 const verifyHook = new URLSearchParams(window.location.search).get("verify") === "1"
-  ? await import("./verify-hook.js?v=39")
+  ? await import("./verify-hook.js?v=46")
   : null;
 
 /* ============================================================================
@@ -679,7 +679,6 @@ export class OrbitalStudio3D {
     });
     this.root.add(this.idleDwight.root);
 
-    this.ambientCoworkers = new AmbientCoworkers(this);
     this._applyLayoutTier(0, true);
     this._buildCoreCast();
     this._positionCoreCast();
@@ -1028,9 +1027,9 @@ export class OrbitalStudio3D {
    * Dynamic Bullpen Tier Calculation (Scales to 0, 1, 2, 4, 6, 8, 12+ Dwights)
    * ========================================================================== */
 
-  _computeTierForCount(count) {
-    if (count <= 4) return 0; // 1 clump (4 desks)
-    return Math.ceil(count / 4) - 1; // tier 1 = 2 clumps (8 desks), tier 2 = 3 clumps (12 desks), etc.
+  _computeTierForCount() {
+    // Up to MAX_DWIGHTS (8) seated Dwights fit cleanly in the slimmed Scranton bullpen.
+    return 0;
   }
 
   _applyLayoutTier(tier, immediateCamera = false) {
@@ -1106,7 +1105,6 @@ export class OrbitalStudio3D {
     // Fit both offices into the area between the header and bottom controls.
     this._fitOverview();
     this._rebuildNYHighlight();
-    this.ambientCoworkers?.layout();
 
     if (immediateCamera) {
       this.camera.position.copy(this.defaultCamPos);
@@ -1598,38 +1596,27 @@ export class OrbitalStudio3D {
 
 
 
-  _rebuildBullpenClumps(clumpCount, cols, rows) {
+  _rebuildBullpenClumps() {
     clearGroup(this.bullpenGroup);
 
     this.bullpenSlots = [];
     this._salesClump = null;
 
-    // v34: the blueprint furniture (Jim & Dwight, Phyllis & Stanley, Meredith & Creed clumps)
-    // is built by buildBlueprintScranton. Active builder Dwights stand in clear aisle spots
-    // around the Jim & Dwight clump, never in Jim's, Dwight's or the empty sales seat.
+    // v46: Each active builder Dwight sits at his own dynamic bullpen desk facing +X toward his monitor.
     const ox = -this.roomW / 2 + 6.9;
     const oz = -this.roomD / 2 + 6.3;
-    this._salesClump = { cx: ox - 1.55, cz: oz - 1.5, group: this.bullpenGroup };
-    const base = [
-      [-3.05, 0.95],
-      [-0.35, 2.35],
-      [1.55, 1.55],
-      [3.25, -3.35],
-    ];
-    const faceCam = (x, z) => Math.atan2(12 - x, 12 - z);
-    for (const [x, z] of base) {
-      this.bullpenSlots.push({ pos: new THREE.Vector3(ox + x, 0, oz + z), yaw: faceCam(ox + x, oz + z) });
+    this._salesClump = { cx: ox - 0.7, cz: oz - 0.5, group: this.bullpenGroup };
+    for (const slot of DWIGHT_DESK_SLOTS) {
+      this.bullpenSlots.push({
+        pos: new THREE.Vector3(ox + slot.sitX, 0, oz + slot.sitZ),
+        yaw: slot.yaw,
+        deskX: slot.deskX,
+        deskZ: slot.deskZ,
+      });
     }
-    // Extra builders (tier > 0): standing rows in the space the room gains on the right.
-    const extra = Math.max(0, clumpCount - 1) * 4;
-    const rightEdge = this.roomW / 2;
-    for (let i = 0; i < extra; i++) {
-      const col = Math.floor(i / 6);
-      const row = i % 6;
-      const x = ox + 7.35 + col * 1.3;
-      const z = oz - 4.6 + row * 1.75;
-      if (x > rightEdge - 0.6) continue;
-      this.bullpenSlots.push({ pos: new THREE.Vector3(x, 0, z), yaw: faceCam(x, z) });
+    // Center the idle karate/parkour Dwight in the wide-open bullpen when 0 builders are active.
+    if (this.idleDwight) {
+      this.idleDwight.setAnchor(new THREE.Vector3(ox + 0.0, 0, oz + 0.15));
     }
   }
 
@@ -1868,6 +1855,156 @@ export class OrbitalStudio3D {
 
 
 
+
+  _mountSeatedDwight({
+    yaw = Math.PI / 2,
+    contactRadius = 0.46,
+    hitboxRadius = 0.40,
+    phase = 0,
+  } = {}) {
+    const targetHeight = 1.76;
+    const seatedTopY = 1.46;
+    const group = new THREE.Group();
+
+    const shadow = new THREE.Mesh(
+      sharedGeometry(THREE.PlaneGeometry, contactRadius * 2.2, contactRadius * 2.2),
+      sharedMaterial(THREE.MeshBasicMaterial, {
+        map: this._contactShadowTex,
+        transparent: true,
+        opacity: 0.65,
+        depthWrite: false,
+      })
+    );
+    shadow.rotation.x = -Math.PI / 2;
+    shadow.position.y = 0.006;
+    group.add(shadow);
+
+    const hitbox = new THREE.Mesh(
+      sharedGeometry(THREE.CylinderGeometry, hitboxRadius, hitboxRadius, seatedTopY, 16),
+      sharedMaterial(THREE.MeshBasicMaterial, { visible: false })
+    );
+    hitbox.position.y = seatedTopY * 0.5;
+    group.add(hitbox);
+
+    const modelSlot = new THREE.Group();
+    modelSlot.rotation.y = yaw;
+    group.add(modelSlot);
+
+    const rig = { group, modelSlot, hitbox, topY: seatedTopY, typingBones: null, phase };
+    this._pendingModels += 1;
+    this._updateGlbsReadyFlag();
+
+    const modelUrl = "./assets/models/dwight-schrute-rigged.glb?v=31";
+    this._loadGLBCached(modelUrl)
+      .then((templateScene) => {
+        if (!group.parent) return;
+
+        // Clone the single cached rigged Dwight with independent Skeleton/bones.
+        const clone = cloneSkinned(templateScene);
+        const bones = {};
+        clone.traverse((obj) => {
+          if (obj.isBone) bones[obj.name] = obj;
+          if (obj.isMesh) {
+            obj.castShadow = true;
+            obj.receiveShadow = true;
+            obj.frustumCulled = false;
+          }
+        });
+
+        // Normalize height to 1.76m standing equivalent before seating.
+        let bounds = this._modelBounds.get(templateScene);
+        if (!bounds) {
+          templateScene.updateMatrixWorld(true);
+          const box = new THREE.Box3().setFromObject(templateScene);
+          bounds = { box, size: box.getSize(new THREE.Vector3()), center: box.getCenter(new THREE.Vector3()) };
+          this._modelBounds.set(templateScene, bounds);
+        }
+        const { box, size, center } = bounds;
+        const scale = size.y > 0.001 ? targetHeight / size.y : 1.0;
+        clone.scale.setScalar(scale);
+
+        // Pose bones into a seated-at-desk typing posture.
+        const setRot = (name, rx, ry, rz) => {
+          if (bones[name]) bones[name].rotation.set(rx, ry, rz);
+        };
+        setRot("Hips", 0.04, 0, 0);
+        setRot("Spine", 0.06, 0, 0);
+        setRot("Chest", 0.05, 0, 0);
+        setRot("Neck", -0.04, 0, 0);
+        setRot("Head", -0.05, 0, 0);
+        setRot("LeftThigh", -1.52, 0.06, 0.04);
+        setRot("RightThigh", -1.52, -0.06, -0.04);
+        setRot("LeftShin", 1.52, 0, -0.02);
+        setRot("RightShin", 1.52, 0, 0.02);
+        setRot("LeftFoot", 0.0, 0, 0);
+        setRot("RightFoot", 0.0, 0, 0);
+        setRot("LeftUpperArm", -0.52, 0.06, 0.08);
+        setRot("RightUpperArm", -0.52, -0.06, -0.08);
+        setRot("LeftForearm", -1.04, 0.04, -0.08);
+        setRot("RightForearm", -1.04, -0.04, 0.08);
+
+        // Lower hips so seated feet rest cleanly on y = 0 and thighs sit on the chair cushion (~0.46m).
+        clone.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
+        clone.updateMatrixWorld(true);
+        let minY = Infinity;
+        let maxY = -Infinity;
+        const v = new THREE.Vector3();
+        clone.traverse((m) => {
+          if (!m.isSkinnedMesh || !m.geometry?.attributes?.position) return;
+          m.skeleton?.update?.();
+          const pos = m.geometry.attributes.position;
+          const step = Math.max(1, Math.floor(pos.count / 1500));
+          for (let i = 0; i < pos.count; i += step) {
+            v.fromBufferAttribute(pos, i);
+            m.applyBoneTransform(i, v);
+            v.applyMatrix4(m.matrixWorld);
+            if (v.y < minY) minY = v.y;
+            if (v.y > maxY) maxY = v.y;
+          }
+        });
+        if (Number.isFinite(minY)) {
+          clone.position.y -= minY;
+          rig.topY = Math.max(1.25, maxY - minY);
+          hitbox.position.y = rig.topY * 0.5;
+        }
+        // Shift slightly back into the chair backrest so thighs extend cleanly under the desk.
+        clone.position.z -= 0.06;
+
+        const pickMeta = hitbox.userData || {};
+        clone.traverse((obj) => {
+          if (obj.isMesh && pickMeta.pickId) {
+            obj.userData.pickType = pickMeta.pickType;
+            obj.userData.pickId = pickMeta.pickId;
+            obj.userData.charName = pickMeta.charName;
+            this.pickables.push(obj);
+          }
+        });
+
+        clone.userData.sharedModel = true;
+        modelSlot.add(clone);
+        rig.faceLocal = new THREE.Vector3(0, rig.topY * 0.89, 0.04);
+        rig.typingBones = {
+          leftForearm: bones.LeftForearm || null,
+          rightForearm: bones.RightForearm || null,
+          head: bones.Head || null,
+        };
+        this._loadedModelCount += 1;
+        this.renderer.shadowMap.needsUpdate = true;
+        if (this._focusedCharacter && this._rigFor(this._focusedCharacter) === rig && !this._userInteracted) {
+          this.focusCharacterFace(this._focusedCharacter);
+        }
+      })
+      .catch((err) => {
+        console.error("[Studio3D] Failed to load rigged Dwight:", err);
+      })
+      .finally(() => {
+        this._pendingModels = Math.max(0, this._pendingModels - 1);
+        this._updateGlbsReadyFlag();
+      });
+
+    return rig;
+  }
+
   async _applyCreedSeatedDelta(clone) {
     // Pose the original Creed mesh into the seated variant without shipping a second GLB.
     // The delta is applied to both the body and the separate face mesh, so the head stays attached.
@@ -2095,6 +2232,7 @@ export class OrbitalStudio3D {
 
     // Sync cloud agents (Dwight Schrutes) & dynamically expand bullpen if N > 4
     this.lastFeed = feed;
+    window.dispatchEvent(new CustomEvent("lbm-feed-synced", { detail: feed }));
     if (this._flowV35) this._flowV35.rebuild(feed);
     const agents = Array.isArray(feed.cloud_agents) ? feed.cloud_agents : [];
     const neededTier = this._computeTierForCount(agents.length);
@@ -2135,18 +2273,19 @@ export class OrbitalStudio3D {
     }
     this.cloudEntries = [];
 
-    agents.forEach((agent, idx) => {
-      const slot = this.bullpenSlots[idx] || {
-        pos: new THREE.Vector3((idx % 4) * 2.0 - 3.0, 0, 3.0 + Math.floor(idx / 4) * 2.0),
-        yaw: 0.72,
-      };
+    const visibleAgents = agents.slice(0, MAX_DWIGHTS);
+    this._syncDwightDesks?.(visibleAgents.length);
+    this.renderer.shadowMap.needsUpdate = true;
 
-      const rig = this._mount3DCharacter({
-        modelUrl: "./assets/models/dwight-schrute.glb?v=23",
-        targetHeight: 1.76,
+    visibleAgents.forEach((agent, idx) => {
+      const slot = this.bullpenSlots[idx];
+      if (!slot) return;
+
+      const rig = this._mountSeatedDwight({
         yaw: slot.yaw,
-        contactRadius: 0.44,
-        hitboxRadius: 0.28,
+        contactRadius: 0.46,
+        hitboxRadius: 0.40,
+        phase: idx * 1.35,
       });
       rig.group.position.copy(slot.pos);
       this.cloudGroup.add(rig.group);
@@ -2156,7 +2295,7 @@ export class OrbitalStudio3D {
       const rawTask = plainTask(agent);
       const shortTask = rawTask.length > 26 ? rawTask.slice(0, 25).trimEnd() + "…" : rawTask;
       const statusText = "Builder · " + shortTask;
-      const labelTitle = agents.length > 1 ? ("Dwight Schrute #" + (idx + 1)) : "Dwight Schrute";
+      const labelTitle = visibleAgents.length > 1 ? ("Dwight Schrute #" + (idx + 1)) : "Dwight Schrute";
 
       this._registerStation(
         agent.id,
@@ -2533,7 +2672,14 @@ export class OrbitalStudio3D {
       }
     }
 
-    if (this.ambientCoworkers) this.ambientCoworkers.update(dt, this.camera);
+    for (const entry of this.cloudEntries) {
+      const tb = entry.rig?.typingBones;
+      if (!tb) continue;
+      const ph = t * 5.2 + (entry.rig.phase || 0);
+      if (tb.leftForearm) tb.leftForearm.rotation.x = -1.04 + Math.sin(ph) * 0.035;
+      if (tb.rightForearm) tb.rightForearm.rotation.x = -1.04 + Math.sin(ph + 2.4) * 0.035;
+      if (tb.head) tb.head.rotation.y = Math.sin(t * 0.7 + (entry.rig.phase || 0)) * 0.05;
+    }
     if (this.idleDwight?.active) {
       this.idleDwight.update(dt);
       const st = this.stations.get("idle:dwight-standby");

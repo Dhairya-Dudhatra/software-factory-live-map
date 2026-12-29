@@ -16,7 +16,7 @@ let renderFactoryFlow;
 
 const isFloor = document.body.dataset.page === "floor";
 const [studio, data, inspector, flow, banterModule] = await Promise.all([
-  isFloor ? import("./studio3d.js?v=45") : null,
+  isFloor ? import("./studio3d.js?v=46") : null,
   import("./factory-flow-data.js?v=39"),
   import("./factory-inspector.js?v=perf4"),
   isFloor ? null : import("./factory-flow.js?v=perf4"),
@@ -89,10 +89,12 @@ function renderTopPill(feed) {
   }
   const countEl = document.getElementById("countPill");
   if (countEl) {
+    const coreCount = Array.isArray(feed.bots) ? feed.bots.length : (s?.core_bots ?? 0);
+    const cloudCount = Array.isArray(feed.cloud_agents) ? feed.cloud_agents.length : (s?.total_cloud ?? 0);
     const flowPage = document.body.classList.contains("page-flow");
     countEl.textContent = (isFloor || flowPage)
-      ? `${s.core_bots} Team ${s.core_bots === 1 ? "Lead" : "Leads"} · ${s.total_cloud} ${s.total_cloud === 1 ? "Builder" : "Builders"}`
-      : `${s.core_bots} Core · ${s.total_cloud} Cloud`;
+      ? `${coreCount} Team ${coreCount === 1 ? "Lead" : "Leads"} · ${cloudCount} ${cloudCount === 1 ? "Builder" : "Builders"}`
+      : `${coreCount} Core · ${cloudCount} Cloud`;
   }
   updateLiveClock();
 }
@@ -632,3 +634,11 @@ function init() {
 // Requests started during the initial load can be canceled by the browser.
 if (document.readyState === "complete") setTimeout(init, 0);
 else window.addEventListener("load", () => setTimeout(init, 0), { once: true });
+
+window.addEventListener("lbm-feed-synced", (ev) => {
+  const feed = ev.detail;
+  if (!feed) return;
+  currentFeed = feed;
+  renderTopPill(feed);
+  renderHandoffDock();
+});
