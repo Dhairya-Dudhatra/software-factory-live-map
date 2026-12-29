@@ -1,7 +1,7 @@
 import { ownerLinks, mergeOwnerFeed, isOwner } from "./owner.js?v=41";
-import { escapeHtml as esc } from "./factory-inspector.js?v=39";
+import { escapeHtml as esc } from "./factory-inspector.js?v=perf4";
 import { fetchFeed, feedSignature, formatLivePtClock, pacificDateKey, startPolling, updateLiveClock } from "./feed.js?v=39";
-import { getCastFor } from "./office-cast.js?v=39";
+import { getCastFor } from "./office-cast.js?v=perf4";
 import { isErrorAgent, isReviewAgent } from "./stage-counts.js?v=perf3";
 import {
   PEOPLE, personFor, plainNode, plainHandoff, plainText, plainTask, plainWorkTitle,
@@ -16,11 +16,11 @@ let renderFactoryFlow;
 
 const isFloor = document.body.dataset.page === "floor";
 const [studio, data, inspector, flow, banterModule] = await Promise.all([
-  isFloor ? import("./studio3d.js?v=perf3") : null,
+  isFloor ? import("./studio3d.js?v=perf4") : null,
   import("./factory-flow-data.js?v=39"),
-  import("./factory-inspector.js?v=39"),
-  isFloor ? null : import("./factory-flow.js?v=perf3"),
-  isFloor ? import("./office-banter.js?v=perf1-v43") : null,
+  import("./factory-inspector.js?v=perf4"),
+  isFloor ? null : import("./factory-flow.js?v=perf4"),
+  isFloor ? import("./office-banter.js?v=perf4") : null,
 ]);
 if (studio) ({ OrbitalStudio3D } = studio);
 ({ strip, handoffById, nodeById } = data);
@@ -496,7 +496,8 @@ async function pollFeed() {
   if (document.hidden || polling) return;
   polling = true;
   try {
-    const text = await fetchFeed(FEED_URL);
+    let text = window.lbmShell?.takeInitialFeed ? await window.lbmShell.takeInitialFeed() : null;
+    if (text === null) text = await fetchFeed(FEED_URL);
     if (text !== lastSig) {
       const next = mergeOwnerFeed(applyOptionalDemoCloudAgents(JSON.parse(text)));
       const signature = feedSignature(next);

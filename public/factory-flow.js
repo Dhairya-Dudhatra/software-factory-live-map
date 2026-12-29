@@ -1,4 +1,4 @@
-import { escapeHtml as e } from "./factory-inspector.js?v=39";
+import { escapeHtml as e } from "./factory-inspector.js?v=perf4";
 import { plainTask } from "./floor-copy.js?v=39";
 import { getStageCounts, isErrorAgent, isReviewAgent, stageOfAgent } from "./stage-counts.js?v=perf3";
 
@@ -43,7 +43,7 @@ function shell() {
     '<ol class="v38-pipe" aria-label="Work flow steps">' + STEPS.map((s, i) =>
       '<li class="v38-stage" data-step="' + s.key + '">' +
       '<div class="v38-num">' + s.num + '</div>' +
-      '<div class="v38-who"><img class="v38-av" src="./assets/avatars/' + s.avatar + '.png" alt="" width="40" height="40">' +
+      '<div class="v38-who"><img class="v38-av" src="./assets/avatars/' + s.avatar + '.' + ({'michael-scott': 'webp', 'david-wallace': 'png', 'creed-bratton': 'png', 'dwight-schrute': 'png'}[s.avatar] || 'png') + '?v=perf4" alt="" width="40" height="40">' +
       '<div><div class="v38-role">' + s.role + '</div><div class="v38-person">' + s.person + '</div></div></div>' +
       '<div class="v38-now" data-now="' + s.key + '"></div>' +
       '<div class="v38-count" data-count="' + s.key + '"></div>' +

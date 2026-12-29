@@ -1,5 +1,5 @@
 import { ownerLinks, mergeOwnerFeed } from "./owner.js?v=41";
-import { getCastFor } from "./office-cast.js?v=39";
+import { getCastFor } from "./office-cast.js?v=perf4";
 import { fetchFeed, feedSignature, startPolling, updateLiveClock as updateClock } from "./feed.js?v=39";
 
 const shell = window.lbmShell;

@@ -1,4 +1,4 @@
-import { getCastFor, pickBanter } from "./office-cast.js?v=34";
+import { getCastFor, pickBanter } from "./office-cast.js?v=perf4";
 
 const DARK_SPEAKER_ACCENTS = { "#a86f38": "#e2b77f", "#2c5282": "#93c5fd", "#1f8a5b": "#86efac" };
 

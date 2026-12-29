@@ -28,10 +28,10 @@ const STAGE_META = {
 };
 
 const OWNER_META = {
-  builder: { name: "Dwight", role: "Builder", avatar: "./assets/avatars/dwight-schrute.png" },
-  pr_reviewer: { name: "Creed", role: "PR Reviewer", avatar: "./assets/avatars/creed-bratton.png" },
-  chief_of_staff: { name: "David", role: "Chief of Staff", avatar: "./assets/avatars/david-wallace.png" },
-  engineering_lead: { name: "Michael", role: "Engineering Lead", avatar: "./assets/avatars/michael-scott.png" },
+  builder: { name: "Dwight", role: "Builder", avatar: "./assets/avatars/dwight-schrute.png?v=perf4" },
+  pr_reviewer: { name: "Creed", role: "PR Reviewer", avatar: "./assets/avatars/creed-bratton.png?v=perf4" },
+  chief_of_staff: { name: "David", role: "Chief of Staff", avatar: "./assets/avatars/david-wallace.png?v=perf4" },
+  engineering_lead: { name: "Michael", role: "Engineering Lead", avatar: "./assets/avatars/michael-scott.webp?v=perf4" },
   dhairya: { name: "You", role: "your merge", avatar: null },
 };
 

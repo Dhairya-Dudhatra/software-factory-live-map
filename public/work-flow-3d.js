@@ -12,10 +12,10 @@ const ACCENT_HEX = "#0d9488";
 const ACCENT_RGB = 0x0d9488;
 
 const ROLE_META = {
-  david:   { name: "David Wallace",  role: "Chief of Staff",   avatar: "./assets/avatars/david-wallace.png" },
-  michael: { name: "Michael Scott",  role: "Engineering Lead", avatar: "./assets/avatars/michael-scott.png" },
-  dwight:  { name: "Dwight Schrute", role: "Builder",          avatar: "./assets/avatars/dwight-schrute.png" },
-  creed:   { name: "Creed Bratton",  role: "PR Reviewer",      avatar: "./assets/avatars/creed-bratton.png" },
+  david:   { name: "David Wallace",  role: "Chief of Staff",   avatar: "./assets/avatars/david-wallace.png?v=perf4" },
+  michael: { name: "Michael Scott",  role: "Engineering Lead", avatar: "./assets/avatars/michael-scott.webp?v=perf4" },
+  dwight:  { name: "Dwight Schrute", role: "Builder",          avatar: "./assets/avatars/dwight-schrute.png?v=perf4" },
+  creed:   { name: "Creed Bratton",  role: "PR Reviewer",      avatar: "./assets/avatars/creed-bratton.png?v=perf4" },
 };
 
 function createPulseTexture() {

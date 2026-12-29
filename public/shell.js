@@ -123,7 +123,7 @@
     if (tab === "floor") return Promise.resolve();
     if (tab === "flow") {
       if (!loaded.has("flow")) {
-        loaded.set("flow", import("/factory-flow.js?v=perf3").catch((err) => {
+        loaded.set("flow", import("/factory-flow.js?v=perf4").catch((err) => {
           loaded.delete("flow");
           console.error("[Shell] Flow could not load:", err);
           return null;
@@ -138,9 +138,9 @@
     if (loaded.has(tab)) return loaded.get(tab);
     let p;
     if (tab === "roster") {
-      p = import("/roster.js?v=perf3");
+      p = import("/roster.js?v=perf4");
     } else if (tab === "board") {
-      p = Promise.all([loadBoardCss(), import("/board.js?v=perf3")]).then((x) => x[1]);
+      p = Promise.all([loadBoardCss(), import("/board.js?v=perf4")]).then((x) => x[1]);
     }
     p = p.catch((err) => {
       loaded.delete(tab);
@@ -228,8 +228,8 @@
   }
 
   function idleCallback(fn) {
-    if (typeof window.requestIdleCallback === "function") window.requestIdleCallback(fn, { timeout: 2000 });
-    else setTimeout(fn, 200);
+    if (typeof window.requestIdleCallback === "function") window.requestIdleCallback(fn, { timeout: 300 });
+    else setTimeout(fn, 50);
   }
 
   function prefetch(tab) {
@@ -274,10 +274,10 @@
         prefetchStarted = true;
         for (const tab of priorityPrefetch) prefetch(tab).catch(() => {});
         schedulePrefetch();
-      }, 500);
+      }, 50);
       return;
     }
-    setTimeout(waitForPrefetch, 250);
+    setTimeout(waitForPrefetch, 100);
   }
   function onPrefetchIntent(ev) {
     const a = navLink(ev);
@@ -358,6 +358,23 @@
     if (studio?._walkKeys) studio._walkKeys.clear();
     if (el?.closest("#scheduleDrawer, #ownerPopover, dialog")) return;
   }, true);
+
+  const initialFeedStarted = Date.now();
+  let initialFeedPromise = ensureFeed();
+  initialFeedPromise.then((feed) => {
+    if (!feed || !window.lbmPreloadModel) return;
+    const shown = displayFeed(feed);
+    const agents = Array.isArray(shown.cloud_agents) ? shown.cloud_agents : [];
+    window.lbmPreloadModel(agents.length ? "dwight-schrute.glb?v=23" : "dwight-schrute-rigged.glb?v=31", "high");
+  }).catch(() => {});
+  window.lbmShell.takeInitialFeed = async () => {
+    const pending = initialFeedPromise;
+    initialFeedPromise = null;
+    if (!pending) return null;
+    const feed = await pending;
+    if (!feed || Date.now() - initialFeedStarted > 10000) return null;
+    return publicText;
+  };
 
   apply(route(), true);
   waitForPrefetch();
