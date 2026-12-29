@@ -460,6 +460,25 @@ async function run() {
         report.characters.push(res);
 
         if (!args.skipCrops && data) {
+          // Dwight moves during idle animations. Hold and use his current position
+          // for both captures, then resume the animation.
+          let data = snap.characters[id];
+          let pausedDwight = false;
+          if (id === "dwight") {
+            const current = await cdp.eval(`(() => {
+              const v = window.__VERIFY_SCENE__;
+              const d = v.getStudio().idleDwight;
+              let paused = false;
+              if (d?.active && !d._previewLock) {
+                d._previewLock = { mode: d.mode, harness: true };
+                paused = true;
+              }
+              return { paused, character: v.snapshot().characters.dwight };
+            })()`);
+            pausedDwight = current.paused;
+            if (current.character) data = current.character;
+          }
+          try {
           const [wx, wy, wz] = data.worldPos;
           const [efx, efz] = charSpec.expectedFacing || [0.3, 0.95];
           const elen = Math.hypot(efx, efz) || 1;
@@ -492,6 +511,11 @@ async function run() {
           await cdp.eval(`window.__VERIFY_SCENE__.setCamera(${JSON.stringify(topPos)}, ${JSON.stringify(topTgt)})`);
           await sleep(120);
           await cdp.screenshot(path.join(args.out, "crops", `top-${id}.png`));
+          } finally {
+            if (pausedDwight) {
+              await cdp.eval("window.__VERIFY_SCENE__.getStudio().idleDwight.setPhaseForPreview(null)");
+            }
+          }
         }
       }
 
@@ -511,7 +535,7 @@ async function run() {
       await waitFor(async () => {
         const st = await cdp.eval("window.__VERIFY_SCENE__.getNavState()");
         return st.dist < navBeforeZoom.dist * 0.90;
-      }, 3500, 200);
+      }, 15000, 200);
       const navAfterZoom = await cdp.eval("window.__VERIFY_SCENE__.getNavState()");
       report.navigation.zoom = {
         pass: Boolean(zoomed && navAfterZoom.dist < navBeforeZoom.dist * 0.90),
@@ -553,6 +577,13 @@ async function run() {
         return true;
       })()`);
       await sleep(1100);
+      // Software-rendered frames can take longer than the fixed 1.1 s to finish the transition.
+      if (clickedDavid) {
+        await waitFor(async () => cdp.eval(`(() => {
+          const s = window.__VERIFY_SCENE__.getStudio();
+          return !s.camAnim && s.controls.target.x > 4;
+        })()`), 15000, 200);
+      }
       const navAfterPill = await cdp.eval("window.__VERIFY_SCENE__.getNavState()");
       report.navigation.pillClick = {
         pass: Boolean(clickedDavid && navAfterPill.target[0] > 4),
