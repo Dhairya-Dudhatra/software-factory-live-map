@@ -1,4 +1,4 @@
-import { ownerLinks, mergeOwnerFeed, isOwner } from "./owner.js?v=40";
+import { ownerLinks, mergeOwnerFeed, isOwner } from "./owner.js?v=41";
 import { escapeHtml as esc } from "./factory-inspector.js?v=39";
 import { fetchFeed, feedSignature, formatLivePtClock, pacificDateKey, startPolling, updateLiveClock } from "./feed.js?v=39";
 import { getCastFor } from "./office-cast.js?v=39";

@@ -271,16 +271,27 @@ FORBIDDEN = [
     ("Cursor agent link", re.compile(r"cursor\.com/agents/bc-", re.I)),
     ("private branding", PRIVATE_BRAND_RE),
 ]
+# Public data feeds (status.json) may name ticket IDs now that the ticket board is
+# public, but never URLs, agent ids or restricted org/workspace names.
+PUBLIC_DATA_FORBIDDEN = [
+    ("URL", re.compile(r"https?://|\bwww\.", re.I)),
+    ("Linear", re.compile(r"linear\.app", re.I)),
+    ("Cursor", re.compile(r"cursor\.com", re.I)),
+    ("GitHub", re.compile(r"github\.com", re.I)),
+    ("agent id", re.compile(r"\bbc-[a-z0-9]", re.I)),
+    ("link field", re.compile(r'"(?:pr_url|agent_url|ticket_url)"\s*:\s*"', re.I)),
+    ("private branding", PRIVATE_BRAND_RE),
+]
+SECURITY_TICKET = "AIOS" + "-3922"
 
 scan_targets = []
 for base in (root / "public", root / "api"):
     if base.is_dir():
         for p in base.rglob("*"):
             if p.is_file() and p.suffix.lower() in (".html", ".js", ".mjs", ".css", ".json", ".svg", ".txt"):
+                if p == root / "public" / "status.json":
+                    continue  # generated public data feed, checked below
                 scan_targets.append(p)
-for extra in (root / "state/status.json", root / "public/status.json"):
-    if extra.is_file() and extra not in scan_targets:
-        scan_targets.append(extra)
 
 for path in scan_targets:
     text = path.read_text(encoding="utf-8", errors="ignore")
@@ -288,7 +299,19 @@ for path in scan_targets:
         m = pattern.search(text)
         assert not m, f"{path}: leaked {label} ({m.group(0)!r})"
 
-print(f"[predeploy] PASS: {len(scan_targets)} public/API files checked, 0 ticket/Linear/agent/brand leaks.")
+data_targets = []
+for extra in (root / "state/status.json", root / "public/status.json"):
+    if extra.is_file() and extra not in data_targets:
+        data_targets.append(extra)
+for path in data_targets:
+    text = path.read_text(encoding="utf-8", errors="ignore")
+    for label, pattern in PUBLIC_DATA_FORBIDDEN:
+        m = pattern.search(text)
+        assert not m, f"{path}: leaked {label} ({m.group(0)!r})"
+    if SECURITY_TICKET in text and re.search(r"OAuth token sent", text, re.I):
+        raise AssertionError(f"{path}: security ticket title is not generalized")
+
+print(f"[predeploy] PASS: {len(scan_targets)} committed public/API files checked, 0 ticket/Linear/agent/brand leaks; {len(data_targets)} public data feeds checked, 0 URL/agent/brand leaks.")
 PY
 
 echo "[predeploy] Running automated 3D scene verification gate..."

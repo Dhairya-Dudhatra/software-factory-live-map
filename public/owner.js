@@ -65,25 +65,11 @@ export function ownerLinks(item) {
 }
 
 function syncBoardNav() {
+  // The Board tab is public and lives in each page's static nav markup.
+  // Drop any legacy injected copy so the tab never appears twice.
   const nav = document.querySelector('nav.nav-pill[aria-label="Views"]');
   if (!nav) return;
-  const existing = nav.querySelector('[data-owner-nav="board"]');
-  if (!unlocked) {
-    if (existing) existing.remove();
-    return;
-  }
-  if (!existing) {
-    const a = document.createElement("a");
-    a.className = "nav-link nav-link-board";
-    a.href = "./board.html";
-    a.dataset.ownerNav = "board";
-    a.innerHTML = 'Board<svg class="nav-lock-icon" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
-    if (document.body?.dataset?.page === "board") {
-      a.classList.add("active");
-      a.setAttribute("aria-current", "page");
-    }
-    nav.appendChild(a);
-  }
+  nav.querySelectorAll('[data-owner-nav="board"]').forEach((el) => el.remove());
 }
 
 function renderButton() {

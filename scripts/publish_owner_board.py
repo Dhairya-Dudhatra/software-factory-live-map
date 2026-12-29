@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Encrypt and upload the owner-only Kanban ticket board to Vercel Blob.
+"""Encrypt and upload the owner-only Kanban ticket board to Vercel Blob, and
+upload the separate link-free public board served by GET /api/board.
 
 Reads /workspace/context-graph/factory-board.json (read-only), resolves private
 ticket hyperlinks from local state or BOT_MAP_LINEAR_BASE_URL, encrypts the
@@ -131,6 +132,66 @@ def build_payload(raw_board, url_cache, linear_base):
     }
 
 
+PUBLIC_TITLE_OVERRIDES = {"AIOS-3922": "Security fix"}
+PUBLIC_ROLES = frozenset({"builder", "pr_reviewer", "chief_of_staff", "engineering_lead", "dhairya"})
+PUBLIC_STAGES = frozenset({"queued", "building", "in_review", "cos_check", "fixing", "awaiting_merge",
+                           "merged", "deployed", "needs_follow_up"})
+PUBLIC_STEPS = frozenset({"deployed", "metric_check", "follow_up"})
+PUBLIC_RESULTS = frozenset({"live", "not_live", "pass", "fail", "pending"})
+ISO_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T[0-9:.]+(?:Z|[+-]\d{2}:?\d{2})?$")
+
+
+def _public_text(value):
+    text = str(value or "").strip()
+    # Defense in depth: drop anything that looks like a link, PR ref, agent id or org slug.
+    text = re.sub(r"\b(?:https?://|www\.)\S+", "", text, flags=re.I)
+    text = re.sub(r"\b[a-z0-9.-]+\.(?:com|app|dev|io|net|org)\b\S*", "", text, flags=re.I)
+    text = re.sub(r"#\d{3,}\b", "", text)
+    text = re.sub(r"\bbc-[a-z0-9-]+", "", text, flags=re.I)
+    text = re.sub(r"\b(?:" + "stack" + "gen|appcd" + "-dev|infra" + "ops|devopsnow" + "-deployments)" + r"\S*", "", text, flags=re.I)
+    return re.sub(r"\s{2,}", " ", text).strip()
+
+
+def build_public_payload(raw_board):
+    """Link-free public board: only ticket, title, owner_role, stage, updated, verification{step,result}."""
+    tickets = []
+    for row in raw_board.get("tickets", []):
+        if not isinstance(row, dict):
+            continue
+        stage = str(row.get("stage") or "")
+        if row.get("on_board") is False or stage in ("verified", "closed"):
+            continue
+        ticket_id = str(row.get("ticket") or "").strip()
+        if not TICKET_ID_RE.fullmatch(ticket_id):
+            continue
+        title = PUBLIC_TITLE_OVERRIDES.get(ticket_id) or _public_text(row.get("title"))
+        role = row.get("owner_role") if row.get("owner_role") in PUBLIC_ROLES else "engineering_lead"
+        updated = row.get("updated") if isinstance(row.get("updated"), str) and ISO_RE.fullmatch(row.get("updated")) else None
+        v = row.get("verification")
+        verification = None
+        if isinstance(v, dict):
+            step = v.get("step") if v.get("step") in PUBLIC_STEPS else None
+            result = v.get("result") if v.get("result") in PUBLIC_RESULTS else None
+            if step or result:
+                verification = {"step": step, "result": result}
+        tickets.append({
+            "ticket": ticket_id,
+            "title": title,
+            "owner_role": role,
+            "stage": stage if stage in PUBLIC_STAGES else "queued",
+            "updated": updated,
+            "verification": verification,
+        })
+    generated = raw_board.get("generated_at")
+    if not (isinstance(generated, str) and ISO_RE.fullmatch(generated)):
+        generated = None
+    return {"schema_version": 1, "generated_at": generated, "tickets": tickets}
+
+
+def public_board_name(secret, owner_path):
+    return hmac.new(secret.encode(), ("lbm-public-board-v1:" + owner_path).encode(), hashlib.sha256).hexdigest()
+
+
 def upload(target, token, content):
     req = urllib.request.Request(target, data=content, method="PUT", headers={
         "Authorization": "Bearer " + token,
@@ -201,6 +262,7 @@ def main():
             prev = json.loads(meta.read_text(encoding="utf-8"))
             if prev.get("digest") == digest and now - float(prev.get("uploaded_at", 0)) < 600:
                 print(f"[board] Owner board unchanged ({len(board_obj['tickets'])} tickets); skipping Blob upload.")
+                publish_public_board(raw_board, own, token, secret, state_dir, force)
                 return
         except (ValueError, TypeError, OSError):
             pass
@@ -226,6 +288,38 @@ def main():
         f.write("\n")
     os.replace(tmp, meta)
     print(f"[board] Encrypted owner board upload succeeded (HTTP {code}, {len(board_obj['tickets'])} on-board tickets).")
+    publish_public_board(raw_board, own, token, secret, state_dir, force)
+
+
+
+def publish_public_board(raw_board, own, token, secret, state_dir, force):
+    """Upload the link-free public board JSON (plain, served only through GET /api/board)."""
+    public_obj = build_public_payload(raw_board)
+    body = json.dumps(public_obj, separators=(",", ":"), ensure_ascii=False)
+    for bad in ("http", "linear.app", "cursor.com", "github.com", "bc-", "pr_url", "agent_url", "ticket_url"):
+        if bad in body.lower():
+            raise SystemExit(f"[board] ERROR: public board payload contains forbidden text {bad!r}; not uploading.")
+    if re.search(r"#\d{3,}", body):
+        raise SystemExit("[board] ERROR: public board payload contains a PR reference; not uploading.")
+    digest = hashlib.sha256(body.encode("utf-8")).hexdigest()
+    meta = state_dir / ".last_public_board_publish.json"
+    now = time.time()
+    if not force and meta.exists():
+        try:
+            prev = json.loads(meta.read_text(encoding="utf-8"))
+            if prev.get("digest") == digest and now - float(prev.get("uploaded_at", 0)) < 600:
+                print(f"[board] Public board unchanged ({len(public_obj['tickets'])} tickets); skipping Blob upload.")
+                return
+        except (ValueError, TypeError, OSError):
+            pass
+    target = urlunsplit((own.scheme, own.netloc, "/public-board-" + public_board_name(secret, own.path) + ".json", own.query, ""))
+    code = upload(target, token, body.encode("utf-8"))
+    fd, tmp = tempfile.mkstemp(prefix=".public-board-publish-", dir=str(state_dir))
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump({"digest": digest, "uploaded_at": now, "ticket_count": len(public_obj["tickets"])}, f, indent=2)
+        f.write("\n")
+    os.replace(tmp, meta)
+    print(f"[board] Public link-free board upload succeeded (HTTP {code}, {len(public_obj['tickets'])} on-board tickets).")
 
 
 if __name__ == "__main__":

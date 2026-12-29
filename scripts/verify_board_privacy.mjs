@@ -1,12 +1,16 @@
 #!/usr/bin/env node
 /**
- * Live privacy gate for the owner-only Ticket Board.
+ * Live privacy gate for the public, link-free Ticket Board.
  * Launches headless Chrome against the deployed URL (bypassing curl 429) and asserts:
  *   1. Unauthenticated GET /api/owner and GET /api/owner?board=1 return { authenticated: false }
  *      with zero board/ticket/Linear/agent data.
- *   2. Public /status.json and /board.html contain zero ticket IDs (AIOS-\d+),
+ *   2. Committed static files /status.json and /board.html contain zero ticket IDs,
  *      zero Linear issue URLs, zero cursor.com/agents/bc- URLs, and zero private brand names.
- *   3. /board.html renders the locked state with zero ticket tiles when unauthenticated.
+ *   3. Public GET /api/board returns the on-board tickets but zero links: no "http",
+ *      linear.app, cursor.com, github.com, bc- agent ids, pr_url/agent_url/ticket_url keys,
+ *      "#123" PR refs, or private brand/org names, and only the allowed keys.
+ *   4. The public /board.html renders ticket tiles with zero <a> elements inside the board,
+ *      and the Board nav tab is visible without Owner Mode.
  */
 import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
@@ -32,6 +36,24 @@ function findChrome() {
     if (bin.startsWith("/") && fs.existsSync(bin)) return bin;
   }
   throw new Error("No Chrome/Chromium binary found");
+}
+
+const LINK_PATTERNS = [
+  { name: "http", re: /http/i },
+  { name: "linear.app", re: /linear\.app/i },
+  { name: "cursor.com", re: /cursor\.com/i },
+  { name: "github.com", re: /github\.com/i },
+  { name: "bc- agent id", re: /bc-/i },
+  { name: "link field", re: /(?:pr|agent|ticket|blob)_?url|href/i },
+  { name: "PR reference", re: /#\d{3,}\b/ },
+  { name: "private brand", re: new RegExp(["stack"+"gen", "appcd"+"-dev", "infra"+"ops", "devopsnow"+"-deployments"].join("|"), "i") },
+];
+
+function assertNoLinks(label, text) {
+  for (const { name, re } of LINK_PATTERNS) {
+    const m = re.exec(text);
+    if (m) throw new Error("PRIVACY FAILURE in " + label + ": matched " + name + " (" + m[0] + ")");
+  }
 }
 
 function assertClean(label, text) {
@@ -120,10 +142,16 @@ try {
       const t3 = await r3.text();
       const r4 = await fetch("/board.html", { cache: "no-store" });
       const t4 = await r4.text();
-      const domText = document.body ? document.body.innerText : "";
-      const tileCount = document.querySelectorAll(".kb-tile").length;
-      const boardNavVisible = Boolean(document.querySelector('[data-owner-nav="board"]'));
-      return { s1: r1.status, t1, s2: r2.status, t2, s3: r3.status, t3, s4: r4.status, t4, domText, tileCount, boardNavVisible };
+      const r5 = await fetch("/api/board", { credentials: "omit", cache: "no-store" });
+      const t5 = await r5.text();
+      await new Promise((r) => setTimeout(r, 1500));
+      const root = document.getElementById("boardRoot");
+      const tileCount = document.querySelectorAll("#boardRoot .kb-tile").length;
+      const boardAnchors = root ? root.querySelectorAll("a, [href], [onclick]").length : -1;
+      const boardText = root ? root.innerText : "";
+      const mode = root ? root.dataset.boardMode : null;
+      const boardNavVisible = [...document.querySelectorAll('nav.nav-pill a')].some((a) => /board\.html/.test(a.getAttribute("href") || "") && a.offsetParent !== null);
+      return { s1: r1.status, t1, s2: r2.status, t2, s3: r3.status, t3, s4: r4.status, t4, s5: r5.status, t5, tileCount, boardAnchors, boardText, mode, boardNavVisible };
     })()`);
 
     const j1 = JSON.parse(result.t1);
@@ -138,14 +166,26 @@ try {
     assertClean("/api/owner?board=1", result.t2);
     assertClean("/status.json", result.t3);
     assertClean("/board.html", result.t4);
-    assertClean("locked board DOM", result.domText);
-    if (result.tileCount !== 0) {
-      throw new Error(`Expected 0 tiles when locked, found ${result.tileCount}`);
+
+    if (result.s5 !== 200) throw new Error("Public /api/board returned HTTP " + result.s5 + ": " + result.t5);
+    assertNoLinks("/api/board", result.t5);
+    const pub = JSON.parse(result.t5);
+    const allowedTop = new Set(["schema_version", "generated_at", "tickets"]);
+    const allowedTicket = new Set(["ticket", "title", "owner_role", "stage", "updated", "verification"]);
+    for (const k of Object.keys(pub)) if (!allowedTop.has(k)) throw new Error("Public /api/board has unexpected key " + k);
+    for (const t of pub.tickets || []) {
+      for (const k of Object.keys(t)) if (!allowedTicket.has(k)) throw new Error("Public /api/board ticket has unexpected key " + k);
+      if (t.verification) for (const k of Object.keys(t.verification)) if (k !== "step" && k !== "result") throw new Error("Public verification has unexpected key " + k);
+      if (t.ticket === "AIOS-3922" && t.title !== "Security fix") throw new Error("AIOS-3922 public title is not generalized");
     }
-    if (result.boardNavVisible) {
-      throw new Error("Board nav tab should be hidden when Owner Mode is locked");
-    }
-    console.log("[postdeploy-privacy] PASS: unauthenticated /api/owner, /api/owner?board=1, /status.json, and /board.html leak 0 board data.");
+    if (!(pub.tickets || []).length) throw new Error("Public /api/board returned no tickets");
+
+    if (result.mode !== "public") throw new Error("Expected public board mode when locked, got " + result.mode);
+    if (result.tileCount !== pub.tickets.length) throw new Error("Public board rendered " + result.tileCount + " tiles, API has " + pub.tickets.length);
+    if (result.boardAnchors !== 0) throw new Error("Public board contains " + result.boardAnchors + " link elements");
+    assertNoLinks("public board DOM", result.boardText);
+    if (!result.boardNavVisible) throw new Error("Board nav tab should be visible without Owner Mode");
+    console.log("[postdeploy-privacy] PASS: public /api/board serves " + pub.tickets.length + " tickets with 0 links; public board renders " + result.tileCount + " tiles with 0 anchors; owner endpoints return nothing without the cookie; static files clean.");
   });
 } finally {
   proc.kill("SIGKILL");

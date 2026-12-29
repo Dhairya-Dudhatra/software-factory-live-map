@@ -1,4 +1,4 @@
-import { isOwner, fetchOwnerBoard, openOwnerDialog } from "./owner.js?v=40";
+import { isOwner, fetchOwnerBoard } from "./owner.js?v=41";
 
 const root = document.getElementById("boardRoot");
 const timePill = document.getElementById("timePill");
@@ -71,22 +71,6 @@ function updateClock() {
   timePill.textContent = formatPt(new Date().toISOString(), false) || "PT";
 }
 
-function renderLocked() {
-  if (ownerModePill) ownerModePill.textContent = "Locked";
-  root.setAttribute("aria-busy", "false");
-  root.innerHTML =
-    '<section class="board-locked" aria-labelledby="lockedTitle">' +
-      '<div class="board-locked-icon">' +
-        '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>' +
-      '</div>' +
-      '<h1 id="lockedTitle">Owner Mode required</h1>' +
-      '<p>The ticket board is private. Unlock Owner Mode with your passcode to view active tickets, agent links, and PRs.</p>' +
-      '<button type="button" id="boardUnlockBtn" class="board-unlock-btn">' + LOCK_SVG + ' Unlock Owner Mode</button>' +
-    '</section>';
-  const btn = document.getElementById("boardUnlockBtn");
-  if (btn) btn.addEventListener("click", () => openOwnerDialog());
-}
-
 function renderVerificationChips(ticket) {
   const stage = ticket.stage;
   const v = ticket.verification;
@@ -116,10 +100,10 @@ function renderVerificationChips(ticket) {
   return '<div class="kb-verify">' + chips.join("") + "</div>";
 }
 
-function renderTile(ticket) {
+function renderTile(ticket, linked) {
   const stageInfo = STAGE_META[ticket.stage] || { label: String(ticket.stage || "Open"), tone: "neutral" };
   const owner = OWNER_META[ticket.owner_role] || OWNER_META.engineering_lead;
-  const ticketUrl = validUrl(ticket.ticket_url, "ticket");
+  const ticketUrl = linked ? validUrl(ticket.ticket_url, "ticket") : null;
   const agentUrl = Array.isArray(ticket.agent_urls) && ticket.agent_urls.length
     ? validUrl(ticket.agent_urls[0], "agent")
     : null;
@@ -134,6 +118,8 @@ function renderTile(ticket) {
     ? '<a class="kb-id kb-id-link" href="' + esc(ticketUrl) + '" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">' + esc(ticket.ticket) + '<span class="kb-id-arrow" aria-hidden="true">↗</span></a>'
     : '<span class="kb-id">' + esc(ticket.ticket) + '</span>';
 
+  let actionsHtml = "";
+  if (linked) {
   let agentHtml = '<span class="kb-action muted">Agent link pending</span>';
   if (agentUrl) {
     const isRunning = ticket.agent_status === "running";
@@ -149,6 +135,9 @@ function renderTile(ticket) {
     ? '<a class="kb-action" href="' + esc(prUrl) + '" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">' + prLabel + '<span aria-hidden="true">↗</span></a>'
     : '<span class="kb-action muted">No PR yet</span>';
 
+  actionsHtml = '<div class="kb-actions">' + agentHtml + prHtml + '</div>';
+  }
+
   const updatedPt = formatPt(ticket.updated || ticket.merged_at);
   const timeText = updatedPt ? "Updated " + updatedPt : "Update time not recorded";
 
@@ -156,14 +145,15 @@ function renderTile(ticket) {
     '<div class="kb-tilehead">' + idHtml + '<span class="kb-chip ' + stageInfo.tone + '">' + esc(stageInfo.label) + '</span></div>' +
     '<h3>' + esc(ticket.title) + '</h3>' +
     '<div class="kb-owner">' + avatarHtml + '<span><b>' + esc(owner.name) + '</b><span class="kb-dot">·</span>' + esc(owner.role) + '</span></div>' +
-    '<div class="kb-actions">' + agentHtml + prHtml + '</div>' +
+    actionsHtml +
     renderVerificationChips(ticket) +
     '<div class="kb-time">' + esc(timeText) + '</div>' +
   '</article>';
 }
 
-function renderBoard(board, errorMsg) {
-  if (ownerModePill) ownerModePill.textContent = "Owner Mode";
+function renderBoard(board, errorMsg, linked) {
+  if (ownerModePill) ownerModePill.textContent = linked ? "Owner Mode" : "Public";
+  root.dataset.boardMode = linked ? "owner" : "public";
   root.setAttribute("aria-busy", "false");
 
   const tickets = Array.isArray(board?.tickets)
@@ -197,7 +187,7 @@ function renderBoard(board, errorMsg) {
         '</div>' +
         '<p>' + esc(b.sub) + '</p>' +
       '</div>' +
-      '<div class="kb-stack">' + b.items.map(renderTile).join("") + '</div>' +
+      '<div class="kb-stack">' + b.items.map((t) => renderTile(t, linked)).join("") + '</div>' +
     '</section>';
   }).join("");
 
@@ -211,7 +201,9 @@ function renderBoard(board, errorMsg) {
         '<p class="kb-sub">Tickets stay here until their changes are merged and verified live. Empty stages are collapsed.</p>' +
       '</div>' +
       '<div class="kb-intro-right">' +
-        '<span class="kb-private">' + LOCK_SVG + ' Only visible to you in Owner Mode</span>' +
+        (linked
+          ? '<span class="kb-private">' + LOCK_SVG + ' Owner Mode: ticket, agent and PR links shown</span>'
+          : '<span class="kb-private">Public view · links appear in Owner Mode</span>') +
         '<span class="kb-snap">' + esc(snapLine) + '</span>' +
       '</div>' +
     '</div>' +
@@ -231,18 +223,34 @@ function renderBoard(board, errorMsg) {
 }
 
 let pollTimer = null;
+let syncSeq = 0;
+
+async function fetchPublicBoard() {
+  try {
+    const res = await fetch("/api/board", { credentials: "omit", cache: "no-store" });
+    const data = await res.json();
+    if (!res.ok || !data || !Array.isArray(data.tickets)) {
+      return { board: data && Array.isArray(data.tickets) ? data : null, error: "Could not load ticket board right now." };
+    }
+    return { board: data, error: "" };
+  } catch {
+    return { board: null, error: "Could not load ticket board right now." };
+  }
+}
 
 async function syncBoard() {
-  if (!isOwner()) {
-    renderLocked();
-    return;
+  const seq = ++syncSeq;
+  if (isOwner()) {
+    const result = await fetchOwnerBoard();
+    if (seq !== syncSeq) return;
+    if (result.authenticated) {
+      renderBoard(result.board, result.error || (!result.board ? "No board snapshot published yet." : ""), true);
+      return;
+    }
   }
-  const result = await fetchOwnerBoard();
-  if (!result.authenticated) {
-    renderLocked();
-    return;
-  }
-  renderBoard(result.board, result.error || (!result.board ? "No board snapshot published yet." : ""));
+  const pub = await fetchPublicBoard();
+  if (seq !== syncSeq) return;
+  renderBoard(pub.board, pub.error || (!pub.board ? "No board snapshot published yet." : ""), false);
 }
 
 document.addEventListener("owner:change", () => {
@@ -251,8 +259,5 @@ document.addEventListener("owner:change", () => {
 
 updateClock();
 setInterval(updateClock, 30000);
-renderLocked();
 syncBoard();
-pollTimer = setInterval(() => {
-  if (isOwner()) syncBoard();
-}, 60000);
+pollTimer = setInterval(syncBoard, 60000);

@@ -8,9 +8,9 @@
   <title>Ticket Board · Software Factory</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="stylesheet" href="./styles.css?v=40">
-  <link rel="stylesheet" href="./board.css?v=40">
-  <link rel="modulepreload" href="./owner.js?v=40">
-  <link rel="modulepreload" href="./board.js?v=40">
+  <link rel="stylesheet" href="./board.css?v=41">
+  <link rel="modulepreload" href="./owner.js?v=41">
+  <link rel="modulepreload" href="./board.js?v=41">
 </head>
 <body data-page="board" class="page-sub page-board">
   <header class="top-overlay">
@@ -18,7 +18,7 @@
       <span class="brand-word">Software Factory</span>
       <span id="livePill" class="live-pill"><span class="live-dot"></span>LIVE</span>
       <span class="meta-divider"></span>
-      <span id="ownerModePill" class="meta-text">Private</span>
+      <span id="ownerModePill" class="meta-text">Public</span>
       <span class="meta-divider"></span>
       <span id="timePill" class="meta-time">PT</span>
     </div>
@@ -28,6 +28,7 @@
         <a class="nav-link" href="./index.html">Floor</a>
         <a class="nav-link" href="./constellation.html">Flow</a>
         <a class="nav-link" href="./list.html">Roster</a>
+        <a class="nav-link nav-link-board active" href="./board.html" aria-current="page">Board</a>
       </nav>
     </div>
   </header>
@@ -36,6 +37,6 @@
     <div id="boardRoot" aria-busy="true"></div>
   </main>
 
-  <script type="module" src="./board.js?v=40"></script>
+  <script type="module" src="./board.js?v=41"></script>
 </body>
 </html>
