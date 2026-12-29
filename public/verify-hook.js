@@ -226,6 +226,20 @@ export function installVerifyHook(studio, THREE) {
 
     // v36: ceiling, creedHandPen, visibleZoneLabels
     let ceilingMeshCount = 0;
+    const ceilingNames = [];
+    const scanRoot = studio.scene || studio.root;
+    if (scanRoot && scanRoot.traverse) {
+      scanRoot.traverse((o) => {
+        const n = (o.name || "") + " " + ((o.parent && o.parent.name) || "");
+        if (/ceiling|drop-ceiling|troffer/i.test(n) && o.isMesh) {
+          ceilingMeshCount++;
+          ceilingNames.push(o.name || o.parent?.name || "mesh");
+        }
+        if (o.name === "scranton-drop-ceiling") {
+          o.traverse((c) => { if (c.isMesh) { ceilingMeshCount++; ceilingNames.push("scranton-drop-ceiling"); } });
+        }
+      });
+    }
     if (studio._scrantonCeiling) {
       studio._scrantonCeiling.traverse((o) => { if (o.isMesh) ceilingMeshCount++; });
     }
@@ -252,7 +266,7 @@ export function installVerifyHook(studio, THREE) {
       walkModeActive: Boolean(studio._walkMode),
       flowV35Available: Boolean(studio._flowV35),
       flowState: studio._flowV35?.getVerifyState?.() || null,
-      ceiling: { present: Boolean(studio._scrantonCeiling), visible: Boolean(studio._scrantonCeiling?.visible), meshCount: ceilingMeshCount },
+      ceiling: { present: Boolean(studio._scrantonCeiling) || ceilingMeshCount > 0, visible: Boolean(studio._scrantonCeiling?.visible), meshCount: ceilingMeshCount, names: ceilingNames },
       creedHandPen: studio._creedHandPenCleaned || { cleaned: false, cleanedVerts: 0, cleanedTexels: 0 },
       visibleZoneLabels,
       liveBotPills: stationPills,

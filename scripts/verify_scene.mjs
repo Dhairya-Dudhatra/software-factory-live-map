@@ -418,13 +418,10 @@ async function run() {
       if (report.liveBotPills.length < 4) {
         report.globalFailures.push(`expected >= 4 live-bot pills, got ${report.liveBotPills.length}`);
       }
-      // v36: Overview ceiling present & hidden, Creed baked hand pen cleaned at runtime
+      // v36.1: no ceiling meshes in any mode
       report.ceiling = { overviewPresent: Boolean(snap.ceiling?.present), overviewVisible: Boolean(snap.ceiling?.visible), meshCount: snap.ceiling?.meshCount || 0 };
-      if (!snap.ceiling?.present || (snap.ceiling?.meshCount || 0) < 1) {
-        report.globalFailures.push("drop ceiling mesh missing from Scranton scene");
-      }
-      if (snap.ceiling?.visible) {
-        report.globalFailures.push("drop ceiling should be hidden in Overview mode");
+      if ((snap.ceiling?.meshCount || 0) > 0 || snap.ceiling?.present) {
+        report.globalFailures.push("ceiling meshes must be absent, found " + (snap.ceiling?.meshCount || 0));
       }
       report.creedHandPen = snap.creedHandPen || { cleaned: false };
       if (!snap.creedHandPen?.cleaned) {
@@ -570,23 +567,25 @@ async function run() {
         const wWall = await cdp.eval("window.__VERIFY_SCENE__.getNavState()");
         const stoppedByWall = (wWall.pos[2] - snap.oz) > -3.75;
         const walkSnap = await cdp.eval("window.__VERIFY_SCENE__.snapshot()");
-        const ceilingVisibleInWalk = Boolean(walkSnap.ceiling?.visible);
+        const ceilingMeshesInWalk = (walkSnap.ceiling?.meshCount || 0) + (walkSnap.ceiling?.present ? 1 : 0);
+        const noCeilingInWalk = ceilingMeshesInWalk === 0;
         const walkZoneLabels = walkSnap.visibleZoneLabels || [];
-        report.ceiling.walkVisible = ceilingVisibleInWalk;
+        report.ceiling.walkMeshCount = walkSnap.ceiling?.meshCount || 0;
+        report.ceiling.noCeilingInWalk = noCeilingInWalk;
         report.walkZoneLabels = walkZoneLabels;
-        if (!ceilingVisibleInWalk) {
-          report.globalFailures.push("drop ceiling not visible in Walk Mode");
+        if (!noCeilingInWalk) {
+          report.globalFailures.push("ceiling meshes must be absent in Walk Mode");
         }
         if (walkZoneLabels.length > 0) {
           report.globalFailures.push(`zone labels floating in Walk Mode: ${walkZoneLabels.map(z => z.text).join(", ")}`);
         }
         report.navigation.walkMode = {
-          pass: Boolean(entered && w0.walkMode && w0.pos[1] >= 1.45 && w0.pos[1] <= 1.80 && lookDelta > 0.08 && moveDist > 0.15 && stoppedByWall && ceilingVisibleInWalk && walkZoneLabels.length === 0),
+          pass: Boolean(entered && w0.walkMode && w0.pos[1] >= 1.45 && w0.pos[1] <= 1.80 && lookDelta > 0.08 && moveDist > 0.15 && stoppedByWall && noCeilingInWalk && walkZoneLabels.length === 0),
           eyeY: Number(w0.pos[1].toFixed(2)),
           lookDelta: Number(lookDelta.toFixed(3)),
           moveDist: Number(moveDist.toFixed(2)),
           stoppedByWall,
-          ceilingVisibleInWalk,
+          noCeilingInWalk,
           floatingZoneLabels: walkZoneLabels.length,
         };
       }

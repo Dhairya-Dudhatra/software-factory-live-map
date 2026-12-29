@@ -544,76 +544,8 @@ root.traverse((o) => {
   }
 });
 
-// ---------------------------------------------------------------- v36 Acoustic Drop Ceiling (Walk Mode only)
-const ceilingGroup = new THREE.Group();
-ceilingGroup.name = "scranton-drop-ceiling";
-ceilingGroup.visible = !!studio._walkMode;
-const ceilY = 2.86;
-const ceilTex = canvasTexture(512, 512, (c, w, h) => {
-  c.fillStyle = "#ece9e2";
-  c.fillRect(0, 0, w, h);
-  // Subtle acoustic tile pinholes/speckle
-  for (let i = 0; i < 4200; i++) {
-    const px = (i * 197) % w;
-    const py = (i * 353) % h;
-    c.fillStyle = i % 3 === 0 ? "rgba(155,150,142,0.22)" : "rgba(180,175,168,0.16)";
-    c.fillRect(px, py, 2, 2);
-  }
-  // 2x4 acoustic T-bar aluminum grid lines
-  c.strokeStyle = "#cbc7be";
-  c.lineWidth = 4;
-  for (let gx = 0; gx <= w; gx += 128) {
-    c.beginPath(); c.moveTo(gx, 0); c.lineTo(gx, h); c.stroke();
-  }
-  for (let gy = 0; gy <= h; gy += 64) {
-    c.beginPath(); c.moveTo(0, gy); c.lineTo(w, gy); c.stroke();
-  }
-}, 6, 5);
-const ceilMat = new THREE.MeshStandardMaterial({
-  map: ceilTex,
-  roughness: 0.92,
-  metalness: 0.02,
-  side: THREE.DoubleSide,
-});
-const ceilPlane = new THREE.Mesh(new THREE.PlaneGeometry(hW * 2 + 0.2, hD * 2 + 0.2), ceilMat);
-ceilPlane.rotation.x = Math.PI / 2;
-ceilPlane.position.set(0, ceilY, 0);
-ceilPlane.receiveShadow = false;
-ceilPlane.raycast = () => {};
-ceilingGroup.add(ceilPlane);
+// v36.1: ceiling removed entirely. No tiles, fluorescent panels, or roof in any mode.
+studio._scrantonCeiling = null;
 
-// Recessed 2x4 fluorescent troffer light panels like Dunder Mifflin Scranton
-const lightFrameMat = new THREE.MeshStandardMaterial({ color: 0xd4d2cc, roughness: 0.55, metalness: 0.25 });
-const lightDiffuserMat = new THREE.MeshStandardMaterial({
-  color: 0xffffff,
-  emissive: 0xf7fbff,
-  emissiveIntensity: 0.95,
-  roughness: 0.2,
-});
-const ventMat = new THREE.MeshStandardMaterial({ color: 0xbcbab4, roughness: 0.7, metalness: 0.15 });
-const trofferXs = [-5.4, -2.6, 0.2, 3.0, 5.6];
-const trofferZs = [-4.9, -2.2, 0.6, 3.4, 5.5];
-for (const tx of trofferXs) {
-  for (const tz of trofferZs) {
-    const frame = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.03, 0.58), lightFrameMat);
-    frame.position.set(tx, ceilY - 0.012, tz);
-    frame.raycast = () => {};
-    ceilingGroup.add(frame);
-    const diff = new THREE.Mesh(new THREE.PlaneGeometry(1.10, 0.50), lightDiffuserMat);
-    diff.rotation.x = Math.PI / 2;
-    diff.position.set(tx, ceilY - 0.029, tz);
-    diff.raycast = () => {};
-    ceilingGroup.add(diff);
-  }
-}
-// Subtle ceiling HVAC diffuser vents between troffers
-for (const [vx, vz] of [[-4.0, -3.5], [-1.2, -0.8], [1.6, 2.0], [-4.0, 2.0]]) {
-  const vent = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.025, 0.56), ventMat);
-  vent.position.set(vx, ceilY - 0.012, vz);
-  vent.raycast = () => {};
-  ceilingGroup.add(vent);
-}
-root.add(ceilingGroup);
-studio._scrantonCeiling = ceilingGroup;
 
 }
