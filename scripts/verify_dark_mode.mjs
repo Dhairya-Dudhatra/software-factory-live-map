@@ -336,6 +336,12 @@ const STATES = [
     await sleep(2500);
     await c.click(".handoff-idle-expand");
     await sleep(800);
+    // Under heavy rendering load the tray can finish opening after the fixed wait.
+    for (let i = 0; i < 40; i++) {
+      const shown = await c.eval("(()=>{const e=document.getElementById('handoffTray');if(!e||e.hidden)return false;const s=getComputedStyle(e);const r=e.getBoundingClientRect();return s.display!=='none'&&s.visibility!=='hidden'&&Number(s.opacity)>=0.99&&r.width>0&&r.height>0;})()");
+      if (shown) break;
+      await sleep(250);
+    }
   } },
   { page: "index.html#floor", name: "floor-bubble", wait: 9000, act: async (c) => { await c.click("#banterNext"); await sleep(2000); } },
   { page: "index.html#floor", name: "floor-flow-overlay", wait: 9000, act: async (c) => { await c.click("header a.nav-link[data-tab='flow']"); await sleep(3000); } },

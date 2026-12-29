@@ -7,7 +7,7 @@ import { OrbitControls } from "https://esm.sh/three@0.170.0/examples/jsm/control
 import { installCameraNavigation } from "./camera-navigation.js?v=perf1";
 import { buildNewYorkHQ, createChartTexture } from "./new-york-hq.js?v=39";
 import { IdleDwightController } from "./idle-dwight.js?v=39";
-import { buildBlueprintScranton } from "./blueprint-scranton.js?v=39";
+import { buildBlueprintScranton } from "./blueprint-scranton.js?v=44";
 import { installWalkMode } from "./walk-mode.js?v=perf1b";
 import { WorkFlow3D } from "./work-flow-3d.js?v=perf4";
 import { AmbientCoworkers } from "./ambient-coworkers.js?v=39";
@@ -804,6 +804,8 @@ export class OrbitalStudio3D {
       for (const { light, intensity, darkScale } of baseLights) {
         light.intensity = dark ? intensity * darkScale : intensity;
       }
+      this._scrantonFinish?.applyTheme(dark);
+      if (this._scrantonWallWash) this._scrantonWallWash.visible = dark;
       if ("environmentIntensity" in this.scene) {
         this.scene.environmentIntensity = dark ? 0.65 * 0.50 : 0.65;
       }
@@ -1239,6 +1241,8 @@ export class OrbitalStudio3D {
     // top wall, reception, Jim & Dwight and Phyllis & Stanley clumps, bottom-left accounting,
     // Meredith & Creed, kitchen, restrooms, break room and annex.
     buildBlueprintScranton(this, g, halfW, halfD);
+    sharedResources.add(this._scrantonFinish.shadeMaterial);
+    sharedResources.add(this._scrantonFinish.windowMaterial);
   }
 
 
@@ -1491,6 +1495,25 @@ export class OrbitalStudio3D {
     }
 
     // Small warm wall sconces on the Scranton perimeter.
+    const createWallWash = () => {
+      const c = document.createElement("canvas");
+      c.width = c.height = 128;
+      const ctx = c.getContext("2d");
+      const grad = ctx.createRadialGradient(64, 38, 0, 64, 54, 64);
+      grad.addColorStop(0, "rgba(255,207,145,.95)");
+      grad.addColorStop(.4, "rgba(255,190,116,.42)");
+      grad.addColorStop(1, "rgba(255,180,100,0)");
+      ctx.fillStyle = grad; ctx.fillRect(0,0,128,128);
+      const map = new THREE.CanvasTexture(c);
+      map.colorSpace = THREE.SRGBColorSpace;
+      const mat = new THREE.MeshBasicMaterial({
+        map, transparent: true, opacity: .38, blending: THREE.AdditiveBlending,
+        depthWrite: false, visible: Boolean(this._backdropDark),
+      });
+      sharedResources.add(mat);
+      this._scrantonWallWash = mat;
+      return mat;
+    };
     const sconces = [
       [-halfW + 0.06, -halfD + 1.0, true],
       [-halfW + 0.06, halfD - 3.2, true],
@@ -1511,6 +1534,12 @@ export class OrbitalStudio3D {
       );
       lamp.position.set(x + (left ? 0.04 : 0), 2.43, z + (left ? 0 : 0.04));
       g.add(lamp);
+      // Evening wall wash from the existing sconces; no additional dynamic lights.
+      const wash = new THREE.Mesh(sharedGeometry(THREE.PlaneGeometry, 1.8, 1.8), this._scrantonWallWash || createWallWash());
+      wash.position.set(left ? -halfW + .006 : x, 2.02, left ? z : -halfD + .006);
+      if (left) wash.rotation.y = Math.PI / 2;
+      wash.raycast = () => {};
+      g.add(wash);
     }
   }
 

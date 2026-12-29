@@ -1,5 +1,165 @@
 import * as THREE from "https://esm.sh/three@0.170.0";
 
+// v44: shared Scranton finishes, exterior views, and soft grounding.
+function createFinishResources(studio) {
+  if (studio._scrantonFinish) return studio._scrantonFinish;
+  const canvas = (w, h) => {
+    const c = document.createElement("canvas");
+    c.width = w; c.height = h;
+    return c;
+  };
+  const texture = (c) => {
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 8;
+    return t;
+  };
+  let seed = 44044;
+  const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+
+  const fc = canvas(128, 128), f = fc.getContext("2d"), fi = f.createImageData(128, 128);
+  for (let y = 0; y < 128; y++) for (let x = 0; x < 128; x++) {
+    const v = 234 + ((((x >> 1) + (y >> 1)) % 2) ? 6 : -6) + (rnd() - .5) * 24;
+    const i = (y * 128 + x) * 4;
+    fi.data[i] = fi.data[i + 1] = fi.data[i + 2] = v;
+    fi.data[i + 3] = 255;
+  }
+  f.putImageData(fi, 0, 0);
+  const fabric = texture(fc);
+  fabric.wrapS = fabric.wrapT = THREE.RepeatWrapping;
+  fabric.repeat.set(3, 3);
+
+  // Atlas: left half is furniture contact shading; right half fades away from walls.
+  const ac = canvas(256, 128), a = ac.getContext("2d"), ai = a.createImageData(256, 128);
+  const smooth = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
+  for (let y = 0; y < 128; y++) for (let x = 0; x < 256; x++) {
+    let alpha;
+    if (x < 128) {
+      const u = Math.abs((x + .5) / 64 - 1), v = Math.abs((y + .5) / 64 - 1);
+      alpha = 1 - smooth((Math.pow(Math.pow(u, 4) + Math.pow(v, 4), .25) - .48) / .52);
+    } else {
+      const u = (x - 128 + .5) / 128;
+      alpha = .78 * Math.pow(1 - u, 2.2);
+    }
+    const i = (y * 256 + x) * 4;
+    ai.data[i] = 35; ai.data[i + 1] = 28; ai.data[i + 2] = 23;
+    ai.data[i + 3] = Math.round(alpha * 255);
+  }
+  a.putImageData(ai, 0, 0);
+  const shadeMaterial = new THREE.MeshBasicMaterial({
+    map: texture(ac), transparent: true, opacity: .23, depthWrite: false,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+  });
+
+  // Neutral, fine-grained veneer preserves the original warm furniture palette.
+  const wc = canvas(512, 256), wctx = wc.getContext("2d");
+  wctx.fillStyle = "#faf8f5"; wctx.fillRect(0, 0, 512, 256);
+  for (let i = 0; i < 180; i++) {
+    const y = rnd() * 256;
+    const phase = rnd() * Math.PI * 2;
+    const alpha = .018 + rnd() * .045;
+    wctx.strokeStyle = i % 5 === 0 ? "rgba(255,255,255,.25)" : "rgba(100,76,52," + alpha + ")";
+    wctx.lineWidth = .6 + rnd() * 1.5;
+    wctx.beginPath();
+    for (let x = 0; x <= 512; x += 16) {
+      const yy = y + Math.sin(x / 512 * Math.PI * 2 + phase) * 1.7
+        + Math.sin(x / 512 * Math.PI * 4 + y * .04) * .7;
+      if (x === 0) wctx.moveTo(x, yy); else wctx.lineTo(x, yy);
+    }
+    wctx.stroke();
+  }
+  const wood = texture(wc);
+  wood.wrapS = wood.wrapT = THREE.RepeatWrapping;
+
+  function exterior(dark) {
+    const c = canvas(512, 320), x = c.getContext("2d");
+    let s = 2008;
+    const random = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+    const sky = x.createLinearGradient(0, 0, 0, 320);
+    sky.addColorStop(0, dark ? "#182b49" : "#78acd0");
+    sky.addColorStop(.55, dark ? "#304663" : "#a3c6d9");
+    sky.addColorStop(1, dark ? "#596078" : "#dfdfcf");
+    x.fillStyle = sky; x.fillRect(0, 0, 512, 320);
+    if (dark) {
+      for (let i = 0; i < 35; i++) {
+        x.fillStyle = "rgba(240,237,215," + (.2 + random() * .45) + ")";
+        x.fillRect(random() * 512, random() * 145, 1.3, 1.3);
+      }
+    } else {
+      for (let i = 0; i < 15; i++) {
+        const cx = random() * 512, cy = 45 + random() * 125, rx = 30 + random() * 65;
+        x.save(); x.translate(cx, cy); x.scale(1, .22);
+        const cloud = x.createRadialGradient(0, 0, 0, 0, 0, rx);
+        cloud.addColorStop(0, "rgba(255,250,237,.65)");
+        cloud.addColorStop(1, "rgba(255,250,237,0)");
+        x.fillStyle = cloud; x.fillRect(-rx, -rx, rx * 2, rx * 2);
+        x.restore();
+      }
+    }
+    x.fillStyle = dark ? "#35445a" : "#a0afa7";
+    x.beginPath(); x.moveTo(0, 320);
+    for (let i = 0; i <= 32; i++) x.lineTo(i * 16, 190 + Math.sin(i * .43) * 17 + Math.sin(i * 1.2) * 7);
+    x.lineTo(512, 320); x.fill();
+
+    for (let layer = 0; layer < 2; layer++) {
+      let bx = -15;
+      while (bx < 512) {
+        const bw = 28 + random() * (layer ? 66 : 45);
+        const bh = (layer ? 55 : 40) + random() * (layer ? 85 : 65);
+        const by = (layer ? 315 : 270) - bh;
+        const palette = dark
+          ? (layer ? ["#293446", "#353b49", "#303747", "#3d3d49"] : ["#414e63", "#465064", "#3c4b60"])
+          : (layer ? ["#a98970", "#b3a28b", "#8f9b98", "#a77d68", "#b7ad98"] : ["#a5b0ae", "#b1b4aa", "#9eafb0"]);
+        x.fillStyle = palette[Math.floor(random() * palette.length)];
+        x.fillRect(bx, by, bw, 320 - by);
+        x.fillStyle = dark ? "#252f40" : "rgba(87,91,87,.35)";
+        x.fillRect(bx - 2, by, bw + 4, 4);
+        x.fillRect(bx + bw - 6, by + 4, 6, 320 - by);
+        for (let wy = by + 12; wy < 305; wy += 16) for (let wx = bx + 7; wx < bx + bw - 10; wx += 13) {
+          const lit = random();
+          x.fillStyle = dark
+            ? (lit > .66 ? "#d8b77e" : lit > .57 ? "#a88e69" : "#202d40")
+            : (layer ? (lit > .5 ? "#687b7e" : "#788989") : "#91a2a3");
+          x.fillRect(wx, wy, 6, 9);
+          if (layer) {
+            x.fillStyle = dark ? "rgba(160,160,160,.18)" : "rgba(235,222,196,.65)";
+            x.fillRect(wx - 1, wy + 9, 8, 1.5);
+          }
+        }
+        bx += bw + 3 + random() * 12;
+      }
+    }
+    for (let i = 0; i < 42; i++) {
+      const cx = random() * 540 - 14, cy = 292 + random() * 32, r = 13 + random() * 25;
+      x.fillStyle = dark ? ["#202f38", "#263842", "#1e2c35"][i % 3] : ["#718b73", "#80957a", "#647f6b", "#8c9c7d"][i % 4];
+      x.beginPath(); x.ellipse(cx, cy, r, r * .85, 0, 0, Math.PI * 2); x.fill();
+    }
+    const sheen = x.createLinearGradient(0, 0, 512, 320);
+    sheen.addColorStop(0, "rgba(255,255,255,0)");
+    sheen.addColorStop(.43, "rgba(255,255,255,0)");
+    sheen.addColorStop(.5, dark ? "rgba(255,255,255,.035)" : "rgba(255,255,255,.11)");
+    sheen.addColorStop(.57, "rgba(255,255,255,0)");
+    sheen.addColorStop(1, "rgba(255,255,255,0)");
+    x.fillStyle = sheen; x.fillRect(0, 0, 512, 320);
+    return texture(c);
+  }
+
+  const windowMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const res = { fabric, wood, shadeMaterial, windowMaterial, day: null, night: null };
+  res.applyTheme = (dark) => {
+    if (dark && !res.night) res.night = exterior(true);
+    if (!dark && !res.day) res.day = exterior(false);
+    windowMaterial.map = dark ? res.night : res.day;
+    windowMaterial.needsUpdate = true;
+
+    shadeMaterial.opacity = dark ? .28 : .23;
+    studio.mat.filteredSun.visible = !dark;
+  };
+  res.applyTheme(document.documentElement.getAttribute("data-theme") === "dark");
+  studio._scrantonFinish = res;
+  return res;
+}
+
 // v34: Scranton rebuilt to the real Dunder Mifflin blueprint (Jeff Beck, April 2008).
 // Coordinates match the approved mockup (/tmp/v34-blueprint) on the 13.8 x 12.6 floor.
 // Blueprint top (exterior windows) = -Z, left = -X.
@@ -28,18 +188,8 @@ const carpetTex = canvasTexture(256, 256, (c, w, h) => {
     c.fillRect(Math.random() * w, Math.random() * h, 2, 2);
   }
 }, 13.8 / 1.2, 12.6 / 1.2);
-const oakTex = canvasTexture(256, 256, (c, w, h) => {
-  c.fillStyle = "#d2a066"; c.fillRect(0, 0, w, h);
-  for (let k = 0; k < 90; k++) {
-    c.strokeStyle = k % 3 ? "rgba(140,90,40,.16)" : "rgba(255,225,180,.18)";
-    c.lineWidth = 1 + Math.random() * 2;
-    c.beginPath();
-    const y = Math.random() * h;
-    c.moveTo(0, y);
-    c.bezierCurveTo(w * .3, y + (Math.random() - .5) * 14, w * .6, y + (Math.random() - .5) * 14, w, y);
-    c.stroke();
-  }
-});
+const finish = createFinishResources(studio);
+const oakTex = finish.wood;
 function textTex(w, h, draw) { return canvasTexture(w, h, draw); }
 
 // ---------------------------------------------------------------- materials
@@ -50,12 +200,12 @@ const M = {
   wall: std(0xe9dcc4, 0.92),
   wallTop: std(0xd8c8ac, 0.9),
   base: std(0x6f5a45, 0.7),
-  oak: new THREE.MeshStandardMaterial({ map: oakTex, roughness: 0.55 }),
-  oakDark: std(0xa9743f, 0.6),
-  oakLight: std(0xdcb27c, 0.55),
-  cherry: std(0x7a4328, 0.5),
-  fabric: std(0x7f8c99, 0.9),
-  fabricBlue: std(0x4d6f96, 0.85),
+  oak: new THREE.MeshStandardMaterial({ map: oakTex, color: 0xd2a066, roughness: 0.58 }),
+  oakDark: new THREE.MeshStandardMaterial({ map: oakTex, color: 0xa9743f, roughness: 0.66 }),
+  oakLight: new THREE.MeshStandardMaterial({ map: oakTex, color: 0xdcb27c, roughness: 0.5 }),
+  cherry: new THREE.MeshStandardMaterial({ map: studio.mat.cherryWood.map, color: 0xfff0e6, roughness: 0.43 }),
+  fabric: std(0x8995a1, 0.96, { map: finish.fabric }),
+  fabricBlue: std(0x54779e, 0.96, { map: finish.fabric }),
   divider: std(0xb9b2a4, 0.9),
   dividerTrim: std(0x8d8578, 0.7),
   black: std(0x1f2124, 0.5),
@@ -67,7 +217,7 @@ const M = {
   frame: std(0xb8bcc0, 0.4, { metalness: 0.4 }),
   blind: std(0xf1eadb, 0.8),
   blindLight: new THREE.MeshStandardMaterial({ color: 0xf6f1e6, roughness: 0.8, transparent: true, opacity: 0.45 }),
-  window: new THREE.MeshStandardMaterial({ color: 0xbfe0f2, emissive: 0x9ccbe6, emissiveIntensity: 0.35, roughness: 0.2 }),
+  window: finish.windowMaterial,
   plant: std(0x4f7f3e, 0.8),
   pot: std(0x6b6f74, 0.7),
   cabinet: std(0xb7b1a3, 0.6),
@@ -136,10 +286,19 @@ recBox(meta.walls, "outer-east", hW, WALL_H / 2, 0, 0.16, WALL_H, RD);
 function windowOnBack(x, w) {
   box(w, 1.35, 0.04, M.window, x, 1.62, -hD + 0.02, root, false);
   box(w + 0.1, 0.06, 0.07, M.frame, x, 2.32, -hD + 0.03, root, false);
-  box(w + 0.1, 0.06, 0.07, M.frame, x, 0.93, -hD + 0.03, root, false);
+  box(w + 0.18, 0.055, 0.15, M.blind, x, 0.93, -hD + 0.075, root, false);
+  box(w, 0.035, 0.055, M.frame, x, 0.975, -hD + 0.045, root, false);
   for (let i = -1; i <= 1; i++) box(0.05, 1.35, 0.07, M.frame, x + i * w / 2, 1.62, -hD + 0.03, root, false);
-  // blinds (half open)
-  for (let k = 0; k < 7; k++) box(w - 0.04, 0.025, 0.05, M.blind, x, 2.24 - k * 0.09, -hD + 0.08, root, false);
+  // Tilted Venetian slats, raised partway to reveal the view outside.
+  box(w, 0.065, 0.09, M.blind, x, 2.265, -hD + 0.085, root, false);
+  for (let k = 0; k < 10; k++) {
+    const slat = box(w - 0.06, 0.018, 0.065, M.blind, x, 2.215 - k * 0.052, -hD + 0.09, root, false);
+    slat.rotation.x = 0.38;
+  }
+  box(w - 0.04, 0.035, 0.065, M.blind, x, 1.675, -hD + 0.09, root, false);
+  for (const side of [-1, 1]) {
+    box(0.009, 0.55, 0.009, M.frame, x + side * w * .29, 1.975, -hD + 0.126, root, false);
+  }
 }
 function windowOnLeft(z, d) {
   box(0.04, 1.35, d, M.window, -hW + 0.02, 1.62, z, root, false);
@@ -214,7 +373,9 @@ function chair(x, z, ry, mat = M.fabricBlue, parent = root) {
   }
   box(0.46, 0.08, 0.44, mat, 0, 0.44, 0, g);
   // backrest on local -Z (behind sitter who faces +Z)
+  box(0.40, 0.035, 0.38, M.charcoal, 0, 0.385, 0, g, true);
   box(0.44, 0.5, 0.07, mat, 0, 0.74, -0.22, g);
+  box(0.035, 0.28, 0.025, M.charcoal, 0, 0.53, -0.265, g, true);
   return g;
 }
 function monitor(parent, x, y, z, ry = 0, w = 0.5) {
@@ -265,8 +426,16 @@ function desk(x, z, ry, w = 1.5, d = 0.8, opts = {}) {
   g.userData.furniture = "desk";
   g.userData.fx = x; g.userData.fz = z;
   box(w, 0.05, d, M.oak, 0, 0.735, 0, g);
+  box(w - 0.035, 0.025, d - 0.035, M.oakDark, 0, 0.70, 0, g, true);
   box(0.04, 0.7, d - 0.06, M.oakDark, -w / 2 + 0.03, 0.35, 0, g);
   box(0.42, 0.68, d - 0.08, M.oakDark, w / 2 - 0.24, 0.34, 0, g);
+  // Three drawer fronts with metal pulls, facing the sitter.
+  const drawerX = w / 2 - 0.24, drawerZ = (d - 0.08) / 2;
+  for (let k = 0; k < 3; k++) {
+    const y = 0.14 + k * 0.215;
+    box(0.385, 0.195, 0.012, M.oak, drawerX, y, drawerZ + 0.006, g, true);
+    box(0.13, 0.018, 0.025, M.metal, drawerX, y + 0.035, drawerZ + 0.024, g, true);
+  }
   box(w - 0.1, 0.5, 0.03, M.oakDark, 0, 0.42, -d / 2 + 0.05, g);
   if (opts.monitor !== false) {
     // monitor toward the far side from sitter, screen faces +Z (the sitter)
@@ -294,6 +463,12 @@ const LOBBY_R = -4.75, TOP_FRONT = -3.75;
 box(0.04, 2.1, 1.1, M.metal, -hW + 0.03, 1.05, -5.45, root, false);
 box(0.05, 2.1, 0.03, M.charcoal, -hW + 0.05, 1.05, -5.45, root, false);
 box(0.9, 0.02, 1.0, M.tile, -6.45, 0.012, -4.4, root, false);
+// Brushed trim and call panel frame the existing elevator.
+for (const z of [-6.035, -4.865]) box(.075, 2.18, .065, M.oakDark, -hW+.045, 1.09, z, root, true);
+box(.075, .065, 1.235, M.oakDark, -hW+.045, 2.15, -5.45, root, true);
+box(.035, .19, .105, M.charcoal, -hW+.035, 1.15, -4.70, root, true);
+box(.015, .035, .035, M.white, -hW+.058, 1.18, -4.70, root, true);
+box(.015, .035, .035, M.white, -hW+.058, 1.11, -4.70, root, true);
 // double doors entry -> reception (glass)
 box(1.06, 2.1, 0.03, M.glass, -5.8, 1.05, TOP_FRONT, root, false);
 box(0.03, 2.1, 0.03, M.frame, -5.8, 1.05, TOP_FRONT, root, false);
@@ -501,6 +676,12 @@ box(0.40, 0.012, 0.46, M.metal, 6.52, 0.905, -0.25);
 cyl(0.014, 0.014, 0.20, M.metal, 6.76, 1.0, -0.25, root, 10);
 // Coffee maker
 box(0.22, 0.26, 0.22, M.charcoal, 6.54, 1.03, -1.35);
+// Cabinet doors and handles on the existing kitchen counter.
+for (let k = 0; k < 4; k++) {
+  const z = -1.425 + k * .55;
+  box(.012, .69, .012, M.oakDark, 6.264, .43, z + .275, root, true);
+  box(.025, .018, .15, M.metal, 6.25, .70, z + (k % 2 ? -.12 : .12), root, true);
+}
 // Under-counter height fridge beside the counter (low, 0.9m)
 box(0.58, 0.90, 0.62, M.white, 6.56, 0.45, 0.86);
 box(0.02, 0.30, 0.03, M.metal, 6.26, 0.62, 0.70, root, false);
@@ -597,5 +778,56 @@ studio._scrantonCeiling = null;
   studio._furnitureDeclutter = { dropDesks: dropDesks.length, dropChairs: dropChairs.length };
 })();
 
+
+
+// v44: soft grounding beneath existing furniture and along the perimeter walls.
+(function addGrounding() {
+  const positions = [], normals = [], uvs = [], indices = [];
+  // Corners follow upward-facing winding: near/left convention is checked below.
+  function add(points, coords) {
+    const base = positions.length / 3;
+    points.forEach(([x, z], i) => {
+      positions.push(x, .009, z);
+      normals.push(0, 1, 0);
+      uvs.push(...coords[i]);
+    });
+    indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  }
+  function quad(cx, cz, w, d) {
+    const x0 = Math.max(-hW, cx - w / 2), x1 = Math.min(hW, cx + w / 2);
+    const z0 = Math.max(-hD, cz - d / 2), z1 = Math.min(hD, cz + d / 2);
+    const points = [[x0,z0],[x0,z1],[x1,z1],[x1,z0]];
+    add(points, points.map(([x,z]) => [
+      .005 + .49 * (x - (cx-w/2)) / w,
+      .005 + .99 * (z - (cz-d/2)) / d,
+    ]));
+  }
+  for (const d of meta.desks) {
+    quad((d.minX+d.maxX)/2-ox+.035, (d.minZ+d.maxZ)/2-oz+.035,
+      d.maxX-d.minX+.30, d.maxZ-d.minZ+.30);
+  }
+  quad(-.15,-5.05,2.7,1.35);
+  quad(RC.x+.65,RC.z,1.35,2.9);
+  quad(-6.25,.95,1.15,1.1);
+  quad(-6.3,5.75,1.05,.85);
+  quad(6.53,-.32,1.02,3.55);
+  quad(-5.425,1.45,3.35,.52);
+  add([[-hW,-hD],[-hW,-hD+.7],[hW,-hD+.7],[hW,-hD]],
+      [[.505,.1],[.995,.1],[.995,.9],[.505,.9]]);
+  add([[-hW,-hD],[-hW,hD],[-hW+.7,hD],[-hW+.7,-hD]],
+      [[.505,.1],[.505,.9],[.995,.9],[.995,.1]]);
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position",new THREE.Float32BufferAttribute(positions,3));
+  geo.setAttribute("normal",new THREE.Float32BufferAttribute(normals,3));
+  geo.setAttribute("uv",new THREE.Float32BufferAttribute(uvs,2));
+  geo.setIndex(indices);
+  geo.computeBoundingSphere();
+  const shade = new THREE.Mesh(geo,finish.shadeMaterial);
+  shade.name = "scranton-furniture-grounding";
+  shade.renderOrder = 2;
+  shade.raycast = () => {};
+  root.add(shade);
+})();
 
 }
