@@ -2253,15 +2253,18 @@ export class OrbitalStudio3D {
     this._updateGlbsReadyFlag();
 
     this._loadGLBCached(modelUrl)
-      .then((templateScene) => {
+      .then(async (templateScene) => {
         if (!group.parent) return;
 
         const clone = templateScene.clone(true);
-        let bounds = this._modelBounds.get(templateScene);
+        if (modelUrl && modelUrl.includes("creed-bratton.glb")) {
+          await this._applyCreedSeatedDelta(clone);
+        }
+        let bounds = (modelUrl && modelUrl.includes("creed-bratton.glb")) ? null : this._modelBounds.get(templateScene);
         if (!bounds) {
-          const box = new THREE.Box3().setFromObject(templateScene);
+          const box = new THREE.Box3().setFromObject((modelUrl && modelUrl.includes("creed-bratton.glb")) ? clone : templateScene);
           bounds = { box, size: box.getSize(new THREE.Vector3()), center: box.getCenter(new THREE.Vector3()) };
-          this._modelBounds.set(templateScene, bounds);
+          if (!(modelUrl && modelUrl.includes("creed-bratton.glb"))) this._modelBounds.set(templateScene, bounds);
         }
         const { box, size, center } = bounds;
 
@@ -2336,6 +2339,46 @@ export class OrbitalStudio3D {
    * Core Cast (David Wallace, Michael Scott, Creed Bratton)
    * ========================================================================== */
 
+
+
+  async _applyCreedSeatedDelta(clone) {
+    // Pose the original Creed mesh into the seated variant without shipping a second GLB.
+    // The delta is applied to both the body and the separate face mesh, so the head stays attached.
+    if (!this._creedSeatedDelta) {
+      const res = await fetch("./assets/models/creed-seated-delta.bin.gz?v=39");
+      if (!res.ok) throw new Error("creed seated delta " + res.status);
+      const buf = await new Response(res.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+      const view = new DataView(buf);
+      const hlen = view.getUint32(0, true);
+      const header = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, hlen)));
+      this._creedSeatedDelta = { header, buf, base: 4 + hlen };
+    }
+    const { header, buf, base } = this._creedSeatedDelta;
+    const scale = header.scale || 10000;
+    clone.traverse((obj) => {
+      if (!obj.isMesh || !obj.geometry?.attributes?.position) return;
+      const spec = header.meshes.find((m) => m.name === obj.name);
+      if (!spec) return;
+      const geom = obj.geometry.clone();
+      obj.geometry = geom;
+      const pos = geom.attributes.position;
+      const nrm = geom.attributes.normal;
+      if (pos.count !== spec.count) {
+        console.warn("[Studio3D] Creed seated delta count mismatch", obj.name, pos.count, spec.count);
+        return;
+      }
+      const dpos = new Int16Array(buf, base + spec.posOffset, spec.count * 3);
+      const dnrm = new Int16Array(buf, base + spec.nrmOffset, spec.count * 3);
+      for (let i = 0; i < spec.count; i++) {
+        pos.setXYZ(i, pos.getX(i) + dpos[i * 3] / scale, pos.getY(i) + dpos[i * 3 + 1] / scale, pos.getZ(i) + dpos[i * 3 + 2] / scale);
+        if (nrm) nrm.setXYZ(i, nrm.getX(i) + dnrm[i * 3] / scale, nrm.getY(i) + dnrm[i * 3 + 1] / scale, nrm.getZ(i) + dnrm[i * 3 + 2] / scale);
+      }
+      pos.needsUpdate = true;
+      if (nrm) nrm.needsUpdate = true;
+      geom.computeBoundingBox();
+      geom.computeBoundingSphere();
+    });
+  }
 
   _cleanCreedBakedHandPen(modelRoot) {
     let cleanedVerts = 0;
@@ -2480,7 +2523,7 @@ export class OrbitalStudio3D {
     // 3. Creed Bratton (PR Reviewer) — seated at his desk on the bottom wall
     const prrCast = OFFICE_CAST["b108bc00"];
     this.prrRig = this._mount3DCharacter({
-      modelUrl: "./assets/models/creed-bratton-seated.glb?v=39",
+      modelUrl: "./assets/models/creed-bratton.glb?v=27",
       targetHeight: 1.78,
       yaw: Math.PI / 2,
       contactRadius: 0.46,
