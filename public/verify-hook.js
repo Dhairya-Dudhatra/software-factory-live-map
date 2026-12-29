@@ -8,7 +8,26 @@ export function installVerifyHook(studio, THREE) {
 
   function aabbOf(obj) {
     studio.root.updateMatrixWorld(true);
-    const box = new THREE.Box3().setFromObject(obj);
+    let hasSkinned = false;
+    obj.traverse((m) => { if (m.isSkinnedMesh) hasSkinned = true; });
+    const box = new THREE.Box3();
+    if (hasSkinned) {
+      const v = new THREE.Vector3();
+      obj.traverse((m) => {
+        if (!m.isMesh || !m.geometry?.attributes?.position) return;
+        const pos = m.geometry.attributes.position;
+        if (m.isSkinnedMesh) m.skeleton?.update?.();
+        const step = Math.max(1, Math.floor(pos.count / 2000));
+        for (let i = 0; i < pos.count; i += step) {
+          v.fromBufferAttribute(pos, i);
+          if (m.isSkinnedMesh && m.applyBoneTransform) m.applyBoneTransform(i, v);
+          v.applyMatrix4(m.matrixWorld);
+          box.expandByPoint(v);
+        }
+      });
+    } else {
+      box.setFromObject(obj);
+    }
     if (box.isEmpty()) return null;
     return {
       min: [box.min.x, box.min.y, box.min.z],
@@ -113,8 +132,11 @@ export function installVerifyHook(studio, THREE) {
         if (!m.isMesh || !m.geometry?.attributes?.position) return;
         const pos = m.geometry.attributes.position;
         const step = Math.max(1, Math.floor(pos.count / 4000));
+        if (m.isSkinnedMesh) m.skeleton?.update?.();
         for (let i = 0; i < pos.count; i += step) {
-          v.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld);
+          v.fromBufferAttribute(pos, i);
+          if (m.isSkinnedMesh && m.applyBoneTransform) m.applyBoneTransform(i, v);
+          v.applyMatrix4(m.matrixWorld);
           if (v.y < 0.12 || v.y > 0.62) continue;
           const f = (v.x - worldPos.x) * fwd[0] + (v.z - worldPos.z) * fwd[1];
           if (f > maxF) maxF = f;
@@ -240,7 +262,7 @@ export function installVerifyHook(studio, THREE) {
         deskIntersections: deskHits,
         partnerDeskPresent,
         hasPill,
-        legForwardReach: id === "creed" ? legForwardReach(obj, worldPos, fwd) : undefined,
+        legForwardReach: (id === "creed" || id.startsWith("dwight")) ? legForwardReach(obj, worldPos, fwd) : undefined,
         headNeck: id === "creed" ? headNeckGap(obj) : undefined,
       };
     }
@@ -267,29 +289,26 @@ export function installVerifyHook(studio, THREE) {
         seatContactY: 0.48,
       });
     }
-    // Dwight (idle or first active builder)
-    const idleRig = studio.idleDwight?.getRig?.();
-    const activeDwight = studio.cloudEntries?.[0]?.rig;
-    const dwightRig = activeDwight || idleRig;
-    if (dwightRig) {
-      const dwightKey = activeDwight ? ("cloud:" + studio.cloudEntries[0].id) : "idle:dwight-standby";
-      recordChar("dwight", dwightRig.modelSlot || dwightRig.group, {
-        space: "scranton",
-        stationKey: dwightKey,
-      });
-    }
-
-    // 2. Ambient coworkers
-    if (studio.ambientCoworkers?.people) {
-      for (const p of studio.ambientCoworkers.people) {
-        const isSprite = Boolean(p.isSprite ?? (p.a?.isMesh && p.a?.geometry?.type === "PlaneGeometry"));
-        recordChar(p.name, p.group, {
+    // Dwight: idle (karate/parkour) when 0 builders, or 1..N seated builder copies
+    const cloudEntries = studio.cloudEntries || [];
+    if (cloudEntries.length > 0) {
+      cloudEntries.forEach((entry, idx) => {
+        const rig = entry.rig;
+        if (!rig) return;
+        const opts = {
           space: "scranton",
-          isBillboardSprite: isSprite,
-          assetType: p.assetType || p.group?.userData?.assetType || "procedural",
-          loaded: Boolean(p.loaded ?? p.group?.userData?.loaded ?? false),
-          seatContactY: p.seatContactY ?? (isSprite ? 0.02 : 0.48),
-          forward: isSprite ? forwardOf(p.group) : (p.forward || forwardOf(p.group)),
+          stationKey: "cloud:" + entry.id,
+          seatContactY: 0.48,
+        };
+        if (idx === 0) recordChar("dwight", rig.modelSlot || rig.group, opts);
+        recordChar("dwight-" + (idx + 1), rig.modelSlot || rig.group, opts);
+      });
+    } else {
+      const idleRig = studio.idleDwight?.getRig?.();
+      if (idleRig) {
+        recordChar("dwight", idleRig.modelSlot || idleRig.group, {
+          space: "scranton",
+          stationKey: "idle:dwight-standby",
         });
       }
     }

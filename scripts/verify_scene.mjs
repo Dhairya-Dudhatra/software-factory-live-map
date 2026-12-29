@@ -37,7 +37,7 @@ const MIME = {
 };
 
 function parseArgs(argv) {
-  const args = { local: false, url: null, version: "local", out: null, skipCrops: false };
+  const args = { local: false, url: null, version: "local", out: null, skipCrops: false, fixtureBuilders: null };
   for (let i = 2; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--local") args.local = true;
@@ -45,6 +45,7 @@ function parseArgs(argv) {
     else if (a === "--version" && argv[i + 1]) args.version = argv[++i];
     else if (a === "--out" && argv[i + 1]) args.out = argv[++i];
     else if (a === "--skip-crops") args.skipCrops = true;
+    else if (a === "--fixture-builders" && argv[i + 1]) args.fixtureBuilders = Number(argv[++i]);
   }
   if (!args.local && !args.url) args.local = true;
   if (!args.out) args.out = path.join("/tmp/verify", args.version);
@@ -248,10 +249,13 @@ function evaluateCharacter(id, charSpec, data, spec) {
   if (id === "creed" && charSpec.posture !== "seated") {
     failures.push("Creed must be specified as seated");
   }
-  if (id === "creed" && charSpec.posture === "seated") {
+  if ((id === "creed" || id.startsWith("dwight")) && charSpec.posture === "seated") {
     const reach = data.legForwardReach;
     if (!(reach >= 0.20)) {
-      failures.push(`Creed is standing or not seated (lower-leg forward reach ${Number(reach ?? -1).toFixed(2)}m < 0.20m)`);
+      failures.push(`${charSpec.label} is standing or not seated (lower-leg forward reach ${Number(reach ?? -1).toFixed(2)}m < 0.20m)`);
+    }
+    if (!data.nearestMonitor || data.nearestMonitor.dist > (spec.maxMonitorDist ?? 1.2)) {
+      failures.push(`${charSpec.label} has no monitor in front (nearest ${data.nearestMonitor ? data.nearestMonitor.dist.toFixed(2) + "m" : "none"})`);
     }
   }
   if (id === "creed") {
@@ -423,7 +427,7 @@ async function run() {
     });
 
     await cdp.send("Page.navigate", { url: `${baseUrl}/index.html?verify=1` });
-    const ready = await waitFor(() => cdp.eval("Boolean(window.__GLBS_READY && (!window.__VERIFY_SCENE__ || !window.__VERIFY_SCENE__.getStudio().ambientCoworkers || window.__VERIFY_SCENE__.getStudio().ambientCoworkers.ready))"), 25000, 300);
+    const ready = await waitFor(() => cdp.eval("Boolean(window.__GLBS_READY && window.__VERIFY_SCENE__)"), 35000, 300);
     if (!ready) report.globalFailures.push("GLBs did not finish loading within 25s");
     await sleep(1200);
 
@@ -434,6 +438,32 @@ async function run() {
       // Take overview screenshot
       await cdp.screenshot(path.join(args.out, "overview.png"));
 
+      if (args.fixtureBuilders != null && Number.isFinite(args.fixtureBuilders)) {
+        const n = Math.max(0, Math.min(8, Math.floor(args.fixtureBuilders)));
+        await cdp.eval(`(() => {
+          const s = window.__studio3d;
+          const baseFeed = s.lastFeed ? structuredClone(s.lastFeed) : { bots: [], cloud_agents: [] };
+          baseFeed.cloud_agents = Array.from({ length: ${n} }, (_, i) => ({
+            id: "bc-fix0000" + (i + 1),
+            title: i === 2 ? "Checker: verify layout" : "Fixture builder task #" + (i + 1),
+            room: "cloud_active",
+            status: "running",
+            pr_status: i % 2 === 1 ? "open" : null,
+            doing_now: "Coding",
+            owner_bot: "7f85b4f3",
+            last_active_pt: "1:45 PM PST",
+            pr_url: null,
+            agent_url: null,
+          }));
+          s.updateFromFeed(baseFeed);
+        })()`);
+        if (n > 0) {
+          await waitFor(() => cdp.eval(`Boolean(window.__GLBS_READY && window.__studio3d.cloudEntries.length === ${n} && window.__studio3d.cloudEntries.every(e => e.rig?.typingBones))`), 45000, 300);
+        } else {
+          await waitFor(() => cdp.eval("Boolean(window.__studio3d.idleDwight?.active && window.__studio3d.idleDwight?.loaded)"), 45000, 300);
+        }
+        await sleep(800);
+      }
       const snap = await cdp.eval("window.__VERIFY_SCENE__.snapshot()");
       report.liveBotPills = snap.liveBotPills || [];
       if (report.liveBotPills.length < 4) {
@@ -448,8 +478,11 @@ async function run() {
       if (!snap.partitions || snap.partitions.freestanding !== 0) {
         report.globalFailures.push("freestanding partitions must be 0 except the accounting half-wall, found " + JSON.stringify(snap.partitions));
       }
-      if (!snap.partitions || snap.partitions.accountingHalfWall < 1) {
+      const allowHalfWall = spec.partitions?.allowAccountingHalfWall !== false;
+      if (allowHalfWall && (!snap.partitions || snap.partitions.accountingHalfWall < 1)) {
         report.globalFailures.push("accounting half-wall missing");
+      } else if (!allowHalfWall && (snap.partitions?.accountingHalfWall || 0) > 0) {
+        report.globalFailures.push("accounting half-wall must be removed, found " + snap.partitions.accountingHalfWall);
       }
       // v39: Creed keeps the single red pen in his hand. The old runtime cleanup
       // repainted that pen to skin, so the gate now fails if the cleanup ran.
@@ -458,8 +491,32 @@ async function run() {
         report.globalFailures.push("Creed's hand pen was removed by the runtime cleanup");
       }
 
-      // Per-character evaluation + crops
+      // Per-character evaluation + crops (core 3 + either idle Dwight or every active seated Dwight)
+      const activeDwightIds = Object.keys(snap.characters).filter((k) => /^dwight-\d+$/.test(k)).sort((a, b) => Number(a.split("-")[1]) - Number(b.split("-")[1]));
+      const charEntries = [];
       for (const [id, charSpec] of Object.entries(spec.characters)) {
+        if (id === "dwight" && activeDwightIds.length > 0) {
+          activeDwightIds.forEach((did, idx) => {
+            const slot = (spec.dwightWorkingSlots || [])[idx] || { sitX: -2.78, sitZ: -1.55, expectedFacing: [1, 0] };
+            charEntries.push([did, {
+              label: "Dwight Schrute #" + (idx + 1),
+              role: "live-bot",
+              deskId: "desk-dwight-" + (idx + 1),
+              posture: "seated",
+              space: "scranton",
+              zone: { minX: slot.sitX - 0.35, maxX: slot.sitX + 0.35, minZ: slot.sitZ - 0.35, maxZ: slot.sitZ + 0.35 },
+              expectedFacing: slot.expectedFacing || [1, 0],
+              minFacingDot: 0.7,
+              minWallClearance: 0.3,
+              hasPill: true,
+              realism: { assetType: "glb", requireLoaded: true },
+            }]);
+          });
+        } else {
+          charEntries.push([id, charSpec]);
+        }
+      }
+      for (const [id, charSpec] of charEntries) {
         const data = snap.characters[id];
         const res = evaluateCharacter(id, charSpec, data, spec);
         report.characters.push(res);
