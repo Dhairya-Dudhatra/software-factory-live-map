@@ -1,11 +1,11 @@
-import { ownerLinks, mergeOwnerFeed, isOwner } from "./owner.js?v=37c";
-import { escapeHtml as esc } from "./factory-inspector.js?v=37c";
-import { fetchFeed, feedSignature, formatLivePtClock, pacificDateKey, startPolling, updateLiveClock } from "./feed.js?v=37c";
-import { getCastFor } from "./office-cast.js?v=37c";
+import { ownerLinks, mergeOwnerFeed, isOwner } from "./owner.js?v=38";
+import { escapeHtml as esc } from "./factory-inspector.js?v=38";
+import { fetchFeed, feedSignature, formatLivePtClock, pacificDateKey, startPolling, updateLiveClock } from "./feed.js?v=38";
+import { getCastFor } from "./office-cast.js?v=38";
 import {
   PEOPLE, personFor, plainNode, plainHandoff, plainText, plainTask, plainWorkTitle,
   plainStatus, plainRoutine, builderStatus, FLOOR_HANDOFF_ORDER, FLOOR_EXTRA_HANDOFFS,
-} from "./floor-copy.js?v=37c";
+} from "./floor-copy.js?v=38";
 
 let OrbitalStudio3D;
 let createOfficeBanter;
@@ -15,11 +15,11 @@ let renderFactoryFlow;
 
 const isFloor = document.body.dataset.page === "floor";
 const [studio, data, inspector, flow, banterModule] = await Promise.all([
-  isFloor ? import("./studio3d.js?v=37c") : null,
-  import("./factory-flow-data.js?v=37c"),
-  import("./factory-inspector.js?v=37c"),
-  isFloor ? null : import("./factory-flow.js?v=37c"),
-  isFloor ? import("./office-banter.js?v=37c") : null,
+  isFloor ? import("./studio3d.js?v=38") : null,
+  import("./factory-flow-data.js?v=38"),
+  import("./factory-inspector.js?v=38"),
+  isFloor ? null : import("./factory-flow.js?v=38"),
+  isFloor ? import("./office-banter.js?v=38") : null,
 ]);
 if (studio) ({ OrbitalStudio3D } = studio);
 ({ strip, handoffById, nodeById } = data);
@@ -87,7 +87,8 @@ function renderTopPill(feed) {
   }
   const countEl = document.getElementById("countPill");
   if (countEl) {
-    countEl.textContent = isFloor
+    const flowPage = document.body.classList.contains("page-flow");
+    countEl.textContent = (isFloor || flowPage)
       ? `${s.core_bots} Team ${s.core_bots === 1 ? "Lead" : "Leads"} · ${s.total_cloud} ${s.total_cloud === 1 ? "Builder" : "Builders"}`
       : `${s.core_bots} Core · ${s.total_cloud} Cloud`;
   }
@@ -607,7 +608,7 @@ document.addEventListener("click", (ev) => {
   }
   overlay.hidden = false;
   document.querySelectorAll("a.nav-link").forEach((el) => el.classList.toggle("active", el === a));
-  import("./factory-flow.js?v=37c").then((m) => {
+  import("./factory-flow.js?v=38").then((m) => {
     renderFactoryFlow = m.renderFactoryFlow;
     if (currentFeed) renderFactoryFlow(currentFeed);
   });

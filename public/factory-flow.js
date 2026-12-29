@@ -1,227 +1,112 @@
-import { nodes, edges, nodeById } from "./factory-flow-data.js?v=34";
-import { escapeHtml as e, openHandoff, openFlowNode } from "./factory-inspector.js?v=34";
+import { escapeHtml as e } from "./factory-inspector.js?v=38";
+import { plainTask } from "./floor-copy.js?v=38";
 
-const W = 250;
-const H = 84;
-
-// Each canonical edge has its own route and label.
-const routes = {
-  "context_health": [
-    "M 355 100 L 575 100",
-    465,
-    100
-  ],
-  "verification_request": [
-    "M 825 76 C 900 50, 970 50, 1045 76",
-    935,
-    57
-  ],
-  "verification_result": [
-    "M 1045 101 L 825 101",
-    935,
-    101
-  ],
-  "context_review": [
-    "M 285 142 L 285 318",
-    285,
-    230
-  ],
-  "context_graph_sync": [
-    "M 335 142 C 375 205, 500 245, 575 326",
-    455,
-    235
-  ],
-  "intake_handoff": [
-    "M 650 142 L 650 318",
-    650,
-    178
-  ],
-  "demo_packet": [
-    "M 735 318 L 735 142",
-    735,
-    230
-  ],
-  "ac_verification_verdict": [
-    "M 810 142 C 810 200, 810 260, 810 318",
-    810,
-    282
-  ],
-  "requirement": [
-    "M 1170 318 C 1170 190, 960 126, 825 126",
-    1035,
-    177
-  ],
-  "daily_digest": [
-    "M 825 138 C 875 190, 940 340, 1045 340",
-    950,
-    290
-  ],
-  "prebuild_test_plan_request": [
-    "M 575 343 C 500 318, 430 318, 355 343",
-    465,
-    324
-  ],
-  "review_request": [
-    "M 575 368 L 355 368",
-    465,
-    368
-  ],
-  "review_result": [
-    "M 355 391 C 430 416, 500 416, 575 391",
-    465,
-    410
-  ],
-  "held_back_probes": [
-    "M 120 318 C 95 260, 225 260, 210 318",
-    162,
-    250
-  ],
-  "validator_pass": [
-    "M 120 402 C 95 460, 225 460, 210 402",
-    162,
-    470
-  ],
-  "spawn_reviewer": [
-    "M 270 402 L 270 578",
-    270,
-    500
-  ],
-  "candidate_findings": [
-    "M 340 578 L 340 402",
-    350,
-    550
-  ],
-  "direct_ticket": [
-    "M 1045 360 L 825 360",
-    935,
-    360
-  ],
-  "manual_merge": [
-    "M 1170 402 L 1170 578",
-    1170,
-    490
-  ],
-  "post_merge_check": [
-    "M 1045 605 C 940 605, 940 388, 825 388",
-    945,
-    490
-  ],
-  "build_brief": [
-    "M 600 402 L 600 578",
-    600,
-    440
-  ],
-  "build_complete": [
-    "M 705 578 L 705 402",
-    705,
-    490
-  ],
-  "scoped_fix": [
-    "M 805 402 L 805 578",
-    805,
-    540
-  ]
-};
+// v38: calm pipeline view. Chief of Staff -> Engineering Lead -> Builder -> PR Reviewer.
+const STEPS = [
+  { key: "plan", num: "1 · Plan", role: "Chief of Staff", person: "David Wallace", avatar: "david-wallace", botId: "2639a317", fallback: "Keeping things on track", does: "Sets priorities and routes work" },
+  { key: "dispatch", num: "2 · Dispatch", role: "Engineering Lead", person: "Michael Scott", avatar: "michael-scott", botId: "7f85b4f3", fallback: "Checking progress", does: "Breaks work into tasks and assigns Builders" },
+  { key: "build", num: "3 · Build", role: "Builder", person: "Dwight Schrute", avatar: "dwight-schrute", botId: null, fallback: "Standby", does: "Does the work and opens a pull request" },
+  { key: "review", num: "4 · Review", role: "PR Reviewer", person: "Creed Bratton", avatar: "creed-bratton", botId: "b108bc00", fallback: "Checking finished work", does: "Checks finished work and sends fixes back" },
+];
 
 let initialized = false;
 let latest = null;
+let selectedId = null;
 
-function tone(n) { return n.tone || "brass"; }
+function tasksOf(feed) {
+  return (feed && Array.isArray(feed.cloud_agents) ? feed.cloud_agents : []).map((a, i) => {
+    const review = a.status === "pr_open" || a.pr_status === "open";
+    const error = a.status === "error";
+    return {
+      id: String(a.id || i),
+      title: plainTask(a),
+      step: review ? 3 : 2,
+      state: error ? "Needs attention" : review ? "In review" : "Building",
+      warn: error,
+      updated: a.last_active_pt || "",
+      detail: a.working_on && a.working_on.detail ? String(a.working_on.detail) : "",
+    };
+  });
+}
+
+function botNow(feed, step) {
+  if (!step.botId) return null;
+  const b = feed && feed.bots && feed.bots.find((x) => x.id === step.botId);
+  return b && b.doing_now ? b.doing_now : null;
+}
+
+function shell() {
+  return '<div class="v38-flow">' +
+    '<div class="v38-head"><div class="v38-eyebrow">Work flow</div><h1>How work moves</h1>' +
+    '<p class="v38-sub">Each task goes from the Chief of Staff to the Engineering Lead, then to a Builder, then to the PR Reviewer.</p></div>' +
+    '<ol class="v38-pipe" aria-label="Work flow steps">' + STEPS.map((s, i) =>
+      '<li class="v38-stage" data-step="' + s.key + '">' +
+      '<div class="v38-num">' + s.num + '</div>' +
+      '<div class="v38-who"><img class="v38-av" src="./assets/avatars/' + s.avatar + '.png" alt="" width="40" height="40">' +
+      '<div><div class="v38-role">' + s.role + '</div><div class="v38-person">' + s.person + '</div></div></div>' +
+      '<div class="v38-now" data-now="' + s.key + '"></div>' +
+      '<div class="v38-count" data-count="' + s.key + '"></div>' +
+      (i < STEPS.length - 1 ? '<span class="v38-arrow" aria-hidden="true"></span>' : '') +
+      '</li>').join("") + '</ol>' +
+    '<div class="v38-cols"><section class="v38-card"><h2 data-tasks-title>Live tasks</h2><div data-tasks></div></section>' +
+    '<section class="v38-card" data-side></section></div></div>';
+}
 
 export function renderFactoryFlow(feed) {
   latest = feed || latest;
   const root = document.getElementById("graphRoot");
   if (!root) return;
-
-  if (!initialized) {
+  if (!initialized || !root.querySelector(".v38-flow")) {
     initialized = true;
-    const colors = { brass: "#a86f38", cyan: "#2c5282", green: "#1f8a5b", oak: "#8c5826", cream: "#334e68" };
-    const markers = Object.entries(colors).map(([k, c]) =>
-      '<marker id="flow-arrow-' + k + '" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 1 1 L 9 5 L 1 9" fill="none" stroke="' + c + '" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></marker>'
-    ).join("");
-
-    const edgeHtml = edges.map((ed) => {
-      const [d] = routes[ed.id];
-      const t = ed.id === "ac_verification_verdict" ? "brass" : tone(nodeById[ed.source]);
-      return '<g class="flow-edge tone-' + t + (ed.dashed ? ' dashed' : '') + '" data-flow-edge="' + ed.id + '" role="button" tabindex="0" aria-label="' +
-        e(nodeById[ed.source].label + " to " + nodeById[ed.target].label + ": " + ed.description) + '">' +
-        '<path class="flow-edge-hit" d="' + d + '"/><path class="flow-edge-line" d="' + d + '" marker-end="url(#flow-arrow-' + t + ')"/></g>';
-    }).join("");
-
-    const labels = edges.map((ed) => {
-      const [, x, y] = routes[ed.id];
-      const width = Math.ceil(ed.label.length * 5.65 + 16);
-      return '<g class="flow-label" data-flow-edge="' + ed.id + '" aria-hidden="true"><rect x="' + (x - width / 2) + '" y="' + (y - 11) +
-        '" width="' + width + '" height="22" rx="11"/><text x="' + x + '" y="' + (y + 3.7) + '" text-anchor="middle">' + e(ed.label) + '</text></g>';
-    }).join("");
-
-    const nodeHtml = nodes.map((n) =>
-      '<button type="button" class="flow-node tone-' + n.tone + '" data-flow-node="' + n.id + '" style="left:' +
-      ((n.x - W / 2) / 1400 * 100) + '%;top:' + ((n.y - H / 2) / 720 * 100) + '%;width:' + (W / 1400 * 100) + '%;height:' + (H / 720 * 100) + '%">' +
-      '<span class="flow-node-top"><span class="flow-node-dot"></span><span class="flow-node-title">' + e(n.label) + '</span></span>' +
-      '<span class="flow-node-bottom"><span class="flow-node-sub">' + e(n.sub) + '</span>' +
-      '<span class="flow-node-badge" data-flow-badge="' + n.id + '"></span></span></button>'
-    ).join("");
-
-    root.innerHTML =
-      '<div class="flow-heading"><div><div class="flow-eyebrow">Software Factory</div><h1>Software Factory Flow</h1></div>' +
-      '<div class="flow-legend"><span><i></i>Handoff</span><span><i class="dashed"></i>Context or optional</span><span class="flow-hint">Select a participant or connection to inspect</span></div></div>' +
-      '<div class="flow-panel"><div class="flow-scroll"><div class="flow-canvas"><svg viewBox="0 0 1400 720" aria-label="Software Factory Flow"><defs>' +
-      markers + '</defs>' + edgeHtml + labels + '</svg>' + nodeHtml + '</div></div></div>';
-
+    root.innerHTML = shell();
     root.addEventListener("click", (ev) => {
-      const n = ev.target.closest("[data-flow-node]");
-      if (n) { openFlowNode(n.dataset.flowNode); return; }
-      const ed = ev.target.closest("[data-flow-edge]");
-      if (ed) {
-        const edge = edges.find((x) => x.id === ed.dataset.flowEdge);
-        openHandoff(edge.handoff);
-      }
+      const t = ev.target.closest("[data-task]");
+      if (!t) return;
+      selectedId = t.dataset.task;
+      renderFactoryFlow(latest);
     });
-    root.addEventListener("keydown", (ev) => {
-      if (ev.key !== "Enter" && ev.key !== " ") return;
-      const ed = ev.target.closest("g[data-flow-edge]");
-      if (ed) {
-        ev.preventDefault();
-        openHandoff(ed.dataset.flowEdge);
-      }
-    });
+  }
+  const tasks = tasksOf(latest);
+  if (selectedId && !tasks.some((t) => t.id === selectedId)) selectedId = null;
+  if (!selectedId && tasks.length) selectedId = tasks[0].id;
+  const counts = [0, 0, tasks.filter((t) => t.step === 2).length, tasks.filter((t) => t.step === 3).length];
+  const units = ["waiting", "dispatched", "building", "in review"];
+  STEPS.forEach((s, i) => {
+    const now = root.querySelector('[data-now="' + s.key + '"]');
+    const cnt = root.querySelector('[data-count="' + s.key + '"]');
+    let text = botNow(latest, s);
+    if (s.key === "build") text = counts[2] ? counts[2] + (counts[2] === 1 ? " Builder working" : " Builders working") : "Standby";
+    now.textContent = text || s.fallback;
+    cnt.textContent = counts[i] + " " + units[i];
+    root.querySelector('.v38-stage[data-step="' + s.key + '"]').classList.toggle("has-work", counts[i] > 0);
+  });
 
-    const highlight = (nodeId, edgeId) => {
-      const active = new Set();
-      if (edgeId) active.add(edgeId);
-      if (nodeId) edges.filter((ed) => ed.source === nodeId || ed.target === nodeId).forEach((ed) => active.add(ed.id));
-      root.querySelectorAll("[data-flow-edge]").forEach((el) => el.classList.toggle("highlight", active.has(el.dataset.flowEdge)));
-      root.querySelectorAll("[data-flow-node]").forEach((el) => el.classList.toggle("selected", el.dataset.flowNode === nodeId));
-    };
-    let selection = null;
-    const restore = () => {
-      if (!selection) highlight(null, null);
-      else if (selection.kind === "node" && !selection.handoff) highlight(selection.id, null);
-      else highlight(null, selection.handoff);
-    };
-    root.addEventListener("pointerover", (ev) => {
-      const n = ev.target.closest("[data-flow-node]");
-      const ed = ev.target.closest("[data-flow-edge]");
-      if (n) highlight(n.dataset.flowNode, null);
-      else if (ed) highlight(null, ed.dataset.flowEdge);
-      else restore();
-    });
-    root.addEventListener("pointerleave", restore);
-    document.addEventListener("factory:selection", (ev) => { selection = ev.detail; restore(); });
+  const title = root.querySelector("[data-tasks-title]");
+  const list = root.querySelector("[data-tasks]");
+  title.textContent = tasks.length ? "Live tasks · " + tasks.length : "Live tasks";
+  if (!tasks.length) {
+    list.innerHTML = '<div class="v38-idle"><div class="v38-idle-ic" aria-hidden="true">✓</div><div><b>No active tasks right now</b>' +
+      '<p>When a task starts, it appears here at its current step, and you can select it to see where it is.</p></div></div>';
+  } else {
+    list.innerHTML = tasks.map((t) =>
+      '<button type="button" class="v38-task' + (t.id === selectedId ? " sel" : "") + '" data-task="' + e(t.id) + '" aria-pressed="' + (t.id === selectedId) + '">' +
+      '<span class="v38-task-title">' + e(STEPS[t.step].role + " · " + t.title) + '</span>' +
+      '<span class="v38-chip' + (t.warn ? " warn" : "") + '">' + e(t.state) + '</span></button>').join("");
   }
 
-  for (const n of nodes) {
-    const badge = root.querySelector('[data-flow-badge="' + n.id + '"]');
-    if (!badge) continue;
-    let text = "";
-    if (["COS", "EL", "PRR"].includes(n.id)) {
-      const b = latest?.bots?.find((x) => x.id === n.botId);
-      text = b ? b.doing_now : "";
-    } else if (n.id === "BCA") {
-      text = latest ? (latest.cloud_agents || []).length + " active" : "—";
-    }
-    badge.textContent = text;
-    badge.hidden = !text;
+  const side = root.querySelector("[data-side]");
+  const sel = tasks.find((t) => t.id === selectedId);
+  if (!sel) {
+    side.innerHTML = '<h2>What each step does</h2>' + STEPS.map((s) =>
+      '<div class="v38-kv"><span>' + s.role + '</span><span>' + s.does + '</span></div>').join("");
+  } else {
+    const cur = STEPS[sel.step];
+    side.innerHTML = '<h2>Task detail</h2><div class="v38-detail-title">' + e(sel.title) + '</div>' +
+      '<div class="v38-steps" aria-hidden="true">' + STEPS.map((_, i) => '<i class="' + (i <= sel.step ? "on" : "") + '"></i>').join("") + '</div>' +
+      '<div class="v38-kv"><span>Status</span><span>' + e(sel.state) + '</span></div>' +
+      '<div class="v38-kv"><span>Current step</span><span>' + e(cur.num.replace(/^\d · /, "") + " · " + cur.person + " · " + cur.role) + '</span></div>' +
+      '<div class="v38-kv"><span>Assigned by</span><span>Michael Scott · Engineering Lead</span></div>' +
+      '<div class="v38-kv"><span>Next</span><span>' + (sel.step === 2 ? "Creed Bratton · PR Reviewer" : "Engineering Lead checks the review") + '</span></div>' +
+      (sel.updated ? '<div class="v38-kv"><span>Last update</span><span>' + e(sel.updated) + '</span></div>' : "");
   }
 }

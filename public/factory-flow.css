@@ -236,3 +236,56 @@ button:focus-visible { outline:2px solid var(--brass); outline-offset:3px; }
 .flow-label.highlight text {
   fill: #1e242b;
 }
+
+/* v38: calm pipeline Flow tab */
+#flowOverlay { display: flex; flex-direction: column; }
+#flowOverlay[hidden] { display: none; }
+#flowOverlay #graphRoot { flex: 1 1 auto; min-height: 0; overflow: auto; }
+.v38-flow { max-width: 1120px; margin: 0 auto; width: 100%; padding: 8px 4px 32px; color: #1e293b; font-family: var(--font-sans, system-ui, sans-serif); }
+.v38-eyebrow { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: #0f766e; font-weight: 600; }
+.v38-head h1 { font-size: 28px; margin: 6px 0 4px; font-weight: 600; letter-spacing: -.03em; }
+.v38-sub { color: #64748b; font-size: 14px; margin: 0 0 20px; line-height: 1.45; }
+.v38-pipe { list-style: none; margin: 0; padding: 18px 8px; display: grid; grid-template-columns: repeat(4, 1fr); background: #fff; border: 1px solid #e6e1d6; border-radius: 20px; }
+.v38-stage { position: relative; padding: 4px 18px; min-width: 0; }
+.v38-arrow { position: absolute; right: -14px; top: 30px; width: 28px; height: 2px; background: #99d5cf; }
+.v38-arrow::after { content: ""; position: absolute; right: -1px; top: -4px; border: 5px solid transparent; border-left-color: #0d9488; }
+.v38-num { font-size: 11px; color: #0f766e; font-weight: 600; letter-spacing: .08em; }
+.v38-who { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+.v38-av { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; background: #e6f4f2; box-shadow: 0 0 0 1px #cfe7e4; }
+.v38-role { font-weight: 600; font-size: 15px; }
+.v38-person { font-size: 12px; color: #64748b; }
+.v38-now { margin-top: 12px; font-size: 12.5px; color: #334155; background: #f6faf9; border-radius: 10px; padding: 8px 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.v38-count { margin-top: 8px; font-size: 12px; color: #64748b; }
+.v38-stage.has-work .v38-count { color: #0f766e; font-weight: 600; }
+.v38-cols { display: grid; grid-template-columns: 1.4fr 1fr; gap: 16px; margin-top: 16px; }
+.v38-card { background: #fff; border: 1px solid #e6e1d6; border-radius: 18px; padding: 18px 20px; min-width: 0; }
+.v38-card h2 { font-size: 14px; margin: 0 0 12px; font-weight: 600; }
+.v38-idle { display: flex; gap: 14px; align-items: flex-start; padding: 6px 0; }
+.v38-idle-ic { flex: none; width: 36px; height: 36px; border-radius: 50%; background: #e6f4f2; display: grid; place-items: center; color: #0f766e; }
+.v38-idle p { margin: 4px 0 0; color: #64748b; font-size: 13px; line-height: 1.5; }
+.v38-task { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; text-align: left; border: 1px solid #e6e1d6; border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; font: inherit; font-size: 13px; background: #fff; color: #1e293b; cursor: pointer; }
+.v38-task:hover { border-color: #99d5cf; }
+.v38-task.sel { border-color: #0d9488; box-shadow: 0 0 0 3px rgba(13,148,136,.12); }
+.v38-task-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.v38-chip { flex: none; font-size: 11px; padding: 3px 8px; border-radius: 999px; background: #e6f4f2; color: #0f766e; }
+.v38-chip.warn { background: #fef3e2; color: #9a5b12; }
+.v38-detail-title { font-weight: 600; font-size: 15px; }
+.v38-steps { display: flex; gap: 6px; margin: 12px 0; }
+.v38-steps i { flex: 1; height: 4px; border-radius: 4px; background: #e2e8f0; }
+.v38-steps i.on { background: #0d9488; }
+.v38-kv { display: flex; justify-content: space-between; gap: 12px; font-size: 12.5px; padding: 7px 0; border-top: 1px solid #f1ede4; color: #475569; }
+.v38-kv span:last-child { text-align: right; color: #1e293b; }
+@media (max-width: 860px) {
+  .v38-pipe { grid-template-columns: 1fr; gap: 4px; padding: 10px 6px; }
+  .v38-stage { padding: 10px 14px 14px; }
+  .v38-arrow { right: auto; left: 32px; top: auto; bottom: -8px; width: 2px; height: 16px; }
+  .v38-arrow::after { right: -4px; top: auto; bottom: -2px; border: 5px solid transparent; border-top-color: #0d9488; border-left-color: transparent; }
+  .v38-cols { grid-template-columns: 1fr; }
+  .v38-head h1 { font-size: 24px; }
+}
+@media (max-width: 720px) {
+  body.page-flow .top-overlay { flex-wrap: nowrap; gap: 8px; }
+  body.page-flow .brand-word { white-space: nowrap; font-size: 13px; }
+  body.page-flow #countPill, body.page-flow #timePill, body.page-flow .pill-glass .meta-divider { display: none; }
+  body.page-flow .nav-link { padding: 6px 9px; font-size: 11.5px; }
+}

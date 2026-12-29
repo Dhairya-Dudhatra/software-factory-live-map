@@ -1,17 +1,17 @@
-import { handoffsBetween, handoffById } from "./factory-flow-data.js?v=37c";
-import { escapeHtml } from "./factory-inspector.js?v=37c";
-import { OFFICE_CAST } from "./office-cast.js?v=37c";
-import { personFor, plainStatus, plainHandoff, plainNode, plainTask, builderStatus } from "./floor-copy.js?v=37c";
+import { handoffsBetween, handoffById } from "./factory-flow-data.js?v=38";
+import { escapeHtml } from "./factory-inspector.js?v=38";
+import { OFFICE_CAST } from "./office-cast.js?v=38";
+import { personFor, plainStatus, plainHandoff, plainNode, plainTask, builderStatus } from "./floor-copy.js?v=38";
 import * as THREE from "https://esm.sh/three@0.170.0";
 import { OrbitControls } from "https://esm.sh/three@0.170.0/examples/jsm/controls/OrbitControls.js";
-import { installCameraNavigation } from "./camera-navigation.js?v=37c";
-import { buildNewYorkHQ, createChartTexture } from "./new-york-hq.js?v=37c";
-import { IdleDwightController } from "./idle-dwight.js?v=37c";
-import { buildBlueprintScranton } from "./blueprint-scranton.js?v=37c";
-import { installVerifyHook } from "./verify-hook.js?v=37c";
-import { installWalkMode } from "./walk-mode.js?v=37c";
-import { WorkFlow3D } from "./work-flow-3d.js?v=37c";
-import { AmbientCoworkers } from "./ambient-coworkers.js?v=37c";
+import { installCameraNavigation } from "./camera-navigation.js?v=38";
+import { buildNewYorkHQ, createChartTexture } from "./new-york-hq.js?v=38";
+import { IdleDwightController } from "./idle-dwight.js?v=38";
+import { buildBlueprintScranton } from "./blueprint-scranton.js?v=38";
+import { installVerifyHook } from "./verify-hook.js?v=38";
+import { installWalkMode } from "./walk-mode.js?v=38";
+import { WorkFlow3D } from "./work-flow-3d.js?v=38";
+import { AmbientCoworkers } from "./ambient-coworkers.js?v=38";
 import { GLTFLoader } from "https://esm.sh/three@0.170.0/examples/jsm/loaders/GLTFLoader.js";
 
 /* ============================================================================
