@@ -7,7 +7,7 @@ import { OrbitControls } from "https://esm.sh/three@0.170.0/examples/jsm/control
 import { installCameraNavigation } from "./camera-navigation.js?v=perf1";
 import { buildNewYorkHQ, createChartTexture } from "./new-york-hq.js?v=39";
 import { IdleDwightController } from "./idle-dwight.js?v=39";
-import { buildBlueprintScranton } from "./blueprint-scranton.js?v=44";
+import { buildBlueprintScranton } from "./blueprint-scranton.js?v=45";
 import { installWalkMode } from "./walk-mode.js?v=perf1b";
 import { WorkFlow3D } from "./work-flow-3d.js?v=perf4";
 import { AmbientCoworkers } from "./ambient-coworkers.js?v=39";

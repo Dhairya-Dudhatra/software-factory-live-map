@@ -228,6 +228,88 @@ const M = {
   screen: new THREE.MeshStandardMaterial({ color: 0x1b3a5c, emissive: 0x2d6aa8, emissiveIntensity: 0.55, roughness: 0.3 }),
 };
 
+
+// v45: period office equipment. Repeated surface details share a small set of textures.
+const equipmentTex = canvasTexture(1024, 512, (c) => {
+  // Top-left: a paper-company spreadsheet.
+  c.fillStyle = "#edf1e8"; c.fillRect(0, 0, 512, 256);
+  c.fillStyle = "#315f73"; c.fillRect(0, 0, 512, 34);
+  c.fillStyle = "#f5f2e6"; c.font = "bold 19px sans-serif"; c.fillText("DUNDER MIFFLIN  |  Paper orders", 12, 24);
+  c.fillStyle = "#d4dcd2"; c.fillRect(0, 34, 512, 27);
+  c.fillStyle = "#43534d"; c.font = "bold 14px sans-serif";
+  ["Item", "Qty", "Size", "Price"].forEach((t,i)=>c.fillText(t,[12,225,315,425][i],53));
+  const rows = [["Copy paper","120","Letter","4.50"],["Card stock","45","Legal","6.25"],["Envelopes","200","No. 10","3.80"],["Recycled","80","Letter","5.10"],["Notebooks","60","A5","2.75"],["Labels","30","Letter","7.20"]];
+  rows.forEach((r,j)=>{
+    const y=61+j*27;
+    c.fillStyle=j===2?"#d5e4df":j%2?"#e4e9df":"#f4f3e9";c.fillRect(0,y,512,27);
+    c.fillStyle="#59645e";c.font="15px sans-serif";
+    r.forEach((t,i)=>c.fillText(t,[12,225,315,425][i],y+19));
+  });
+  c.fillStyle="#c0cbbf";
+  for(const x of [210,300,410])c.fillRect(x,34,1,189);
+  c.fillStyle="#d4dcd2";c.fillRect(0,223,512,33);
+  c.fillStyle="#315f73";c.fillRect(0,223,130,33);
+
+  // Top-right: keyboard, with the space bar nearest the sitter.
+  c.fillStyle="#b9ae96";c.fillRect(512,0,512,256);
+  for(let row=0;row<5;row++){
+    const y=12+row*36;
+    const n=15, gap=6, kw=(488-gap*(n-1))/n;
+    for(let col=0;col<n;col++){
+      const x=524+col*(kw+gap);
+      c.fillStyle=(col===0||col===14||row===0)?"#8e8879":"#e7dfcc";
+      c.fillRect(x,y,kw,29);
+      c.fillStyle="#a69d88";c.fillRect(x,y+26,kw,3);
+    }
+  }
+  c.fillStyle="#8e8879";c.fillRect(524,192,88,48);c.fillRect(924,192,88,48);
+  c.fillStyle="#e7dfcc";c.fillRect(620,192,296,48);
+
+  // Bottom-left: letterhead and printed document.
+  c.fillStyle="#f5f1e5";c.fillRect(0,256,512,256);
+  c.save();c.translate(36,256);c.scale(2.5,1);c.fillStyle="#315c49";c.font="bold 25px Georgia, serif";c.fillText("DUNDER MIFFLIN",0,35,176);c.restore();
+  c.fillStyle="#315c49";c.fillRect(28,302,456,3);
+  for(let i=0;i<9;i++){
+    c.fillStyle=i===0?"#77796e":"#aaa99d";
+    c.fillRect(28,322+i*19,i%3===2?320:452,i===0?6:4);
+  }
+
+  // Bottom-right: telephone display and keypad.
+  c.fillStyle="#383b3d";c.fillRect(512,256,512,256);
+  c.fillStyle="#a7b8a1";c.fillRect(690,276,250,80);
+  c.fillStyle="#46594c";c.fillRect(710,296,150,9);c.fillRect(710,320,200,7);
+  for(let row=0;row<3;row++)for(let col=0;col<4;col++){
+    c.fillStyle=col===0?"#b5ad99":"#d1c9b7";
+    c.fillRect(560+col*108,376+row*42,82,28);
+  }
+});
+equipmentTex.wrapS=equipmentTex.wrapT=THREE.ClampToEdgeWrapping;
+M.paperEquipment=new THREE.MeshStandardMaterial({map:equipmentTex,roughness:.68});
+M.officeScreen=new THREE.MeshStandardMaterial({
+  map:equipmentTex,emissive:0xffffff,emissiveMap:equipmentTex,emissiveIntensity:.42,roughness:.32
+});
+M.beige=std(0xd8ceb8,.62);
+M.beigeDark=std(0xb9ae98,.7);
+M.coffee=std(0x3c281c,.7);
+M.led=M.plant;
+
+function equipmentFace(parent,w,h,x,y,z,region,mat=M.paperEquipment,flat=false) {
+  const geo=new THREE.PlaneGeometry(w,h);
+  const uv=geo.attributes.uv;
+  const col=region%2,row=Math.floor(region/2);
+  for(let i=0;i<uv.count;i++){
+    uv.setXY(i,
+      (col+.004+uv.getX(i)*.992)/2,
+      1-(row+.004+(1-uv.getY(i))*.992)/2);
+  }
+  const o=new THREE.Mesh(geo,mat);
+  o.position.set(x,y,z);
+  if(flat)o.rotation.x=-Math.PI/2;
+  o.receiveShadow=true;
+  parent.add(o);
+  return o;
+}
+
 // ---------------------------------------------------------------- helpers
 function box(w, h, d, mat, x, y, z, parent = root, shadow = true) {
   const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
@@ -384,31 +466,90 @@ function monitor(parent, x, y, z, ry = 0, w = 0.5) {
   g.updateMatrixWorld(true);
   // Defer world-space position extraction until end or compute from parent
   g.userData._isVerifyMonitor = true;
-  box(0.22, 0.015, 0.16, M.charcoal, 0, 0.008, 0, g);
-  box(0.04, 0.2, 0.04, M.charcoal, 0, 0.1, -0.02, g);
-  box(w, 0.31, 0.025, M.black, 0, 0.36, 0, g);
-  const scr = box(w - 0.03, 0.28, 0.005, M.screen, 0, 0.36, 0.015, g, false);
+  // Compact CRT: retain the verified center and face direction.
+  cyl(w*.28,w*.31,.025,M.charcoal,0,.0125,-.035,g,20);
+  cyl(.10,.12,.075,M.beigeDark,0,.06,-.035,g,16);
+  box(w,.355,.065,M.beige,0,.265,-.007,g);
+  // One continuous tapered tube housing behind the front bezel.
+  const f=[
+    [-w*.47,.105,-.039],[w*.47,.105,-.039],[w*.47,.430,-.039],[-w*.47,.430,-.039]
+  ];
+  const r=[
+    [-w*.28,.145,-.19],[w*.28,.145,-.19],[w*.28,.375,-.19],[-w*.28,.375,-.19]
+  ];
+  const faces=[
+    [f[1],r[1],r[2],f[2]],
+    [f[3],r[3],r[0],f[0]],
+    [f[2],r[2],r[3],f[3]],
+    [f[0],r[0],r[1],f[1]],
+    [r[1],r[0],r[3],r[2]],
+    [f[0],f[1],f[2],f[3]]
+  ];
+  const positions=[],uvs=[];
+  for(const face of faces)for(const i of [0,1,2,0,2,3]){
+    positions.push(...face[i]);
+    uvs.push(...[[0,0],[1,0],[1,1],[0,1]][i]);
+  }
+  const rear=new THREE.BufferGeometry();
+  rear.setAttribute("position",new THREE.Float32BufferAttribute(positions,3));
+  rear.setAttribute("uv",new THREE.Float32BufferAttribute(uvs,2));
+  rear.computeVertexNormals();
+  const rearMesh=new THREE.Mesh(rear,M.beigeDark);
+  rearMesh.castShadow=true;rearMesh.receiveShadow=true;
+  g.add(rearMesh);
+  box(w-.035,.285,.008,M.charcoal,0,.276,.028,g,false);
+  equipmentFace(g,w-.056,.263,0,.276,.033,0,M.officeScreen);
+  box(.055,.009,.004,M.beigeDark,-w*.08,.111,.028,g,false);
+  box(.012,.009,.004,M.led,w/2-.035,.111,.028,g,false);
+  for(let i=0;i<5;i++){
+    const vent=box(w*.065,.004,.075,M.charcoal,(i-2)*w*.115,.407,-.108,g,false);
+    vent.rotation.x=-Math.atan(.055/.151);
+  }
   return g;
 }
 function keyboard(parent, x, y, z, ry = 0) {
   const g = grp(x, y, z, ry, parent);
-  box(0.4, 0.018, 0.14, M.charcoal, 0, 0.009, 0, g);
+  box(.40,.018,.14,M.beigeDark,0,.009,0,g);
+  equipmentFace(g,.386,.128,0,.0185,0,1,M.paperEquipment,true);
   return g;
+}
+function mouse(parent,x,y,z) {
+  box(.105,.005,.13,M.charcoal,x,y+.0025,z,parent,false);
+  const m=new THREE.Mesh(new THREE.SphereGeometry(1,12,8),M.beige);
+  m.scale.set(.027,.018,.041);m.position.set(x,y+.021,z);
+  m.castShadow=true;m.receiveShadow=true;parent.add(m);
+  box(.003,.003,.032,M.charcoal,x,y+.038,z-.018,parent,false);
 }
 function phone(parent, x, y, z, ry = 0) {
   const g = grp(x, y, z, ry, parent);
-  box(0.2, 0.06, 0.17, M.charcoal, 0, 0.03, 0, g);
-  box(0.05, 0.035, 0.18, M.black, -0.1, 0.075, 0, g);
+  box(.25,.035,.19,M.black,0,.0175,0,g);
+  box(.25,.035,.185,M.charcoal,0,.046,0,g);
+  equipmentFace(g,.155,.16,.035,.064,0,3,M.paperEquipment,true);
+  // Handset sits along the left side of the base, with earpiece and mouthpiece.
+  box(.038,.032,.17,M.black,-.091,.089,0,g);
+  box(.058,.043,.052,M.black,-.091,.087,-.069,g);
+  box(.058,.043,.052,M.black,-.091,.087,.069,g);
   return g;
 }
 function papers(parent, x, y, z, ry = 0) {
-  const p = box(0.24, 0.02, 0.31, M.white, x, y + 0.01, z, parent, false);
-  p.rotation.y = ry;
+  const g=grp(x,y,z,ry,parent);
+  box(.25,.008,.31,M.beigeDark,.006,.004,.005,g,false);
+  box(.24,.012,.30,M.white,0,.014,0,g,false);
+  equipmentFace(g,.232,.292,0,.0205,0,2,M.paperEquipment,true);
 }
-function mug(parent, x, y, z, mat = M.white) { cyl(0.04, 0.035, 0.09, mat, x, y + 0.045, z, parent, 14); }
+function mug(parent, x, y, z, mat = M.white) {
+  cyl(.04,.035,.09,mat,x,y+.045,z,parent,14);
+  cyl(.033,.033,.003,M.coffee,x,y+.091,z,parent,14);
+  const handle=new THREE.Mesh(new THREE.TorusGeometry(.025,.008,6,12),mat);
+  handle.position.set(x+.047,y+.047,z);
+  handle.castShadow=true;handle.receiveShadow=true;parent.add(handle);
+}
 function tray(parent, x, y, z) {
-  box(0.26, 0.03, 0.34, M.charcoal, x, y + 0.015, z, parent);
-  box(0.24, 0.03, 0.32, M.white, x, y + 0.045, z, parent, false);
+  box(.26,.012,.34,M.charcoal,x,y+.006,z,parent,false);
+  for(const side of [-1,1])box(.012,.055,.34,M.charcoal,x+side*.124,y+.032,z,parent,false);
+  box(.26,.065,.012,M.charcoal,x,y+.035,z-.164,parent,false);
+  box(.235,.025,.30,M.white,x,y+.025,z+.005,parent,false);
+  equipmentFace(parent, .22,.28,x,y+.038,z+.005,2,M.paperEquipment,true);
 }
 function plant(x, z, s = 1) {
   cyl(0.2 * s, 0.16 * s, 0.34 * s, M.pot, x, 0.17 * s, z);
@@ -441,6 +582,7 @@ function desk(x, z, ry, w = 1.5, d = 0.8, opts = {}) {
     // monitor toward the far side from sitter, screen faces +Z (the sitter)
     monitor(g, opts.monX ?? -0.05, 0.76, -d / 2 + 0.2, 0);
     keyboard(g, opts.monX ?? -0.05, 0.76, 0.08);
+    mouse(g, (opts.monX ?? -0.05) + .28, .76, .09);
   }
   if (opts.phone === true) phone(g, -w / 2 + 0.2, 0.76, -0.05);
   if (opts.papers === true) papers(g, w / 2 - 0.42, 0.76, 0.12, 0.1);
@@ -486,7 +628,7 @@ box(0.45, 0.68, 0.78, M.cherry, -2.5, 0.35, -4.98);
 // v37c: Michael faces (+0.969, +0.248); put his monitor and keyboard directly in front of him.
 monitor(root, -2.583, 0.78, -5.336, -1.821, 0.46);
 keyboard(root, -2.851, 0.78, -5.405, -1.821);
-phone(root, -2.6, 0.78, -5.08);
+phone(root, -2.6, 0.78, -5.08, -1.821);
 // World's Best Boss mug
 const wbbTex = textTex(128, 64, (c) => { c.fillStyle = "#111"; c.fillRect(0, 0, 128, 64); c.fillStyle = "#fff"; c.font = "bold 17px sans-serif"; c.textAlign = "center"; c.fillText("WORLD'S", 64, 27); c.fillText("BEST BOSS", 64, 50); });
 const wbb = cyl(0.045, 0.04, 0.1, new THREE.MeshStandardMaterial({ map: wbbTex, roughness: 0.4 }), -2.95, 0.83, -4.75, root, 16);
@@ -495,7 +637,19 @@ chair(-3.75, -4.32, Math.PI, M.fabric); // guest chairs
 chair(-2.8, -4.32, Math.PI, M.fabric);
 // credenza on side wall
 box(0.5, 0.72, 1.5, M.cherry, -4.45, 0.36, -5.0);
-box(0.3, 0.25, 0.4, M.white, -4.45, 0.85, -5.3);
+// Compact desktop printer replaces the plain block on Michael's credenza.
+const credenzaPrinter=grp(-4.45,.72,-5.3,Math.PI/2);
+box(.40,.17,.32,M.beigeDark,0,.085,0,credenzaPrinter);
+box(.41,.035,.33,M.beige,0,.187,0,credenzaPrinter);
+box(.29,.035,.008,M.charcoal,0,.105,.164,credenzaPrinter,false);
+box(.25,.008,.12,M.white,0,.09,.20,credenzaPrinter,false);
+box(.27,.012,.20,M.white,0,.211,-.035,credenzaPrinter,false);
+box(.012,.012,.006,M.led,.16,.14,.164,credenzaPrinter,false);
+const credenzaFiles=grp(-4.45,.72,-4.63);
+for(let i=0;i<3;i++){
+  box(.30,.065,.20,[M.beige,M.white,M.beige][i],0,.033+i*.068,0,credenzaFiles);
+  box(.012,.035,.12,M.beigeDark,.153,.033+i*.068,0,credenzaFiles,false);
+}
 // Dundie award shelf hint
 box(0.5, 0.04, 0.9, M.oakDark, -2.0, 1.5, -6.0);
 
@@ -563,8 +717,8 @@ for (const s of [-1, 1]) {
 const PAM = { x: -5.78, z: RC.z };
 // monitor directly in front of Pam, screen facing her (-X)
 monitor(root, -4.98, 0.72, RC.z + 0.02, -Math.PI / 2, 0.46);
-keyboard(root, -5.32, 0.72, RC.z + 0.02, Math.PI / 2);
-phone(root, -5.25, 0.72, RC.z - 0.42, Math.PI / 2);
+keyboard(root, -5.32, 0.72, RC.z + 0.02, -Math.PI / 2);
+phone(root, -5.25, 0.72, RC.z - 0.42, -Math.PI / 2);
 papers(root, -5.3, 0.72, RC.z + 0.38, 0.2);
 // candy dish on the raised counter
 cyl(0.13, 0.08, 0.1, new THREE.MeshStandardMaterial({ color: 0xdff1f7, transparent: true, opacity: 0.55, roughness: 0.1 }), RC.x + 1.12, 1.12, RC.z + 0.35, root, 20);
@@ -592,10 +746,30 @@ box(0.05, 1.05, 1.95, M.oakDark, -hW + 0.03, 1.62, -1.55);
 plane(1.85, 0.95, plaqueTex, -hW + 0.065, 1.62, -1.55, Math.PI / 2);
 
 // copier between reception and accounting
-const copier = grp(-6.25, 0, 0.95);
-box(0.75, 0.95, 0.7, M.gray, 0, 0.475, 0, copier);
-box(0.7, 0.12, 0.62, M.white, 0, 1.01, 0, copier);
-box(0.4, 0.05, 0.3, M.charcoal, 0.05, 1.09, 0, copier);
+// Multifunction office copier; local +Z faces the bullpen.
+const copier = grp(-6.25, 0, 0.95, Math.PI / 2);
+box(.64,.08,.68,M.charcoal,0,.04,0,copier);
+box(.68,.62,.73,M.beige,0,.39,0,copier);
+for(let i=0;i<3;i++){
+  const y=.18+i*.19;
+  box(.62,.17,.018,M.beigeDark,0,y,.373,copier,false);
+  box(.22,.025,.025,M.charcoal,0,y+.035,.39,copier,false);
+  box(.07,.028,.006,M.white,-.22,y+.005,.385,copier,false);
+}
+box(.64,.08,.70,M.charcoal,0,.75,0,copier);
+box(.40,.012,.32,M.white,0,.797,.12,copier,false);
+for(const side of [-1,1])box(.10,.25,.70,M.beigeDark,side*.28,.86,0,copier);
+box(.46,.25,.20,M.charcoal,0,.86,-.25,copier);
+box(.70,.13,.75,M.beige,0,1.035,0,copier);
+box(.60,.07,.57,M.beigeDark,0,1.135,-.055,copier);
+box(.48,.025,.35,M.charcoal,0,1.182,-.06,copier,false);
+const feeder=box(.40,.012,.29,M.white,0,1.207,-.075,copier,false);
+feeder.rotation.x=-.08;
+box(.30,.045,.16,M.charcoal,.17,1.115,.315,copier);
+
+box(.12,.008,.08,M.led,.11,1.141,.315,copier,false);
+for(let i=0;i<3;i++)box(.023,.009,.035,M.white,.21+i*.032,1.141,.315,copier,false);
+box(.50,.025,.05,M.beigeDark,0,.035,.36,copier,false);
 
 // ---------------------------------------------------------------- sales clumps
 // Jim & Dwight clump — clear 1.40m aisle in front of Michael's/Conference glass wall (z = -3.75)
@@ -662,7 +836,12 @@ chair(3.26, 4.35, -Math.PI / 2, M.fabricBlue);             // Partner (Devin) ch
 // ---------------------------------------------------------------- kitchen & restrooms
 // v37b: subtle low-profile Kitchen & Break Room floor zone along east wall (no empty void, no tall clutter)
 // v37c: low-profile kitchenette — warm floor patch close to carpet tone, short counter with sink, under-counter fridge, bistro table.
-const kitchenTileMat = std(0x8f99a3, 0.95, 0.0);
+const kitchenTileMat = std(0xffffff, 0.9, {map:canvasTexture(256,256,(c,w,h)=>{
+  c.fillStyle="#aaa69b";c.fillRect(0,0,w,h);
+  c.fillStyle="#c5c0b2";c.fillRect(3,3,w-6,h-6);
+},8,20)});
+// Keep the kitchen floor subdued and close to the surrounding carpet.
+kitchenTileMat.color.set(0xb5b7b4);
 const kitchenFloor = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 5.2), kitchenTileMat);
 kitchenFloor.rotation.x = -Math.PI / 2;
 kitchenFloor.position.set(5.7, 0.006, 0.9);
@@ -672,10 +851,31 @@ root.add(kitchenFloor);
 box(0.58, 0.86, 2.2, M.oakLight, 6.56, 0.43, -0.6);
 box(0.62, 0.04, 2.26, M.counter, 6.55, 0.88, -0.6);
 // Sink basin + faucet
-box(0.40, 0.012, 0.46, M.metal, 6.52, 0.905, -0.25);
-cyl(0.014, 0.014, 0.20, M.metal, 6.76, 1.0, -0.25, root, 10);
-// Coffee maker
-box(0.22, 0.26, 0.22, M.charcoal, 6.54, 1.03, -1.35);
+box(.42,.014,.48,M.metal,6.52,.907,-.25);
+box(.34,.006,.39,M.charcoal,6.52,.916,-.25,root,false);
+box(.30,.005,.35,M.gray,6.52,.920,-.25,root,false);
+cyl(.025,.025,.004,M.charcoal,6.52,.924,-.25,root,12);
+cyl(.032,.032,.018,M.metal,6.76,.909,-.25,root,12);
+cyl(.014,.014,.20,M.metal,6.76,1.009,-.25,root,10);
+box(.19,.026,.026,M.metal,6.675,1.105,-.25);
+cyl(.014,.014,.06,M.metal,6.59,1.078,-.25,root,10);
+box(.035,.025,.10,M.metal,6.76,.94,-.12,root,false);
+
+// Coffee maker and glass-like carafe on the existing counter.
+const coffeeMaker=grp(6.54,.90,-1.35,-Math.PI/2);
+box(.23,.025,.23,M.charcoal,0,.0125,0,coffeeMaker);
+box(.23,.29,.065,M.charcoal,0,.17,-.082,coffeeMaker);
+box(.23,.055,.23,M.black,0,.29,0,coffeeMaker);
+cyl(.065,.072,.15,M.coffee,0,.102,.025,coffeeMaker,16);
+cyl(.066,.066,.018,M.black,0,.184,.025,coffeeMaker,16);
+cyl(.058,.058,.055,M.gray,0,.23,.025,coffeeMaker,12);
+box(.025,.09,.035,M.black,.087,.11,.025,coffeeMaker);
+box(.018,.012,.008,M.led,.075,.285,.117,coffeeMaker,false);
+mug(root,6.36,.90,-1.13);
+mug(root,6.40,.90,-.98,M.red);
+
+// A single neat stack of plates at the other end of the counter.
+for(let i=0;i<3;i++)cyl(.115,.10,.012,M.white,6.56,.908+i*.014,.32,root,20);
 // Cabinet doors and handles on the existing kitchen counter.
 for (let k = 0; k < 4; k++) {
   const z = -1.425 + k * .55;
@@ -684,7 +884,11 @@ for (let k = 0; k < 4; k++) {
 }
 // Under-counter height fridge beside the counter (low, 0.9m)
 box(0.58, 0.90, 0.62, M.white, 6.56, 0.45, 0.86);
-box(0.02, 0.30, 0.03, M.metal, 6.26, 0.62, 0.70, root, false);
+box(.018,.035,.58,M.charcoal,6.265,.035,.86,root,false);
+box(.022,.012,.60,M.gray,6.262,.64,.86,root,false);
+box(.035,.17,.025,M.metal,6.245,.76,.62,root,false);
+box(.035,.32,.025,M.metal,6.245,.43,.62,root,false);
+
 // Bistro table + 2 muted chairs
 cyl(0.42, 0.42, 0.035, M.oakLight, 5.35, 0.72, 2.55);
 cyl(0.045, 0.045, 0.70, M.metal, 5.35, 0.35, 2.55);
