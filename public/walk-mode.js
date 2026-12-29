@@ -265,7 +265,6 @@ export function installWalkMode(studio) {
       if (studio[gname]) setZoneVisible(studio[gname], !nyWalk);
     }
     if (studio.idleDwight && studio.idleDwight.root) setZoneVisible(studio.idleDwight.root, !nyWalk);
-    if (studio.ambientCoworkers && studio.ambientCoworkers.group) setZoneVisible(studio.ambientCoworkers.group, !nyWalk);
     if (studio.elRig && studio.elRig.group) setZoneVisible(studio.elRig.group, !nyWalk);
     if (studio.prrRig && studio.prrRig.group) setZoneVisible(studio.prrRig.group, !nyWalk);
     const arch = studio.architectureGroup;

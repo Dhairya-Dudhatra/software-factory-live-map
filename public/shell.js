@@ -221,7 +221,6 @@
   function prefetchReady() {
     const studio = window.__studio3d;
     if (!window.__GLBS_READY || !studio || studio._pendingModels > 0) return false;
-    if (!studio.ambientCoworkers || !studio.ambientCoworkers.ready) return false;
     const idle = studio.idleDwight;
     if (idle && (idle.loading || (idle.active && !idle.loaded))) return false;
     return Boolean(publicFeed);
@@ -365,7 +364,7 @@
     if (!feed || !window.lbmPreloadModel) return;
     const shown = displayFeed(feed);
     const agents = Array.isArray(shown.cloud_agents) ? shown.cloud_agents : [];
-    window.lbmPreloadModel(agents.length ? "dwight-schrute.glb?v=23" : "dwight-schrute-rigged.glb?v=31", "high");
+    window.lbmPreloadModel("dwight-schrute-rigged.glb?v=31", "high");
   }).catch(() => {});
   window.lbmShell.takeInitialFeed = async () => {
     const pending = initialFeedPromise;
