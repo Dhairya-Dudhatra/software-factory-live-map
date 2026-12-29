@@ -267,6 +267,16 @@ export function installVerifyHook(studio, THREE) {
       flowV35Available: Boolean(studio._flowV35),
       flowState: studio._flowV35?.getVerifyState?.() || null,
       ceiling: { present: Boolean(studio._scrantonCeiling) || ceilingMeshCount > 0, visible: Boolean(studio._scrantonCeiling?.visible), meshCount: ceilingMeshCount, names: ceilingNames },
+      partitions: (() => {
+        const meta = studio._blueprintMeta || { walls: [] };
+        const interior = (meta.walls || []).filter((w) => w.role === "interior");
+        const accounting = (meta.walls || []).filter((w) => w.role === "accounting-half-wall");
+        let partitionGroups = 0;
+        studio.scene.traverse((o) => {
+          if (o.userData && o.userData.furniture === "partition" && o.visible) partitionGroups++;
+        });
+        return { freestanding: interior.length + partitionGroups, interiorWalls: interior.length, partitionGroups, accountingHalfWall: accounting.length };
+      })(),
       creedHandPen: studio._creedHandPenCleaned || { cleaned: false, cleanedVerts: 0, cleanedTexels: 0 },
       visibleZoneLabels,
       liveBotPills: stationPills,

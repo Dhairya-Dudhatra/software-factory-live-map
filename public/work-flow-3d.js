@@ -247,7 +247,9 @@ export class WorkFlow3D {
     const labelLayer = document.getElementById("labelLayer");
     for (let i = 0; i < hopDefs.length; i++) {
       const def = hopDefs[i];
-      const ribbon = buildFloorRibbon(def.pts, def.color, def.active ? 0.72 : 0.20);
+      const ribbon = buildFloorRibbon(def.pts, def.color, 0.85);
+      ribbon.visible = false;
+      ribbon.userData.hopId = def.id;
       this.root.add(ribbon);
 
       let item = null;
@@ -264,6 +266,25 @@ export class WorkFlow3D {
         }
       }
       this.hops.push({ ...def, ribbon, item, labelEl, phase: i * 0.27 });
+    }
+    const chosen = this._selectedHop || [...this.hops].reverse().find((h) => h.active);
+    for (const hop of this.hops) {
+      const on = chosen && hop.id === chosen.id;
+      if (hop.ribbon) hop.ribbon.visible = Boolean(on);
+      if (hop.item) hop.item.visible = Boolean(on);
+      if (hop.labelEl) hop.labelEl.style.display = on ? "" : "none";
+    }
+    this._shownHop = chosen ? chosen.id : null;
+  }
+
+  selectHop(id) {
+    this._selectedHop = this.hops.find((h) => h.id === id) || null;
+    const chosen = this._selectedHop || [...this.hops].reverse().find((h) => h.active);
+    for (const hop of this.hops) {
+      const on = chosen && hop.id === chosen.id;
+      if (hop.ribbon) hop.ribbon.visible = Boolean(on);
+      if (hop.item) hop.item.visible = Boolean(on);
+      if (hop.labelEl) hop.labelEl.style.display = on ? "" : "none";
     }
   }
 

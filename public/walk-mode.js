@@ -7,7 +7,7 @@ import * as THREE from "https://esm.sh/three@0.170.0";
 const EYE_H = 1.62;
 const PLAYER_R = 0.34;
 const WALK_SPEED = 3.5; // m/s
-const LOOK_SENS = 0.0042;
+const LOOK_SENS = 0.0026;
 const PITCH_MIN = -0.62;
 const PITCH_MAX = 0.50;
 
@@ -106,6 +106,51 @@ export function installWalkMode(studio) {
     return { x, z, ok: false };
   }
 
+
+  function planPath(sx, sz, gx, gz) {
+    const step = 0.28;
+    const key = (ix, iz) => ix + "," + iz;
+    const start = { ix: Math.round(sx / step), iz: Math.round(sz / step) };
+    const goal = { ix: Math.round(gx / step), iz: Math.round(gz / step) };
+    const open = [{ ...start, g: 0, f: 0 }];
+    const came = new Map();
+    const best = new Map([[key(start.ix, start.iz), 0]]);
+    const h = (a, b) => Math.hypot(a.ix - b.ix, a.iz - b.iz);
+    let found = null;
+    let guard = 0;
+    while (open.length && guard++ < 6000) {
+      open.sort((a, b) => a.f - b.f);
+      const cur = open.shift();
+      if (cur.ix === goal.ix && cur.iz === goal.iz) { found = cur; break; }
+      for (let dx = -1; dx <= 1; dx++) {
+        for (let dz = -1; dz <= 1; dz++) {
+          if (!dx && !dz) continue;
+          const nx = cur.ix + dx, nz = cur.iz + dz;
+          const wx = nx * step, wz = nz * step;
+          if (isBlocked(wx, wz)) continue;
+          if (dx && dz && (isBlocked((cur.ix + dx) * step, cur.iz * step) || isBlocked(cur.ix * step, (cur.iz + dz) * step))) continue;
+          const ng = cur.g + Math.hypot(dx, dz);
+          const k = key(nx, nz);
+          if (best.has(k) && best.get(k) <= ng) continue;
+          best.set(k, ng);
+          came.set(k, cur);
+          open.push({ ix: nx, iz: nz, g: ng, f: ng + h({ ix: nx, iz: nz }, goal) });
+        }
+      }
+    }
+    if (!found) return [{ x: gx, z: gz }];
+    const pts = [];
+    let cur = found;
+    while (cur) {
+      pts.push({ x: cur.ix * step, z: cur.iz * step });
+      cur = came.get(key(cur.ix, cur.iz));
+    }
+    pts.reverse();
+    if (pts.length) pts[pts.length - 1] = { x: gx, z: gz };
+    return pts;
+  }
+  studio._planWalkPath = planPath;
+
   function trySlideMove(dx, dz) {
     let nx = studio._walkPos.x;
     let nz = studio._walkPos.z;
@@ -192,11 +237,11 @@ export function installWalkMode(studio) {
       startPitch = -0.14;
     } else {
       // Clear open Scranton entry spot near Reception looking across the bullpen & Michael's office
-      const safe = clampToWalkable(meta.ox - 3.75, meta.oz - 2.65, "scranton");
+      const safe = clampToWalkable(meta.ox - 0.15, meta.oz + 1.85, "scranton");
       startX = safe.x;
       startY = EYE_H;
       startZ = safe.z;
-      startYaw = 0.88; // looking toward Jim/Dwight & Michael's glass office
+      startYaw = Math.PI; // open aisle facing the bullpen
       startPitch = -0.06;
     }
 
@@ -333,7 +378,9 @@ export function installWalkMode(studio) {
   }, true);
 
   dom.addEventListener("pointerup", (e) => {
-    if (!studio._walkMode || !studio._walkDrag || studio._walkDrag.id !== e.pointerId) return;
+    if (!studio._walkMode) return;
+    e.stopImmediatePropagation();
+    if (!studio._walkDrag || studio._walkDrag.id !== e.pointerId) return;
     const moved = studio._walkDrag.moved;
     studio._walkDrag = null;
     dom.releasePointerCapture?.(e.pointerId);
@@ -344,7 +391,9 @@ export function installWalkMode(studio) {
       if (pt) {
         const safe = clampToWalkable(pt.x, pt.z);
         if (safe.ok && Math.hypot(safe.x - pt.x, safe.z - pt.z) < 0.65) {
-          studio._walkTarget = { x: safe.x, z: safe.z, lookAt: null };
+          const path = planPath(studio._walkPos.x, studio._walkPos.z, safe.x, safe.z);
+          const first = path.length > 1 ? path[1] : path[0];
+          studio._walkTarget = { x: first.x, z: first.z, lookAt: null, path, pathIndex: path.length > 1 ? 1 : 0 };
           const fy = studio._walkZone === "ny" ? (studio.nyLayout?.y || 3.15) : 0;
           targetRing.position.set(safe.x, fy + 0.028, safe.z);
           targetRing.visible = true;
@@ -379,6 +428,20 @@ export function installWalkMode(studio) {
     if (["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "ShiftLeft", "ShiftRight"].includes(e.code)) {
       studio._walkKeys.add(e.code);
       studio._walkTarget = null;
+      if (!e.repeat) {
+        const boost = 0.28;
+        const sinY = Math.sin(studio._walkYaw);
+        const cosY = Math.cos(studio._walkYaw);
+        let fwd = 0, right = 0;
+        if (e.code === "KeyW" || e.code === "ArrowUp") fwd = 1;
+        if (e.code === "KeyS" || e.code === "ArrowDown") fwd = -1;
+        if (e.code === "KeyD") right = 1;
+        if (e.code === "KeyA") right = -1;
+        if (e.code === "ArrowLeft") studio._walkYaw += 0.18;
+        if (e.code === "ArrowRight") studio._walkYaw -= 0.18;
+        if (fwd || right) trySlideMove((sinY * fwd - cosY * right) * boost, (cosY * fwd + sinY * right) * boost);
+        applyWalkCamera();
+      }
       if (studio._walkTransition) { studio._walkTransition = null; studio.camera.fov = 60; studio.camera.updateProjectionMatrix(); applyWalkCamera(); }
       e.preventDefault();
     }
@@ -403,6 +466,7 @@ export function installWalkMode(studio) {
       const u = Math.min(1, (performance.now() - tr.startTime) / tr.duration);
       const e = 1 - Math.pow(1 - u, 3);
       studio.camera.position.lerpVectors(tr.fromPos, tr.toPos, e);
+      if (studio._scrantonCeiling) studio._scrantonCeiling.visible = studio.camera.position.y < 2.55;
       studio.controls.target.lerpVectors(tr.fromTarget, tr.toTarget, e);
       studio.camera.fov = THREE.MathUtils.lerp(tr.fromFov ?? 32, tr.toFov ?? 60, e);
       studio.camera.updateProjectionMatrix();
@@ -424,7 +488,7 @@ export function installWalkMode(studio) {
     if (fwd !== 0 || right !== 0) {
       const len = Math.hypot(fwd, right) || 1;
       const boost = (keys.has("ShiftLeft") || keys.has("ShiftRight")) ? 1.55 : 1.0;
-      const step = WALK_SPEED * boost * Math.min(dt, 0.06) / len;
+      const step = WALK_SPEED * boost * Math.min(dt, 0.12) / len;
       const sinY = Math.sin(studio._walkYaw);
       const cosY = Math.cos(studio._walkYaw);
       // Forward = (sinY, cosY), Right = (-cosY, sinY)
@@ -439,7 +503,11 @@ export function installWalkMode(studio) {
       const dx = wt.x - studio._walkPos.x;
       const dz = wt.z - studio._walkPos.z;
       const dist = Math.hypot(dx, dz);
-      if (dist < 0.09) {
+      if (dist < 0.09 && wt.path && wt.pathIndex < wt.path.length - 1) {
+        wt.pathIndex += 1;
+        wt.x = wt.path[wt.pathIndex].x;
+        wt.z = wt.path[wt.pathIndex].z;
+      } else if (dist < 0.09) {
         if (wt.lookAt) {
           const lx = wt.lookAt.x - studio._walkPos.x;
           const ly = wt.lookAt.y - studio._walkPos.y;

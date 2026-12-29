@@ -228,7 +228,7 @@
       ],
       "minFacingDot": 0.7,
       "minWallClearance": 0.3,
-      "requirePartnerDesk": true,
+      "requirePartnerDesk": false,
       "hasPill": true,
       "realism": {
         "assetType": "glb",

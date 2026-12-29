@@ -173,7 +173,11 @@ export function installCameraNavigation(Studio, THREE) {
       this._updateNYSelection(false);
       if (name === "walk" || name === "scranton") {
         if (this.setWalkMode) {
-          this.setWalkMode(true, { zone: "scranton" });
+          const ny = this.nyLayout;
+          const t = this.controls && this.controls.target;
+          const inNY = Boolean(ny && t && Math.abs(t.x - ny.x) < ny.W / 2 + 1.5 && Math.abs(t.z - ny.z) < ny.D / 2 + 1.5);
+          const zone = name === "walk" && (inNY || this._nySelected) ? "ny" : "scranton";
+          this.setWalkMode(true, { zone });
           this._updateCameraUI();
           return;
         }
@@ -493,7 +497,8 @@ export function installCameraNavigation(Studio, THREE) {
           this._wheelY = ev.clientY;
         }
         this._wheelTime = now;
-        this._wheelZoom = clamp((this._wheelZoom || 0) + amount, -1.8, 1.8);
+        this._wheelZoom = 0;
+        this._applyWheelZoomStep(amount);
       }, { capture: true, passive: false });
 
       // Allow scrolling and panning even when the pointer is over a name label.
@@ -580,6 +585,25 @@ export function installCameraNavigation(Studio, THREE) {
       layout();
     },
 
+    _applyWheelZoomStep(step) {
+      if (!step || this.camAnim) return;
+      const c = this.controls;
+      const distance = this.camera.position.distanceTo(c.target);
+      const next = clamp(distance * Math.exp(step), c.minDistance, c.maxDistance);
+      const factor = next / distance;
+      const anchor = this._wheelAnchor || c.target;
+      if (Math.abs(factor - 1) > 1e-6) {
+        const newCam = this.camera.position.clone().sub(anchor).multiplyScalar(factor).add(anchor);
+        const rawTarget = c.target.clone().sub(anchor).multiplyScalar(factor).add(anchor);
+        const clampedTarget = this._clampTarget(rawTarget);
+        newCam.add(clampedTarget.clone().sub(rawTarget));
+        if (newCam.y < 0.45) newCam.y = 0.45;
+        this.camera.position.copy(newCam);
+        c.target.copy(clampedTarget);
+      }
+      c.update();
+    },
+
     _updateCameraNavigation(dt) {
       const c = this.controls;
       if (this.camAnim) {
@@ -611,7 +635,7 @@ export function installCameraNavigation(Studio, THREE) {
       }
 
       const alpha = 1 - Math.exp(-dt * 20);
-      if (this._wheelZoom && !this.camAnim) {
+      if (false && this._wheelZoom && !this.camAnim) {
         let step = this._wheelZoom * alpha;
         if (Math.abs(this._wheelZoom) < 0.001) step = this._wheelZoom;
         const distance = this.camera.position.distanceTo(c.target);

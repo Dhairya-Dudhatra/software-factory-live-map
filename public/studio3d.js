@@ -1,17 +1,17 @@
-import { handoffsBetween, handoffById } from "./factory-flow-data.js?v=36";
-import { escapeHtml } from "./factory-inspector.js?v=36";
-import { OFFICE_CAST } from "./office-cast.js?v=36";
-import { personFor, plainStatus, plainHandoff, plainNode, builderStatus } from "./floor-copy.js?v=36";
+import { handoffsBetween, handoffById } from "./factory-flow-data.js?v=37";
+import { escapeHtml } from "./factory-inspector.js?v=37";
+import { OFFICE_CAST } from "./office-cast.js?v=37";
+import { personFor, plainStatus, plainHandoff, plainNode, builderStatus } from "./floor-copy.js?v=37";
 import * as THREE from "https://esm.sh/three@0.170.0";
 import { OrbitControls } from "https://esm.sh/three@0.170.0/examples/jsm/controls/OrbitControls.js";
-import { installCameraNavigation } from "./camera-navigation.js?v=36";
-import { buildNewYorkHQ, createChartTexture } from "./new-york-hq.js?v=36";
-import { IdleDwightController } from "./idle-dwight.js?v=36";
-import { buildBlueprintScranton } from "./blueprint-scranton.js?v=36";
-import { installVerifyHook } from "./verify-hook.js?v=36";
-import { installWalkMode } from "./walk-mode.js?v=36";
-import { WorkFlow3D } from "./work-flow-3d.js?v=36";
-import { AmbientCoworkers } from "./ambient-coworkers.js?v=36";
+import { installCameraNavigation } from "./camera-navigation.js?v=37";
+import { buildNewYorkHQ, createChartTexture } from "./new-york-hq.js?v=37";
+import { IdleDwightController } from "./idle-dwight.js?v=37";
+import { buildBlueprintScranton } from "./blueprint-scranton.js?v=37";
+import { installVerifyHook } from "./verify-hook.js?v=37";
+import { installWalkMode } from "./walk-mode.js?v=37";
+import { WorkFlow3D } from "./work-flow-3d.js?v=37";
+import { AmbientCoworkers } from "./ambient-coworkers.js?v=37";
 import { GLTFLoader } from "https://esm.sh/three@0.170.0/examples/jsm/loaders/GLTFLoader.js";
 
 /* ============================================================================
@@ -468,6 +468,9 @@ function batchStaticGroup(group) {
   const buckets = new Map();
   const visit = (obj) => {
     if (obj !== group && obj.name.startsWith("cutaway-")) return;
+    // Declutter hides furniture by visible=false before this merge. Skip hidden
+    // subtrees so merged batches do not bring removed desks, plants, or partitions back.
+    if (obj !== group && obj.visible === false) return;
     collect(obj);
     for (const child of obj.children) visit(child);
   };
@@ -684,7 +687,7 @@ export class OrbitalStudio3D {
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     Object.assign(this.controls, {
-      enableDamping: true,
+      enableDamping: false,
       dampingFactor: 0.35,
       enablePan: true,
       autoRotate: false,
@@ -695,9 +698,9 @@ export class OrbitalStudio3D {
       maxAzimuthAngle: Infinity,
       minDistance: 3.4,
       maxDistance: 42,
-      minPolarAngle: 0.35,
+      minPolarAngle: 0.78,
       maxPolarAngle: Math.PI / 2 - 0.12,
-      rotateSpeed: 0.72,
+      rotateSpeed: 0.55,
       panSpeed: 1,
       zoomSpeed: 0.9,
     });
@@ -2734,7 +2737,7 @@ export class OrbitalStudio3D {
       this._registerStation(
         agent.id,
         "cloud",
-        "Dwight Schrute",
+        agents.length > 1 ? ("Dwight Schrute · Builder " + (idx + 1)) : "Dwight Schrute",
         statusText,
           rig.group,
         slot.pos.clone().add(new THREE.Vector3(0, rig.topY + 0.26, 0)),
@@ -2914,12 +2917,9 @@ export class OrbitalStudio3D {
       updatePointer(ev);
       this.raycaster.setFromCamera(this.pointer, this.camera);
       const hits = this.raycaster.intersectObjects(this.pickables, false);
-      const charHit = hits.find((h) => {
-        const t = h.object.userData?.pickType;
-        return t === "bot" || t === "cloud" || t === "idle";
-      });
-      const hit = (charHit || hits[0])?.object;
+      const hit = hits[0] && hits[0].object;
       if (!hit || !hit.userData.pickType) return;
+      if (this._walkMode) return;
 
       if (hit.userData.pickType === "handoff") {
         this.onSelect("handoff", hit.userData.handoffId, hit.userData.choices);
@@ -3102,8 +3102,16 @@ export class OrbitalStudio3D {
       const walkOpacity = this._walkMode ? (dist > 11.0 ? 0.55 : dist > 7.5 ? 0.78 : 0.96) : 1.0;
       const pw = st._pw * walkScale;
       const ph = st._ph * walkScale;
-      const x = Math.max(pw * 0.5 + sideSafe, Math.min(w - pw * 0.5 - sideSafe, rawX));
-      const y = Math.max(topSafe, Math.min(botSafe, rawY));
+      if (rawX < 4 || rawX > w - 4 || rawY < 4 || rawY > h - 4) {
+        setStyle(st.el, "opacity", "0");
+        setStyle(st.el, "pointerEvents", "none");
+        if (st.leaderEl) setStyle(st.leaderEl, "opacity", "0");
+        st._lx = undefined;
+        st._ly = undefined;
+        continue;
+      }
+      const x = rawX;
+      const y = rawY;
       const item = st._layout || (st._layout = { st, isCore: st.type === "bot" });
       item.x = x;
       item.y = y;
@@ -3510,10 +3518,10 @@ export class OrbitalStudio3D {
       const bw = el.offsetWidth || 150;
       const x = (v.x * 0.5 + 0.5) * w;
       const y = (-v.y * 0.5 + 0.5) * h;
-      const visible = !this._walkMode && !this._focusedCharacter && v.z > -1 && v.z < 1 && x >= 0 && x <= w && y >= 0 && y <= h &&
+      const visible = !this._walkMode && !this._focusedCharacter && v.z > -1 && v.z < 1 && x >= bw / 2 + 8 && x <= w - bw / 2 - 8 && y >= 8 && y <= h - 8 &&
         !(this._nySelected && key === "scranton");
       setStyle(el, "opacity", visible ? "1" : "0");
-      const cx = Math.max(bw / 2 + 10, Math.min(w - bw / 2 - 10, x));
+      const cx = x;
       el._anchorRect = visible ? { x: cx, y, w: bw, h: el.offsetHeight || 22 } : null;
       setStyle(el, "transform", "translate(-50%, -50%) translate3d(" + cx.toFixed(1) + "px, " + y.toFixed(1) + "px, 0)");
     }

@@ -159,14 +159,14 @@ function glassWall(axis, a0, a1, fixed, h = 2.35, door = null) {
       box(L, gh, 0.03, M.glass, mid, 0.12 + gh / 2, fixed, root, false);
       box(L, 0.08, 0.07, M.frame, mid, h, fixed, root, false);
       box(L, 0.1, 0.07, M.frame, mid, 0.06, fixed, root, false);
-      for (let p = s0; p <= s1 + 0.01; p += 1.0) box(0.05, h, 0.07, M.frame, Math.min(p, s1), h / 2, fixed, root, false);
+      for (let p = s0; p <= s1 + 0.01; p += 1.0) box(0.028, h, 0.04, M.frame, Math.min(p, s1), h / 2, fixed, root, false);
       for (let k = 0; k < 6; k++) box(L - 0.04, 0.014, 0.035, M.blind, mid, h - 0.14 - k * 0.095, fixed + 0.04, root, false);
     } else {
       recBox(meta.glass, "glass-z-" + meta.glass.length, fixed, h / 2, mid, 0.10, h, L);
       box(0.03, gh, L, M.glass, fixed, 0.12 + gh / 2, mid, root, false);
       box(0.07, 0.08, L, M.frame, fixed, h, mid, root, false);
       box(0.07, 0.1, L, M.frame, fixed, 0.06, mid, root, false);
-      for (let p = s0; p <= s1 + 0.01; p += 1.0) box(0.07, h, 0.05, M.frame, fixed, h / 2, Math.min(p, s1), root, false);
+      for (let p = s0; p <= s1 + 0.01; p += 1.0) box(0.04, h, 0.028, M.frame, fixed, h / 2, Math.min(p, s1), root, false);
       for (let k = 0; k < 6; k++) box(0.035, 0.014, L - 0.04, M.blind, fixed + 0.04, h - 0.14 - k * 0.095, mid, root, false);
     }
   }
@@ -182,18 +182,20 @@ function glassWall(axis, a0, a1, fixed, h = 2.35, door = null) {
     }
   }
 }
-function solidWall(axis, a0, a1, fixed, h = WALL_H, t = 0.12, mat = M.wall, door = null) {
+function solidWall(axis, a0, a1, fixed, h = WALL_H, t = 0.12, mat = M.wall, door = null, role = "interior") {
   const segs = door ? [[a0, door[0]], [door[1], a1]] : [[a0, a1]];
   for (const [s0, s1] of segs) {
     const L = s1 - s0; if (L < 0.02) continue;
     const mid = (s0 + s1) / 2;
+    let mesh;
     if (axis === "x") {
-      recBox(meta.walls, "wall-x-" + meta.walls.length, mid, h / 2, fixed, L, h, t);
-      box(L, h, t, mat, mid, h / 2, fixed);
+      recBox(meta.walls, "wall-x-" + meta.walls.length, mid, h / 2, fixed, L, h, t, { role });
+      mesh = box(L, h, t, mat, mid, h / 2, fixed);
     } else {
-      recBox(meta.walls, "wall-z-" + meta.walls.length, fixed, h / 2, mid, t, h, L);
-      box(t, h, L, mat, fixed, h / 2, mid);
+      recBox(meta.walls, "wall-z-" + meta.walls.length, fixed, h / 2, mid, t, h, L, { role });
+      mesh = box(t, h, L, mat, fixed, h / 2, mid);
     }
+    if (mesh) mesh.userData.wallRole = role;
   }
 }
 
@@ -201,6 +203,8 @@ function solidWall(axis, a0, a1, fixed, h = WALL_H, t = 0.12, mat = M.wall, door
 function chair(x, z, ry, mat = M.fabricBlue, parent = root) {
   if (parent === root) recBox(meta.chairs, "chair-" + meta.chairs.length, x, 0.44, z, 0.48, 0.88, 0.48, { seatY: 0.48, ry });
   const g = grp(x, 0, z, ry, parent);
+  g.userData.furniture = "chair";
+  g.userData.fx = x; g.userData.fz = z;
   cyl(0.035, 0.035, 0.36, M.charcoal, 0, 0.22, 0, g, 10);
   for (let i = 0; i < 5; i++) {
     const a = (i / 5) * Math.PI * 2;
@@ -257,6 +261,8 @@ function desk(x, z, ry, w = 1.5, d = 0.8, opts = {}) {
   const bd = isVert ? w : d;
   recBox(meta.desks, "desk-" + meta.desks.length, x, 0.38, z, bw, 0.76, bd, { ry });
   const g = grp(x, 0, z, ry);
+  g.userData.furniture = "desk";
+  g.userData.fx = x; g.userData.fz = z;
   box(w, 0.05, d, M.oak, 0, 0.735, 0, g);
   box(0.04, 0.7, d - 0.06, M.oakDark, -w / 2 + 0.03, 0.35, 0, g);
   box(0.42, 0.68, d - 0.08, M.oakDark, w / 2 - 0.24, 0.34, 0, g);
@@ -266,8 +272,8 @@ function desk(x, z, ry, w = 1.5, d = 0.8, opts = {}) {
     monitor(g, opts.monX ?? -0.05, 0.76, -d / 2 + 0.2, 0);
     keyboard(g, opts.monX ?? -0.05, 0.76, 0.08);
   }
-  if (opts.phone !== false) phone(g, -w / 2 + 0.2, 0.76, -0.05);
-  if (opts.papers !== false) papers(g, w / 2 - 0.42, 0.76, 0.12, 0.1);
+  if (opts.phone === true) phone(g, -w / 2 + 0.2, 0.76, -0.05);
+  if (opts.papers === true) papers(g, w / 2 - 0.42, 0.76, 0.12, 0.1);
   if (opts.mug) mug(g, w / 2 - 0.2, 0.76, -0.18, opts.mug === "red" ? M.red : M.white);
   if (opts.tray) tray(g, w / 2 - 0.2, 0.76, -0.2);
   return g;
@@ -275,6 +281,7 @@ function desk(x, z, ry, w = 1.5, d = 0.8, opts = {}) {
 function partition(x1, z1, x2, z2, h = 0.62) {
   const L = Math.hypot(x2 - x1, z2 - z1);
   const g = grp((x1 + x2) / 2, 0, (z1 + z2) / 2, Math.atan2(-(z2 - z1), x2 - x1));
+  g.userData.furniture = "partition";
   box(L, h, 0.06, M.divider, 0, h / 2, 0, g);
   box(L + 0.02, 0.035, 0.08, M.dividerTrim, 0, h + 0.015, 0, g);
 }
@@ -282,9 +289,6 @@ function partition(x1, z1, x2, z2, h = 0.62) {
 // ---------------------------------------------------------------- top row rooms
 // Elevator lobby + entry vestibule: x [-6.9,-4.75], z [-6.3,-3.75]
 const LOBBY_R = -4.75, TOP_FRONT = -3.75;
-solidWall("z", -hD, TOP_FRONT, LOBBY_R, WALL_H, 0.12, M.wall, [-4.75, -4.0]);
-solidWall("x", -hW, LOBBY_R, TOP_FRONT, WALL_H, 0.12, M.wall, [-6.35, -5.25]);
-solidWall("z", -hD, TOP_FRONT, -6.05, WALL_H, 0.1);
 // elevator doors
 box(0.04, 2.1, 1.1, M.metal, -hW + 0.03, 1.05, -5.45, root, false);
 box(0.05, 2.1, 0.03, M.charcoal, -hW + 0.05, 1.05, -5.45, root, false);
@@ -333,18 +337,11 @@ plane(1.42, 0.87, wbTex, CF_R - 0.08, 1.55, -5.1, -Math.PI / 2);
 
 // Break room: x [2.75, 4.55]... top-right, left of annex? Blueprint: break room top right, annex below it on far right.
 const ANNEX_L = 4.55;
-solidWall("z", -hD, TOP_FRONT, 2.75, WALL_H, 0.12, M.wall, [-5.4, -4.6]);
-solidWall("x", 2.75, ANNEX_L, TOP_FRONT, WALL_H, 0.12, M.wall, [3.2, 4.0]);
 windowOnBack(3.65, 1.2);
-// tables and vending
-cyl(0.42, 0.42, 0.04, M.white, 3.35, 0.73, -5.2);
-cyl(0.05, 0.05, 0.7, M.metal, 3.35, 0.36, -5.2);
-chair(3.35, -5.85, 0, M.fabric); chair(3.35, -4.55, Math.PI, M.fabric);
-box(0.7, 1.85, 0.6, M.red, 4.15, 0.925, -5.9);
+// v37a: removed stray break-room table, chairs, and tall red cabinet/vending box.
 
 // Annex: far right column x [4.55, 6.9], z [-6.3, 6.3]
-solidWall("z", -hD, hD, ANNEX_L, 1.2, 0.12, M.wall, [-2.6, -1.7]);
-box(0.04, 1.3, 1.6, M.window, hW - 0.02, 1.62, 1.2, root, false);
+// East window pane sat in the cutaway opening and read as a freestanding whiteboard (item 7). Removed.
 // annex desks (stubs)
 desk(5.75, -3.9, Math.PI, 1.4, 0.75, { mug: "white" });
 chair(5.75, -4.6, 0, M.fabricBlue);
@@ -416,7 +413,6 @@ const plaqueTex = textTex(512, 256, (c) => {
 });
 box(0.05, 1.05, 1.95, M.oakDark, -hW + 0.03, 1.62, -1.55);
 plane(1.85, 0.95, plaqueTex, -hW + 0.065, 1.62, -1.55, Math.PI / 2);
-plant(-6.35, 0.35, 0.9);
 
 // copier between reception and accounting
 const copier = grp(-6.25, 0, 0.95);
@@ -440,8 +436,6 @@ verticalDesk(JD.x + 0.62, -0.25, +1, { mug: "white" });    // Dwight
 chair(JD.x - 1.34, -0.25, Math.PI / 2, M.fabricBlue);      // empty seat facing +X
 chair(JD.x + 1.34, -0.25, -Math.PI / 2, M.fabricBlue);     // Dwight's chair facing -X
 // low dividers: between Jim's desk and lower pair, and between the lower pair
-partition(JD.x - 1.2, -1.18, JD.x + 1.2, -1.18, 0.46);
-partition(JD.x, -1.12, JD.x, 0.62, 0.40);
 // Dwight's bobblehead
 const bob = grp(JD.x + 0.62, 0.76, 0.38);
 cyl(0.07, 0.08, 0.03, M.charcoal, 0, 0.015, 0, bob, 12);
@@ -456,23 +450,20 @@ verticalDesk(PS.x - 0.62, -0.25, -1, { mug: "red" });     // Phyllis (left) sits
 verticalDesk(PS.x + 0.62, -0.25, +1, { mug: "white" });   // Stanley (right) sits at x=3.64 facing -X
 chair(PS.x - 1.34, -0.25, Math.PI / 2, M.fabricBlue, root, false);     // Phyllis GLB includes chair
 chair(PS.x + 1.34, -0.25, -Math.PI / 2, M.fabricBlue, root, false);    // Stanley GLB includes chair
-partition(PS.x - 1.2, -1.18, PS.x + 1.2, -1.18, 0.46);
-partition(PS.x, -1.12, PS.x, 0.62, 0.40);
 
 // ---------------------------------------------------------------- accounting (bottom-left)
 // Canonical blueprint: horizontal half-wall separates Reception/Copier from Accounting (z = 1.45).
 // Angela top horizontal desk facing down (+Z), Kevin bottom horizontal desk facing up (-Z),
 // Oscar right vertical desk directly abutting Angela & Kevin's right end, facing left (-X).
-solidWall("x", -hW, -3.95, 1.45, 1.08, 0.12, M.wall);
+solidWall("x", -hW, -3.95, 1.45, 1.08, 0.12, M.wall, null, "accounting-half-wall");
 desk(-5.55, 2.75, Math.PI, 1.8, 0.78, { mug: "white" });   // Angela sits at (-5.55, 2.10) facing +Z
 chair(-5.55, 2.10, 0, M.fabricBlue, root, false);                       // Angela GLB includes chair
 desk(-5.55, 3.95, 0, 1.8, 0.78, { mug: "red" });           // Kevin sits at (-5.55, 4.60) facing -Z
 chair(-5.55, 4.60, Math.PI, M.fabricBlue, root, false);                 // Kevin GLB includes chair
 verticalDesk(-4.22, 3.35, +1, { mug: "white" });           // Oscar sits at (-3.55, 3.35) facing -X
 chair(-3.55, 3.35, -Math.PI / 2, M.fabricBlue, root, false);            // Oscar GLB includes chair
-partition(-6.45, 3.35, -4.65, 3.35, 0.36);
 // File cabinets along back/south wall of accounting (clear of Kevin's chair)
-for (const x of [-6.3, -5.55, -4.8]) {
+for (const x of [-6.3]) {
   box(0.68, 1.20, 0.48, M.cabinet, x, 0.60, 5.75);
   for (let k = 0; k < 4; k++) box(0.6, 0.02, 0.01, M.charcoal, x, 0.2 + k * 0.28, 5.50, root, false);
 }
@@ -483,14 +474,12 @@ verticalDesk(-1.90, 4.35, -1, { mug: "white" });
 verticalDesk(-0.70, 4.35, +1, { monitor: true, papers: true });
 chair(-2.60, 4.35, Math.PI / 2, M.fabricBlue, root, false);             // Meredith GLB includes chair
 chair(0.02, 4.35, -Math.PI / 2, M.fabricBlue);             // Ryan chair facing -X
-partition(-1.30, 3.50, -1.30, 5.20, 0.42);
 
 // Creed & Devin pair: Creed stands at (0.62, 4.35) facing +X toward his monitor & Devin's desk
 verticalDesk(1.35, 4.35, -1, { mug: "white", papers: true, tray: true });
 verticalDesk(2.55, 4.35, +1, { monitor: true, papers: true, mug: "white" });
 chair(0.62, 4.98, Math.PI / 2 + 0.3, M.fabricBlue);        // Creed's chair tucked beside him so he stands cleanly at his desk
 chair(3.26, 4.35, -Math.PI / 2, M.fabricBlue);             // Partner (Devin) chair across from Creed
-partition(1.95, 3.50, 1.95, 5.20, 0.42);
 // Crisp 3D red pen on Creed's desk papers (clean realistic red barrel + silver clip + tip)
 const penGrp = grp(1.12, 0.775, 4.58, 0.45);
 const penBody = cyl(0.008, 0.008, 0.16, M.red, 0, 0, 0, penGrp, 10);
@@ -500,32 +489,11 @@ penTip.rotation.z = -Math.PI / 2;
 box(0.055, 0.005, 0.008, M.metal, -0.04, 0.01, 0, penGrp, false);
 
 // ---------------------------------------------------------------- kitchen & restrooms
-solidWall("x", 4.00, ANNEX_L, 0.55, 1.2, 0.1, M.wall);
-solidWall("z", 0.55, 2.35, 4.00, 1.2, 0.1, M.wall);
-solidWall("x", 4.00, ANNEX_L, 2.35, 1.2, 0.1, M.wall);
-// kitchen: counter along annex wall, fridge, microwave, round table
-box(0.6, 0.9, 1.5, M.counter, 4.22, 0.45, 1.45);
-box(0.64, 0.04, 1.54, M.gray, 4.22, 0.92, 1.45);
-box(0.5, 1.75, 0.5, M.white, 4.27, 0.875, 0.86);
-cyl(0.26, 0.26, 0.04, M.white, 4.27, 0.72, 1.9);
-cyl(0.04, 0.04, 0.7, M.metal, 4.27, 0.36, 1.9);
-// fix kitchen placement: rebuild cleanly
-// restrooms below kitchen
-solidWall("z", 2.35, 4.35, 3.95, 1.2, 0.1, M.wall);
-solidWall("x", 3.35, ANNEX_L, 4.35, 1.2, 0.1, M.wall);
-solidWall("z", 2.35, 4.35, 4.00, 1.2, 0.1, M.wall, [2.6, 3.2]);
-
-box(0.3, 0.8, 0.35, M.white, 4.18, 0.4, 4.1);
-box(0.4, 0.8, 0.35, M.white, 4.25, 0.4, 4.1);
+// v37a: removed stray mid-floor kitchen counter/fridge and white restroom pillar.
 // Darryl's office (added later) along bottom wall - low stub
-solidWall("x", -2.6, 0.6, 5.95, 1.0, 0.1, M.wall, [-1.4, -0.6]);
-solidWall("z", 5.95, hD, -2.6, 1.0, 0.1, M.wall);
-solidWall("z", 5.95, hD, 0.6, 1.0, 0.1, M.wall);
 
 // wall art: watercolor + bulletin on back? place on left wall near accounting
 box(0.04, 0.7, 1.0, M.oakDark, -hW + 0.03, 1.7, 2.6);
-plant(3.55, 2.75, 0.8);
-plant(-3.4, 5.7, 0.85);
 // Record Michael's cherry desk and Reception counter as desk colliders
 recBox(meta.desks, "desk-michael", -3.25, 0.39, -4.98, 1.9, 0.78, 0.85);
 recBox(meta.desks, "desk-reception-curve", RC.x + 0.78, 0.52, RC.z, 0.72, 1.05, 2.2);
@@ -546,6 +514,69 @@ root.traverse((o) => {
 
 // v36.1: ceiling removed entirely. No tiles, fluorescent panels, or roof in any mode.
 studio._scrantonCeiling = null;
+
+// v37 furniture declutter: keep occupied blueprint desks and landmarks only.
+(function declutterFurniture() {
+  const dropDesks = [
+    [5.75, -3.9], [5.75, 0.2], [5.75, 4.3],
+    [JD.x - 0.62, -0.25],
+    [PS.x, -1.65],
+    [-0.70, 4.35],
+    [2.55, 4.35],
+  ];
+  const dropChairs = [
+    [5.75, -4.6], [6.45, 0.2], [5.05, 4.3],
+    [JD.x - 1.34, -0.25],
+    [PS.x, -2.35],
+    [0.02, 4.35],
+    [3.26, 4.35],
+    [0.62, 4.98],
+    [-3.75, -4.32], [-2.8, -4.32],
+  ];
+  const near = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.18;
+  root.traverse((o) => {
+    const kind = o.userData && o.userData.furniture;
+    if (!kind) return;
+    const pt = [o.userData.fx, o.userData.fz];
+    const list = kind === "desk" ? dropDesks : dropChairs;
+    if (list.some((d) => near(pt, d))) {
+      o.visible = false;
+      o.userData.decluttered = true;
+    }
+  });
+  // plants
+  root.traverse((o) => {
+    if (o.geometry && o.geometry.type === "IcosahedronGeometry") o.visible = false;
+  });
+  root.traverse((o) => {
+    if (o.userData && o.userData.furniture === "partition") o.visible = false;
+  });
+  // Keep one accounting file cabinet; hide the duplicate pair.
+  const cabKeep = [];
+  root.children.forEach((o) => {
+    if (!o.isMesh || !o.geometry || o.geometry.type !== "BoxGeometry") return;
+    const pr = o.geometry.parameters || {};
+    if (Math.abs((pr.width || 0) - 0.68) < 0.01 && Math.abs((pr.height || 0) - 1.20) < 0.01 && Math.abs(o.position.z - 5.75) < 0.05) {
+      cabKeep.push(o);
+    }
+  });
+  cabKeep.slice(1).forEach((o) => { o.visible = false; });
+  // waiting-room chairs along the left wall
+  root.children.forEach((o) => {
+    if (o.isGroup && Math.abs(o.position.x - (-hW + 0.36)) < 0.05 && o.position.z < 0 && o.position.z > -3.1) o.visible = false;
+  });
+  meta.desks = meta.desks.filter((d) => {
+    const cx = (d.minX + d.maxX) / 2 - ox;
+    const cz = (d.minZ + d.maxZ) / 2 - oz;
+    return !dropDesks.some((p) => near([cx, cz], p));
+  });
+  meta.chairs = meta.chairs.filter((d) => {
+    const cx = (d.minX + d.maxX) / 2 - ox;
+    const cz = (d.minZ + d.maxZ) / 2 - oz;
+    return !dropChairs.some((p) => near([cx, cz], p));
+  });
+  studio._furnitureDeclutter = { dropDesks: dropDesks.length, dropChairs: dropChairs.length };
+})();
 
 
 }

@@ -1,11 +1,11 @@
-import { ownerLinks, mergeOwnerFeed, isOwner } from "./owner.js?v=36";
-import { escapeHtml as esc } from "./factory-inspector.js?v=36";
-import { fetchFeed, feedSignature, formatLivePtClock, pacificDateKey, startPolling, updateLiveClock } from "./feed.js?v=36";
-import { getCastFor } from "./office-cast.js?v=36";
+import { ownerLinks, mergeOwnerFeed, isOwner } from "./owner.js?v=37";
+import { escapeHtml as esc } from "./factory-inspector.js?v=37";
+import { fetchFeed, feedSignature, formatLivePtClock, pacificDateKey, startPolling, updateLiveClock } from "./feed.js?v=37";
+import { getCastFor } from "./office-cast.js?v=37";
 import {
   PEOPLE, personFor, plainNode, plainHandoff, plainText, plainTask, plainWorkTitle,
   plainStatus, plainRoutine, builderStatus, FLOOR_HANDOFF_ORDER, FLOOR_EXTRA_HANDOFFS,
-} from "./floor-copy.js?v=36";
+} from "./floor-copy.js?v=37";
 
 let OrbitalStudio3D;
 let createOfficeBanter;
@@ -15,11 +15,11 @@ let renderFactoryFlow;
 
 const isFloor = document.body.dataset.page === "floor";
 const [studio, data, inspector, flow, banterModule] = await Promise.all([
-  isFloor ? import("./studio3d.js?v=36") : null,
-  import("./factory-flow-data.js?v=36"),
-  import("./factory-inspector.js?v=36"),
-  isFloor ? null : import("./factory-flow.js?v=36"),
-  isFloor ? import("./office-banter.js?v=36") : null,
+  isFloor ? import("./studio3d.js?v=37") : null,
+  import("./factory-flow-data.js?v=37"),
+  import("./factory-inspector.js?v=37"),
+  isFloor ? null : import("./factory-flow.js?v=37"),
+  isFloor ? import("./office-banter.js?v=37") : null,
 ]);
 if (studio) ({ OrbitalStudio3D } = studio);
 ({ strip, handoffById, nodeById } = data);
@@ -473,6 +473,15 @@ let feedRetryCount = 0;
 let feedRetryTimer = null;
 let polling = false;
 
+
+try {
+  const cached = sessionStorage.getItem("lbm-feed");
+  if (cached && !currentFeed) {
+    currentFeed = JSON.parse(cached);
+    renderAll();
+  }
+} catch (e) {}
+
 async function pollFeed() {
   if (document.hidden || polling) return;
   polling = true;
@@ -482,6 +491,7 @@ async function pollFeed() {
       const next = mergeOwnerFeed(applyOptionalDemoCloudAgents(JSON.parse(text)));
       const signature = feedSignature(next);
       currentFeed = next;
+      try { sessionStorage.setItem("lbm-feed", JSON.stringify(next)); } catch (e) {}
       if (signature !== lastContentSig) {
         renderAll();
         lastContentSig = signature;
@@ -532,6 +542,7 @@ function init() {
       });
       window.__studio3d = studio3d;
       studio3d.banter = createOfficeBanter(studio3d, () => currentFeed);
+      if (currentFeed) studio3d.updateFromFeed(currentFeed);
     }
     document.addEventListener("factory:selection", (ev) => {
       if (!studio3d) return;
@@ -571,3 +582,39 @@ function init() {
 // Requests started during the initial load can be canceled by the browser.
 if (document.readyState === "complete") setTimeout(init, 0);
 else window.addEventListener("load", () => setTimeout(init, 0), { once: true });
+
+
+document.addEventListener("click", (ev) => {
+  const a = ev.target.closest && ev.target.closest("a.nav-link");
+  if (!a) return;
+  const href = a.getAttribute("href") || "";
+  if (!isFloor) return;
+  if (!href.includes("constellation.html")) return;
+  ev.preventDefault();
+  let overlay = document.getElementById("flowOverlay");
+  if (!overlay) {
+    overlay = document.createElement("div");
+    overlay.id = "flowOverlay";
+    overlay.style.cssText = "position:fixed;inset:64px 0 0 0;z-index:40;background:#f4f1ea;overflow:auto;padding:24px;";
+    overlay.innerHTML = '<div id="graphRoot"></div>';
+    document.body.appendChild(overlay);
+  }
+  overlay.hidden = false;
+  document.querySelectorAll("a.nav-link").forEach((el) => el.classList.toggle("active", el === a));
+  import("./factory-flow.js?v=37").then((m) => {
+    renderFactoryFlow = m.renderFactoryFlow;
+    if (currentFeed) renderFactoryFlow(currentFeed);
+  });
+});
+document.addEventListener("click", (ev) => {
+  const a = ev.target.closest && ev.target.closest("a.nav-link");
+  if (!a || !isFloor) return;
+  const href = a.getAttribute("href") || "";
+  if (!href.includes("index.html")) return;
+  const overlay = document.getElementById("flowOverlay");
+  if (overlay && !overlay.hidden) {
+    ev.preventDefault();
+    overlay.hidden = true;
+    document.querySelectorAll("a.nav-link").forEach((el) => el.classList.toggle("active", (el.getAttribute("href") || "").includes("index.html")));
+  }
+});

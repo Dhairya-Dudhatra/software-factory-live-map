@@ -423,6 +423,13 @@ async function run() {
       if ((snap.ceiling?.meshCount || 0) > 0 || snap.ceiling?.present) {
         report.globalFailures.push("ceiling meshes must be absent, found " + (snap.ceiling?.meshCount || 0));
       }
+      report.partitions = snap.partitions || null;
+      if (!snap.partitions || snap.partitions.freestanding !== 0) {
+        report.globalFailures.push("freestanding partitions must be 0 except the accounting half-wall, found " + JSON.stringify(snap.partitions));
+      }
+      if (!snap.partitions || snap.partitions.accountingHalfWall < 1) {
+        report.globalFailures.push("accounting half-wall missing");
+      }
       report.creedHandPen = snap.creedHandPen || { cleaned: false };
       if (!snap.creedHandPen?.cleaned) {
         report.globalFailures.push("Creed baked red hand-pen blob was not cleaned at runtime");

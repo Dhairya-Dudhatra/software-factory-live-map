@@ -2152,3 +2152,8 @@ body.page-floor:has(#scheduleDrawer:not([hidden])) .camera-controls {
 @media (max-width: 980px) {
   .workflow-pipeline-strip { top: 58px; font-size: 11px; gap: 4px; padding: 4px 8px; }
 }
+
+/* v37 declutter */
+.office-banter-card { max-width: 220px; padding: 6px 8px; font-size: 12px; }
+body.walk-mode-active #navHint { display: none; }
+#flowOverlay[hidden] { display: none !important; }
