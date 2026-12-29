@@ -8,11 +8,14 @@ import { installCameraNavigation } from "./camera-navigation.js?v=perf1";
 import { buildNewYorkHQ, createChartTexture } from "./new-york-hq.js?v=39";
 import { IdleDwightController } from "./idle-dwight.js?v=39";
 import { buildBlueprintScranton } from "./blueprint-scranton.js?v=39";
-import { installVerifyHook } from "./verify-hook.js?v=39";
 import { installWalkMode } from "./walk-mode.js?v=perf1b";
 import { WorkFlow3D } from "./work-flow-3d.js?v=perf4";
 import { AmbientCoworkers } from "./ambient-coworkers.js?v=39";
 import { GLTFLoader } from "https://esm.sh/three@0.170.0/examples/jsm/loaders/GLTFLoader.js";
+
+const verifyHook = new URLSearchParams(window.location.search).get("verify") === "1"
+  ? await import("./verify-hook.js?v=39")
+  : null;
 
 /* ============================================================================
  * Classic Scranton Cutaway — Procedural Architectural Textures
@@ -405,7 +408,13 @@ function sharedGeometry(Type, ...args) {
 }
 
 function sharedMaterial(Type, params) {
-  const key = Type.name + ":" + JSON.stringify(params, (k, v) => v?.isTexture ? v.uuid : v);
+  // JSON.stringify calls toJSON before the replacer. Replace textures first so
+  // building a cache key does not encode the texture image as a PNG data URL.
+  const keyParams = {};
+  for (const [name, value] of Object.entries(params)) {
+    keyParams[name] = value?.isTexture ? value.uuid : value;
+  }
+  const key = Type.name + ":" + JSON.stringify(keyParams, (k, v) => v?.isTexture ? v.uuid : v);
   let material = materialCache.get(key);
   if (!material) {
     material = new Type(params);
@@ -679,9 +688,11 @@ export class OrbitalStudio3D {
     this._flowV35 = new WorkFlow3D(this);
     this._initCameraNavigation();
     installWalkMode(this);
-    installVerifyHook(this, THREE);
+    verifyHook?.installVerifyHook(this, THREE);
     this._rebuildArcs();
-    this._animate();
+    // Separate initial construction from the first render so initialization and
+    // the first feed update finish before drawing, with a browser turn between them.
+    this._raf = requestAnimationFrame(this._frame);
   }
 
   _initScene() {
@@ -2338,9 +2349,96 @@ export class OrbitalStudio3D {
     if (wasHidden && this._walkMode) this._setActiveCameraView?.("walk");
   }
 
+  async _warmInitialRenderer() {
+    const renderer = this.renderer;
+    const programs = [];
+    const seenPrograms = new Set();
+    const textures = new Set();
+    const pause = () => new Promise((resolve) => setTimeout(resolve, 0));
+    let started = performance.now();
+    const objects = [];
+    this.scene.traverseVisible((obj) => {
+      if (!(obj.isMesh || obj.isLine || obj.isPoints || obj.isSprite)) return;
+      if (!obj.layers.test(this.camera.layers)) return;
+      objects.push(obj);
+    });
+
+    let batch = [];
+    const flush = () => {
+      if (!batch.length) return;
+      const list = batch;
+      batch = [];
+      // Compile against the real scene so lighting matches the first render.
+      const subset = { traverse: (visit) => list.forEach(visit), traverseVisible() {} };
+      const materials = renderer.compile(subset, this.camera, this.scene);
+      for (const material of materials) {
+        for (const program of renderer.properties.get(material).programs?.values() || []) {
+          if (!seenPrograms.has(program)) {
+            seenPrograms.add(program);
+            programs.push(program);
+          }
+        }
+      }
+    };
+    for (const obj of objects) {
+      if (obj.material && !Array.isArray(obj.material) && !obj.material.visible) continue;
+      batch.push(obj);
+      for (const material of Array.isArray(obj.material) ? obj.material : [obj.material]) {
+        if (!material) continue;
+        for (const value of Object.values(material)) if (value?.isTexture) textures.add(value);
+      }
+      if (batch.length >= 40) {
+        flush();
+        if (performance.now() - started >= 50) {
+          await pause();
+          started = performance.now();
+        }
+      }
+    }
+    flush();
+    // Submit the queued compilation work to the browser's GPU process.
+    renderer.getContext().flush();
+    await pause();
+
+    started = performance.now();
+    for (const program of programs) {
+      if (performance.now() - started >= 50) {
+        await pause();
+        started = performance.now();
+      }
+      program.getUniforms();
+    }
+    await pause();
+
+    started = performance.now();
+    for (const texture of textures) {
+      if (performance.now() - started >= 50) {
+        await pause();
+        started = performance.now();
+      }
+      renderer.initTexture(texture);
+    }
+  }
+
   _animate() {
     if (document.hidden || (this._shellHidden && !this._resolveInitialRender)) {
       this._raf = 0;
+      return;
+    }
+    if (this._resolveInitialRender && !this._initialWarmupDone) {
+      this._raf = 0;
+      if (!this._initialWarmupStarted) {
+        this._initialWarmupStarted = true;
+        // Prepare shaders and textures before drawing the complete first frame.
+        this._warmInitialRenderer()
+          .catch(() => {
+            // Any unfinished preparation is completed by the normal render.
+          })
+          .finally(() => {
+            this._initialWarmupDone = true;
+            if (!this._raf) this._animate();
+          });
+      }
       return;
     }
     this._raf = requestAnimationFrame(this._frame);

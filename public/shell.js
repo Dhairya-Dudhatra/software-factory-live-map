@@ -372,7 +372,7 @@
     initialFeedPromise = null;
     if (!pending) return null;
     const feed = await pending;
-    if (!feed || Date.now() - initialFeedStarted > 10000) return null;
+    if (!feed || Date.now() - initialFeedStarted > Math.max(10000, window.POLL_INTERVAL_MS || 60000)) return null;
     return publicText;
   };
 
