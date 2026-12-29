@@ -18,15 +18,26 @@ import { GLTFLoader } from "https://esm.sh/three@0.170.0/examples/jsm/loaders/GL
  * Classic Scranton Cutaway — Procedural Architectural Textures
  * ========================================================================== */
 
-function createScrantonBackdropTexture() {
+function isDarkTheme() {
+  return document.documentElement.getAttribute("data-theme") === "dark";
+}
+
+function createScrantonBackdropTexture(dark = isDarkTheme()) {
   const c = document.createElement("canvas");
   c.width = 1024;
   c.height = 1024;
   const ctx = c.getContext("2d");
   const g = ctx.createRadialGradient(512, 460, 80, 512, 512, 740);
-  g.addColorStop(0.0, "#f7f4ee");
-  g.addColorStop(0.55, "#f2eee6");
-  g.addColorStop(1.0, "#e7e1d6");
+  if (dark) {
+    // Dark mode: deep neutral surround. The office keeps its own warm lighting.
+    g.addColorStop(0.0, "#2a2e34");
+    g.addColorStop(0.55, "#22262b");
+    g.addColorStop(1.0, "#181b1f");
+  } else {
+    g.addColorStop(0.0, "#f7f4ee");
+    g.addColorStop(0.55, "#f2eee6");
+    g.addColorStop(1.0, "#e7e1d6");
+  }
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, 1024, 1024);
   const tex = new THREE.CanvasTexture(c);
@@ -663,6 +674,7 @@ export class OrbitalStudio3D {
 
     this.scene = new THREE.Scene();
     this.scene.background = createScrantonBackdropTexture();
+    this._backdropDark = isDarkTheme();
 
     this.camera = new THREE.PerspectiveCamera(32, w / h, 0.1, 140);
     this.camera.position.copy(this.defaultCamPos);
@@ -754,6 +766,30 @@ export class OrbitalStudio3D {
       const light = new THREE.PointLight(0xffe3bd, intensity, 5.2, 0);
       this.scene.add(light);
       return light;
+    });
+
+    // Dark mode dims the office lighting but keeps enough fill for faces and labels.
+    // Light mode retains the original daylight values exactly.
+    const baseLights = this.scene.children
+      .filter((obj) => obj.isLight)
+      .map((light) => ({ light, intensity: light.intensity, darkScale: light === faceFill ? 0.70 : 0.46 }));
+    const applyLighting = (dark) => {
+      for (const { light, intensity, darkScale } of baseLights) {
+        light.intensity = dark ? intensity * darkScale : intensity;
+      }
+      if ("environmentIntensity" in this.scene) {
+        this.scene.environmentIntensity = dark ? 0.65 * 0.50 : 0.65;
+      }
+    };
+    if (this._backdropDark) applyLighting(true);
+    window.addEventListener("lbm-themechange", () => {
+      const dark = isDarkTheme();
+      if (dark === this._backdropDark || !this.scene) return;
+      const prev = this.scene.background;
+      this.scene.background = createScrantonBackdropTexture(dark);
+      this._backdropDark = dark;
+      applyLighting(dark);
+      if (prev && prev.dispose) prev.dispose();
     });
   }
 

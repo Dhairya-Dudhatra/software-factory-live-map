@@ -15,11 +15,11 @@ let renderFactoryFlow;
 
 const isFloor = document.body.dataset.page === "floor";
 const [studio, data, inspector, flow, banterModule] = await Promise.all([
-  isFloor ? import("./studio3d.js?v=perf1b") : null,
+  isFloor ? import("./studio3d.js?v=perf1b-v43") : null,
   import("./factory-flow-data.js?v=39"),
   import("./factory-inspector.js?v=39"),
   isFloor ? null : import("./factory-flow.js?v=39"),
-  isFloor ? import("./office-banter.js?v=perf1") : null,
+  isFloor ? import("./office-banter.js?v=perf1-v43") : null,
 ]);
 if (studio) ({ OrbitalStudio3D } = studio);
 ({ strip, handoffById, nodeById } = data);

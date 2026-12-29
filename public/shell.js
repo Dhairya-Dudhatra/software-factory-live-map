@@ -111,7 +111,9 @@
         link.href = "/board.css?v=perf1";
         link.onload = resolve;
         link.onerror = () => { link.remove(); boardCss = null; resolve(); };
-        document.head.appendChild(link);
+        // Keep the theme stylesheet last so it also styles the lazily loaded Board.
+        const darkStyle = document.querySelector('link[rel="stylesheet"][href*="dark.css"]');
+        document.head.insertBefore(link, darkStyle);
       });
     }
     return boardCss;

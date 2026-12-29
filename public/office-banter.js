@@ -1,5 +1,7 @@
 import { getCastFor, pickBanter } from "./office-cast.js?v=34";
 
+const DARK_SPEAKER_ACCENTS = { "#a86f38": "#e2b77f", "#2c5282": "#93c5fd", "#1f8a5b": "#86efac" };
+
 const SHOW_MS = 5200;
 const FADE_MS = 280;
 const BREATH_MS = 2300;
@@ -121,6 +123,7 @@ export function createOfficeBanter(studio, getFeed) {
     const cast = getCastFor(st.type, st.id);
     speaker.textContent = cast.character;
     card.style.setProperty("--speaker-accent", cast.accent);
+    card.style.setProperty("--speaker-accent-dark", DARK_SPEAKER_ACCENTS[String(cast.accent).toLowerCase()] || "#e2b77f");
     text.textContent = line;
     root.dataset.key = key;
     root.dataset.mode = mode;

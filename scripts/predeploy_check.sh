@@ -316,3 +316,6 @@ PY
 
 echo "[predeploy] Running automated 3D scene verification gate..."
 node "$ROOT_DIR/scripts/verify_scene.mjs" --local --version "${VERIFY_VERSION:-local}"
+
+echo "[predeploy] Running dark/light mode contrast and visibility gate..."
+node "$ROOT_DIR/scripts/verify_dark_mode.mjs" --local --out "${DARK_VERIFY_OUT:-/tmp/verify-dark}"
