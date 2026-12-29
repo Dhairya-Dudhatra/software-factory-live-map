@@ -5,104 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="robots" content="noindex, nofollow, noarchive">
   <meta name="referrer" content="no-referrer">
-  <title>Roster · Software Factory</title>
-  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
-  <link rel="stylesheet" href="./styles.css?v=31">
-  <link rel="preconnect" href="https://obs1hq0fcjizqfpk.public.blob.vercel-storage.com" crossorigin>
-  <link rel="modulepreload" href="./roster.js?v=31">
-  <link rel="modulepreload" href="./office-cast.js?v=31">
-  <link rel="modulepreload" href="./feed.js?v=31">
+  <title>Software Factory</title>
+  <script>
+    location.replace("/index.html" + location.search + "#roster");
+  </script>
+  <noscript><meta http-equiv="refresh" content="0;url=/index.html#roster"></noscript>
 </head>
-<body data-page="list" class="page-sub page-roster">
-  <header class="top-overlay">
-    <div class="pill-glass">
-      <span class="brand-word">Software Factory</span>
-      <span id="livePill" class="live-pill"><span class="live-dot"></span>LIVE</span>
-      <span class="meta-divider"></span>
-      <span id="countPill" class="meta-text">3 Core · 0 Cloud</span>
-      <span class="meta-divider"></span>
-      <span id="timePill" class="meta-time">PT</span>
-    </div>
-    <div class="top-actions">
-    <button id="ownerButton" type="button" class="owner-button" aria-label="Unlock owner mode" aria-expanded="false"><svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="4" y="9" width="12" height="8" rx="2"/><path d="M7 9V6a3 3 0 0 1 6 0v3"/></svg><span>Owner</span></button>
-    <nav class="nav-pill" aria-label="Views">
-      <a class="nav-link" href="./index.html">Floor</a>
-      <a class="nav-link" href="./constellation.html">Flow</a>
-      <a class="nav-link active" href="./list.html" aria-current="page">Roster</a>
-    </nav>
-    </div>
-  </header>
-
-  <main class="sub-main">
-    <div id="rosterRoot" aria-busy="true">
-      <div class="rs-intro">
-        <div>
-          <h1>Roster</h1>
-          <p>See what your core team and cloud agents are working on.</p>
-        </div>
-        <span id="rosterResult" class="rs-result" role="status" aria-live="polite"></span>
-      </div>
-
-      <div class="rs-toolbar">
-        <div class="rs-filters" role="group" aria-label="Filter roster">
-          <button type="button" data-roster-filter="all" aria-pressed="true">All <span class="rs-filter-count">–</span></button>
-          <button type="button" data-roster-filter="core" aria-pressed="false">Core Bots <span class="rs-filter-count">–</span></button>
-          <button type="button" data-roster-filter="running" aria-pressed="false">Running <span class="rs-filter-count">–</span></button>
-          <button type="button" data-roster-filter="pr" aria-pressed="false">PR Open <span class="rs-filter-count">–</span></button>
-        </div>
-        <div class="rs-search">
-          <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"></circle><path d="m13 13 4 4"></path></svg>
-          <input id="rosterSearch" type="search" placeholder="Search name, role, character, or task" aria-label="Search roster by name, role, character, or task" autocomplete="off" spellcheck="false">
-          <button id="rosterClear" type="button" aria-label="Clear search" hidden>×</button>
-        </div>
-      </div>
-
-      <div id="rosterLoading" class="rs-loading" role="status">Loading roster…</div>
-      <div id="rosterError" class="rs-empty" role="alert" hidden>
-        <strong>Couldn't load the roster</strong>
-        <p>Check your connection and try again.</p>
-        <button id="rosterRetry" type="button" class="rs-reset">Try again</button>
-      </div>
-
-      <section class="rs-section" data-roster-section="bot" aria-labelledby="rs-core-title">
-        <div class="rs-section-head">
-          <h2 id="rs-core-title">Core Leadership <span class="rs-count">3</span></h2>
-          <span class="rs-section-note">Coordination, engineering &amp; review</span>
-        </div>
-        <div id="rosterCore" class="rs-grid"></div>
-        <div class="rs-section-empty" hidden>No core bots available.</div>
-      </section>
-
-      <section class="rs-section" data-roster-section="cloud" aria-labelledby="rs-cloud-title">
-        <div class="rs-section-head">
-          <h2 id="rs-cloud-title">Active Cloud Agents <span class="rs-count">–</span></h2>
-          <span class="rs-section-note">Dwight Schrute desks</span>
-        </div>
-        <div id="rosterCloud" class="rs-grid"></div>
-        <div class="rs-section-empty" hidden>No active cloud agents right now.</div>
-      </section>
-
-      <div id="rosterEmpty" class="rs-empty" hidden>
-        <strong>No matching bots or agents</strong>
-        <p>Try a different search or switch to another filter.</p>
-        <button type="button" class="rs-reset" data-roster-reset>Clear filters</button>
-      </div>
-      <noscript><p>Enable JavaScript to view the live roster.</p></noscript>
-    </div>
-  </main>
-
-  <aside id="inspectorCard" class="inspector-card" aria-label="Work details" aria-labelledby="inspTitle">
-    <div class="insp-head">
-      <div>
-        <div id="inspTitle" class="insp-title"></div>
-        <div id="inspSub" class="insp-sub"></div>
-      </div>
-      <button id="inspClose" class="insp-close" aria-label="Close">×</button>
-    </div>
-    <div id="inspBody"></div>
-  </aside>
-
-  <script defer src="./config.js?v=31"></script>
-  <script type="module" src="./roster.js?v=31"></script>
+<body data-page="redirect">
+  <a href="/index.html#roster">Open Roster</a>
 </body>
 </html>

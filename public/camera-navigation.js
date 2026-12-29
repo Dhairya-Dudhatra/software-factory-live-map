@@ -1,8 +1,8 @@
-
 // Camera navigation, portrait framing, and automatic architectural cutaways.
 export function installCameraNavigation(Studio, THREE) {
   const P = Studio.prototype;
   const clamp = THREE.MathUtils.clamp;
+  const UP = new THREE.Vector3(0, 1, 0);
 
   Object.assign(P, {
     _clearCameraInertia() {
@@ -18,7 +18,11 @@ export function installCameraNavigation(Studio, THREE) {
     _takeCameraControl() {
       this.camAnim = null;
       this._userInteracted = true;
-      this._setActiveCameraView(null);
+      this._focusedCharacter = null;
+      if (this._viewOffset && (Math.abs(this._viewOffset.x) > 0.0001 || Math.abs(this._viewOffset.y) > 0.0001)) {
+        this._setViewOffset(0, 0);
+      }
+      this._setActiveCameraView(this._walkMode ? "walk" : null);
     },
 
     _setViewOffset(x, y) {
@@ -53,7 +57,7 @@ export function installCameraNavigation(Studio, THREE) {
         fromOffset: { ...(this._viewOffset || { x: 0, y: 0 }) },
         toOffset: { ...offset },
         startTime: performance.now(),
-        duration: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? 1 : 750,
+        duration: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? 1 : 650,
       };
     },
 
@@ -82,6 +86,12 @@ export function installCameraNavigation(Studio, THREE) {
     },
 
     _characterFocusView(key) {
+      // David Wallace sits inside New York Corporate HQ — frame the full NY HQ office
+      // cleanly in the space left free by the inspector so NY HQ is never pushed out of view.
+      if (key === "bot:2639a317" && this.nyLayout) {
+        const nyView = this._nyFocusView();
+        return { pos: nyView.pos, target: nyView.target, offset: { x: 0, y: 0 } };
+      }
       const info = this._characterFace(key);
       if (!info) return null;
       const { face, forward } = info;
@@ -89,7 +99,7 @@ export function installCameraNavigation(Studio, THREE) {
       const h = this.container.clientHeight || window.innerHeight;
       const card = document.getElementById("inspectorCard");
       let desiredX = w * 0.5;
-      let desiredY = h * 0.43;
+      let desiredY = h * 0.45;
       if (card?.classList.contains("open")) {
         const left = card.offsetLeft;
         if (w > 720 && left > w * 0.4) {
@@ -100,20 +110,17 @@ export function installCameraNavigation(Studio, THREE) {
           desiredY = (headerBottom + Math.max(headerBottom + 80, top)) * 0.5;
         }
       }
-      // Keep the camera directly in front of the face; projection offset frames
-      // the portrait in the space left free by the inspector.
-      // Standing models (Creed, Dwight) have smaller world-unit heads than seated
-      // models (Michael, David), so calibrate distance per character for consistent
-      // head-and-shoulders portrait framing.
+      // Keep camera at a safe distance (>= minDistance) so desks/walls never clip
+      // and the character's workspace stays cleanly readable.
       const isCreed = key === "bot:b108bc00";
-      const isDwight = key.startsWith("cloud:");
-      const isDavid = key === "bot:2639a317";
-      const distance = isCreed ? 1.75 : isDwight ? 2.15 : isDavid ? 2.95 : 3.15;
+      const isDwight = key.startsWith("cloud:") || key === "idle:dwight-standby";
+      const minD = this.controls?.minDistance || 3.4;
+      const distance = Math.max(minD + 0.2, isCreed ? 3.8 : isDwight ? 4.0 : 4.2);
       const dir = forward.clone();
-      dir.y = isCreed ? 0.04 : 0.09;
+      dir.y = 0.22;
       dir.normalize();
       const target = face.clone();
-      if (isCreed) target.y -= 0.08;
+      target.y = Math.max(0.6, target.y - 0.12);
       return {
         pos: target.clone().addScaledVector(dir, distance),
         target,
@@ -122,6 +129,13 @@ export function installCameraNavigation(Studio, THREE) {
     },
 
     focusCharacterFace(key, immediate = false) {
+      if (this._walkMode && this.walkToCharacter) {
+        this._focusedCharacter = key;
+        this._inspectorKey = key;
+        this.walkToCharacter(key);
+        this._updateCameraUI();
+        return true;
+      }
       const view = this._characterFocusView(key);
       if (!view) return false;
       this._focusedCharacter = key;
@@ -137,26 +151,48 @@ export function installCameraNavigation(Studio, THREE) {
       const rect = this._safeViewport();
       if (name === "scranton") {
         const pts = [];
-        const hw = this.roomW / 2 + 0.3, hd = this.roomD / 2 + 0.3;
+        const hw = this.roomW / 2, hd = this.roomD / 2;
         for (const x of [-hw, hw]) for (const z of [-hd, hd]) {
-          pts.push(new THREE.Vector3(x, -0.4, z));
+          pts.push(new THREE.Vector3(x, -0.1, z));
         }
-        pts.push(new THREE.Vector3(-hw, 3.05, -hd), new THREE.Vector3(-hw, 3.05, hd), new THREE.Vector3(hw, 3.05, -hd));
-        return this._fitPoints(pts, rect);
+        pts.push(new THREE.Vector3(-hw, 2.65, -hd), new THREE.Vector3(-hw, 2.65, hd), new THREE.Vector3(hw, 2.65, -hd));
+        return { ...this._fitPoints(pts, rect), offset: { x: 0, y: 0 } };
       }
       if (name === "newyork") {
-        return this._fitPoints(this._nyBounds(), rect);
+        return { ...this._fitPoints(this._nyBounds(), rect), offset: { x: 0, y: 0 } };
       }
       this._fitOverview();
-      return { pos: this.defaultCamPos.clone(), target: this.defaultTarget.clone() };
+      return { pos: this.defaultCamPos.clone(), target: this.defaultTarget.clone(), offset: { x: 0, y: 0 } };
     },
 
     setCameraView(name) {
       const card = document.getElementById("inspectorCard");
+      const wasNY = Boolean(this._nySelected || this._activeCameraView === "newyork");
       this._focusedCharacter = null;
       this._inspectorKey = null;
       card?.classList.remove("open");
-      this._updateNYSelection(false);
+      if (name === "walk" || name === "scranton") {
+        if (this.setWalkMode) {
+          const ny = this.nyLayout;
+          const t = this.controls && this.controls.target;
+          const inNY = Boolean(ny && t && Math.abs(t.x - ny.x) < ny.W / 2 + 1.5 && Math.abs(t.z - ny.z) < ny.D / 2 + 1.5);
+          const zone = name === "walk" && (wasNY || inNY) ? "ny" : "scranton";
+          this._updateNYSelection(zone === "ny");
+          this.setWalkMode(true, { zone });
+          this._updateCameraUI();
+          return;
+        }
+      }
+      if (name === "newyork" && this._walkMode && this.setWalkMode) {
+        this._updateNYSelection(true);
+        this.setWalkMode(true, { zone: "ny" });
+        this._updateCameraUI();
+        return;
+      }
+      this._updateNYSelection(name === "newyork");
+      if (this._walkMode && this.setWalkMode) {
+        this.setWalkMode(false, { keepCamera: true });
+      }
       this._userInteracted = name !== "overview";
       this._moveCamera(this._presetView(name));
       this._setActiveCameraView(name);
@@ -164,17 +200,38 @@ export function installCameraNavigation(Studio, THREE) {
     },
 
     zoomCamera(direction) {
+      if (this._walkMode && this.stepWalkForward) {
+        this.stepWalkForward(direction);
+        return;
+      }
       const anim = this.camAnim;
       const target = (anim ? anim.toTarget : this.controls.target).clone();
       const pos = (anim ? anim.toPos : this.camera.position).clone();
-      const offset = anim?.toOffset || this._viewOffset || { x: 0, y: 0 };
       const delta = pos.sub(target);
-      const distance = clamp(delta.length() * (direction > 0 ? 0.72 : 1 / 0.72),
-        this.controls.minDistance, this.controls.maxDistance);
+      // Gentle, predictable 16% zoom step so repeated +/- clicks never throw the office off screen.
+      const factor = direction > 0 ? 0.84 : 1 / 0.84;
+      const distance = clamp(delta.length() * factor, this.controls.minDistance, this.controls.maxDistance);
       delta.setLength(distance);
+
+      // When zooming IN from Overview (or when target sits in the empty gap between Scranton and NY HQ),
+      // steer smoothly toward Scranton's bullpen center so the office stays cleanly framed.
+      if (direction > 0) {
+        const inScranton = Math.abs(target.x) <= this.roomW / 2 - 0.5 && Math.abs(target.z) <= this.roomD / 2 - 0.5;
+        const n = this.nyLayout;
+        const inNY = n && Math.abs(target.x - n.x) <= n.W / 2 + 0.5 && Math.abs(target.z - n.z) <= n.D / 2 + 0.5;
+        if (this._activeCameraView === "overview" || (!inScranton && !inNY)) {
+          target.lerp(new THREE.Vector3(0.2, 0.7, -0.4), 0.38);
+        }
+      }
+      const clampedTarget = this._clampTarget(target);
+      const nextPos = clampedTarget.clone().add(delta);
+      if (nextPos.y < 0.45) nextPos.y = 0.45;
+
+      this._focusedCharacter = null;
       this._userInteracted = true;
-      this._moveCamera({ pos: target.clone().add(delta), target, offset });
-      this.camAnim.duration = 320;
+      // Always clear any stale viewOffset on manual zoom.
+      this._moveCamera({ pos: nextPos, target: clampedTarget, offset: { x: 0, y: 0 } });
+      this.camAnim.duration = 260;
       this._setActiveCameraView(null);
     },
 
@@ -196,10 +253,17 @@ export function installCameraNavigation(Studio, THREE) {
           this.focusCharacterFace(key);
         } else if (!key && this._focusedCharacter) {
           this._focusedCharacter = null;
-          this._userInteracted = false;
-          this._fitOverview();
-          this._moveCamera({ pos: this.defaultCamPos, target: this.defaultTarget });
-          this._setActiveCameraView("overview");
+          // Leave the camera where the user is — do NOT force a fly-back to Overview.
+          // Only smoothly clear any portrait viewOffset if one was active.
+          if (this._viewOffset && (Math.abs(this._viewOffset.x) > 0.0001 || Math.abs(this._viewOffset.y) > 0.0001)) {
+            this._moveCamera({
+              pos: this.camera.position.clone(),
+              target: this.controls.target.clone(),
+              offset: { x: 0, y: 0 },
+            });
+            this.camAnim.duration = 240;
+          }
+          this._userInteracted = true;
         }
       }
       this._updateCameraUI();
@@ -258,49 +322,59 @@ export function installCameraNavigation(Studio, THREE) {
         dom.addEventListener(type, cancel, { capture: true, passive: true });
       }
       c.addEventListener("start", cancel);
-      // Rotation is reserved for right-drag and intentional modifier + left-drag.
-      // OrbitControls otherwise swaps pan and rotate for Ctrl, Meta, and Shift.
-      const studio = this;
+
+      // Left-drag pans; Shift+left-drag, Alt+left-drag, and Right-drag rotate cleanly.
+      // Pass a modifier-neutral event to OrbitControls so it never double-inverts Shift/Ctrl/Meta.
       const onMouseDown = c._onMouseDown;
       c._onMouseDown = function (ev) {
         const saved = this.mouseButtons;
-        const inverted = Boolean(ev.ctrlKey || ev.metaKey || ev.shiftKey);
-        let action = null;
+        let want = null;
         if (ev.button === 0) {
-          action = ev.altKey || ev.shiftKey ? THREE.MOUSE.ROTATE : THREE.MOUSE.PAN;
+          want = (ev.shiftKey || ev.altKey) ? THREE.MOUSE.ROTATE : THREE.MOUSE.PAN;
         } else if (ev.button === 2) {
-          action = THREE.MOUSE.ROTATE;
+          want = THREE.MOUSE.ROTATE;
+        } else if (ev.button === 1) {
+          want = THREE.MOUSE.DOLLY;
         }
-        if (action !== null) {
-          const configured = inverted
-            ? (action === THREE.MOUSE.ROTATE ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE)
-            : action;
-          this.mouseButtons = { ...saved, [ev.button === 0 ? "LEFT" : "RIGHT"]: configured };
+        if (want !== null) {
+          const key = ev.button === 0 ? "LEFT" : ev.button === 2 ? "RIGHT" : "MIDDLE";
+          this.mouseButtons = { ...saved, [key]: want };
         }
+        const cleanEv = {
+          button: ev.button,
+          clientX: ev.clientX,
+          clientY: ev.clientY,
+          ctrlKey: false,
+          metaKey: false,
+          shiftKey: false,
+          altKey: false,
+        };
         try {
-          return onMouseDown.call(this, ev);
+          return onMouseDown.call(this, cleanEv);
         } finally {
           this.mouseButtons = saved;
         }
       };
 
-      // Keep the office at a steady elevation and compensate for the viewing
-      // angle so vertical drags follow the cursor. Face portraits pan on screen.
-      const originalPan = c._pan;
+      // Predictable horizontal floor-plane panning aligned to camera right/forward basis
+      // with a consistent screen-to-world ratio regardless of tilt angle.
       c._pan = function (deltaX, deltaY) {
-        const offset = this.object.position.clone().sub(this.target);
-        const vertical = Math.abs(offset.y) / Math.max(offset.length(), 0.0001);
-        const portrait = Boolean(studio._focusedCharacter) || vertical < 0.3;
-        const saved = this.screenSpacePanning;
-        this.screenSpacePanning = portrait;
-        try {
-          return originalPan.call(this, deltaX, portrait ? deltaY : deltaY / vertical);
-        } finally {
-          this.screenSpacePanning = saved;
-        }
+        const el = this.domElement;
+        const h = el.clientHeight || window.innerHeight;
+        const cam = this.object;
+        cam.updateMatrixWorld(true);
+        const distance = cam.position.distanceTo(this.target);
+        const worldPerPx = (2 * distance * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2))) / h * this.panSpeed;
+        const right = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0);
+        right.y = 0;
+        if (right.lengthSq() > 1e-8) right.normalize();
+        else right.set(1, 0, 0);
+        const forward = new THREE.Vector3().crossVectors(UP, right).normalize();
+        this._panOffset.addScaledVector(right, -deltaX * worldPerPx);
+        this._panOffset.addScaledVector(forward, deltaY * worldPerPx);
       };
 
-      // Keep smoothing consistent regardless of frame rate or pointer event rate.
+      // Crisp, frame-rate-independent damping that settles promptly on release.
       const updateControls = c.update;
       let lastControlUpdate = performance.now();
       c.update = function (...args) {
@@ -309,8 +383,8 @@ export function installCameraNavigation(Studio, THREE) {
         lastControlUpdate = now;
         const remaining = this._panOffset.length() +
           Math.abs(this._sphericalDelta.theta) + Math.abs(this._sphericalDelta.phi);
-        this.dampingFactor = remaining > 0 && remaining < 0.0001
-          ? 1 : 1 - Math.exp(-elapsed * 20);
+        this.dampingFactor = remaining > 0 && remaining < 0.002
+          ? 1 : 1 - Math.exp(-elapsed * 30);
         return updateControls.apply(this, args);
       };
 
@@ -319,6 +393,12 @@ export function installCameraNavigation(Studio, THREE) {
             ev.pointerId !== this._dragPointerId && c._pointers?.length > 1) return;
         this._cameraDragging = false;
         this._dragPointerId = null;
+        // Stop crisply on release with zero residual drift.
+        c._panOffset?.set(0, 0, 0);
+        if (c._sphericalDelta) {
+          c._sphericalDelta.theta = 0;
+          c._sphericalDelta.phi = 0;
+        }
         dom.style.cursor = "grab";
         dom.classList.remove("is-dragging");
       };
@@ -329,14 +409,13 @@ export function installCameraNavigation(Studio, THREE) {
           (ev.button === 2 || (ev.button === 0 && (ev.altKey || ev.shiftKey)));
         this._panning = ev.pointerType === "touch" || (ev.button === 0 && !rotate);
         if (!rotate && ev.pointerType !== "touch") {
-          // Do not carry leftover rotation into a new panning gesture.
           c._sphericalDelta?.set(0, 0, 0);
         }
         this._cameraDragging = true;
         this._cameraDragMoved = false;
         this._dragPointerId = ev.pointerId;
         this._dragStart = { x: ev.clientX, y: ev.clientY };
-        dom.style.cursor = "grabbing";
+        dom.style.cursor = rotate ? "move" : "grabbing";
         dom.classList.add("is-dragging");
       }, { capture: true });
 
@@ -359,6 +438,8 @@ export function installCameraNavigation(Studio, THREE) {
         if (!c._pointers?.length && this._cameraDragging) endDrag();
       });
 
+      // Wheel & Mac trackpad: vertical scroll and pinch (ctrlKey) zoom smoothly toward cursor
+      // on the floor plane; horizontal pan only triggers when Shift is held or |deltaX| clearly dominates.
       dom.addEventListener("wheel", (ev) => {
         ev.preventDefault();
         ev.stopImmediatePropagation();
@@ -367,54 +448,68 @@ export function installCameraNavigation(Studio, THREE) {
         const dx = ev.deltaX * unit;
         const dy = ev.deltaY * unit;
 
-        const wheelNow = performance.now();
-        const sameGesture = wheelNow - (this._lastWheelInput || 0) < 160;
-        this._lastWheelInput = wheelNow;
         const zoomGesture = ev.ctrlKey || ev.metaKey;
-        const trackpadPan = !zoomGesture && (ev.shiftKey || Math.abs(dx) > 0.01 ||
-          (sameGesture && this._wheelGesturePan));
-        this._wheelGesturePan = trackpadPan;
+        const absX = Math.abs(dx);
+        const absY = Math.abs(dy);
+        const trackpadPan = !zoomGesture && (
+          ev.shiftKey ||
+          (absX > 4 && absX > absY * 1.5)
+        );
         if (trackpadPan) {
           const pan = this._wheelPan || new THREE.Vector2();
-          pan.x += ev.shiftKey && Math.abs(dx) < 0.01 ? dy : dx;
-          pan.y += ev.shiftKey && Math.abs(dx) < 0.01 ? 0 : dy;
+          pan.x += ev.shiftKey && absX < 1 ? dy : dx;
+          pan.y += ev.shiftKey && absX < 1 ? 0 : dy;
           this._wheelPan = pan;
           this._panning = true;
           return;
         }
 
-        const normalized = clamp(dy * (ev.ctrlKey ? 3 : 1), -240, 240);
-        const amount = normalized * 0.0015 * c.zoomSpeed;
+        const rawDelta = dy * (ev.ctrlKey ? 2.4 : 1);
+        const normalized = clamp(rawDelta, -220, 220);
+        const amount = normalized * 0.0014 * c.zoomSpeed;
         const now = performance.now();
         const rect = dom.getBoundingClientRect();
         const nx = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
-        const ny = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
+        const nyCoord = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
 
-        if (!this._wheelAnchor || now - (this._wheelTime || 0) > 180 ||
-            Math.hypot(ev.clientX - this._wheelX, ev.clientY - this._wheelY) > 12) {
+        const sign = Math.sign(amount);
+        const reversed = Boolean(this._lastWheelSign && sign && sign !== this._lastWheelSign);
+        if (reversed) {
+          this._clearCameraInertia();
+          this._wheelAnchor = null;
+        }
+        this._lastWheelSign = sign || this._lastWheelSign;
+
+        if (!this._wheelAnchor || reversed || now - (this._wheelTime || 0) > 140 ||
+            Math.hypot(ev.clientX - (this._wheelX ?? -9999), ev.clientY - (this._wheelY ?? -9999)) > 3) {
           this.camera.updateMatrixWorld(true);
           const ray = new THREE.Raycaster();
-          ray.setFromCamera(new THREE.Vector2(nx, ny), this.camera);
+          ray.setFromCamera(new THREE.Vector2(nx, nyCoord), this.camera);
           let anchor = null;
-          if (normalized < 0) {
-            const hits = ray.intersectObjects(this.pickables, false);
-            const hit = hits.find((h) => h.object.userData.pickType === "bot" || h.object.userData.pickType === "cloud");
-            if (hit) {
-              const key = hit.object.userData.pickType + ":" + hit.object.userData.pickId;
-              anchor = this._characterFace(key)?.face || hit.point.clone();
+          const ny = this.nyLayout;
+          if (ny) {
+            const nyPlane = new THREE.Plane(UP, -ny.y);
+            const hitNY = ray.ray.intersectPlane(nyPlane, new THREE.Vector3());
+            if (hitNY &&
+                Math.abs(hitNY.x - ny.x) <= ny.W / 2 + 1.0 &&
+                Math.abs(hitNY.z - ny.z) <= ny.D / 2 + 1.0) {
+              anchor = hitNY;
             }
           }
           if (!anchor) {
-            const forward = this.camera.getWorldDirection(new THREE.Vector3());
-            const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(forward, c.target);
-            anchor = ray.ray.intersectPlane(plane, new THREE.Vector3());
+            const floorPlane = new THREE.Plane(UP, 0);
+            anchor = ray.ray.intersectPlane(floorPlane, new THREE.Vector3());
           }
           this._wheelAnchor = anchor || c.target.clone();
           this._wheelX = ev.clientX;
           this._wheelY = ev.clientY;
         }
         this._wheelTime = now;
-        this._wheelZoom = clamp((this._wheelZoom || 0) + amount, -2.5, 2.5);
+        this._wheelZoom = 0;
+        c._sphericalDelta?.set(0, 0, 0);
+        c._panOffset?.set(0, 0, 0);
+        c._scale = 1;
+        this._applyWheelZoomStep(amount);
       }, { capture: true, passive: false });
 
       // Allow scrolling and panning even when the pointer is over a name label.
@@ -430,33 +525,6 @@ export function installCameraNavigation(Studio, THREE) {
         }));
       }, { passive: false });
 
-      // Double-click empty floor to move the orbit center to that spot.
-      dom.addEventListener("dblclick", (ev) => {
-        const rect = dom.getBoundingClientRect();
-        const ray = new THREE.Raycaster();
-        ray.setFromCamera(new THREE.Vector2(
-          ((ev.clientX - rect.left) / rect.width) * 2 - 1,
-          -((ev.clientY - rect.top) / rect.height) * 2 + 1), this.camera);
-        const hits = ray.intersectObjects(this.pickables, false);
-        if (hits.some((h) => h.object.userData.pickType)) return;
-        const ny = this.nyLayout;
-        let point = null;
-        if (ny) {
-          const p = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -ny.y), new THREE.Vector3());
-          if (p && Math.abs(p.x - ny.x) <= ny.W / 2 && Math.abs(p.z - ny.z) <= ny.D / 2) point = p;
-        }
-        if (!point) {
-          const p = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3());
-          if (p && Math.abs(p.x) <= this.roomW / 2 && Math.abs(p.z) <= this.roomD / 2) point = p;
-        }
-        if (!point) return;
-        point.y += 1.1;
-        const delta = this.camera.position.clone().sub(c.target);
-        delta.setLength(clamp(delta.length() * 0.65, 4.5, Math.max(4.5, delta.length())));
-        this._userInteracted = true;
-        this._moveCamera({ pos: point.clone().add(delta), target: point, offset: this._viewOffset });
-      });
-
       const card = document.getElementById("inspectorCard");
       if (card && !this._inspectorObserver) {
         this._inspectorObserver = new MutationObserver(() => this._syncInspectorSelection());
@@ -469,6 +537,7 @@ export function installCameraNavigation(Studio, THREE) {
       }
 
       document.addEventListener("keydown", (ev) => {
+        if (window.lbmShell && window.lbmShell.tab !== "floor") return;
         if (ev.defaultPrevented || ev.ctrlKey || ev.metaKey || ev.altKey || ev.isComposing) return;
         const target = ev.target instanceof Element ? ev.target : null;
         if (target?.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), dialog, #ownerPopover')) return;
@@ -488,8 +557,15 @@ export function installCameraNavigation(Studio, THREE) {
             this.zoomCamera(1); break;
           case "-": case "_":
             this.zoomCamera(-1); break;
-          case "Escape":
-            this.setCameraView("overview"); break;
+          case "Escape": {
+            const insp = document.getElementById("inspectorCard");
+            if (insp?.classList.contains("open")) {
+              insp.classList.remove("open");
+            } else {
+              this.setCameraView("overview");
+            }
+            break;
+          }
           case "ArrowLeft": case "ArrowRight": case "ArrowUp": case "ArrowDown": {
             if (target?.closest("#inspectorCard, #scheduleDrawer, #handoffTray, #factoryInspector")) {
               handled = false; break;
@@ -519,6 +595,25 @@ export function installCameraNavigation(Studio, THREE) {
       this._setActiveCameraView("overview");
       this._updateCameraUI();
       layout();
+    },
+
+    _applyWheelZoomStep(step) {
+      if (!step || this.camAnim) return;
+      const c = this.controls;
+      const distance = this.camera.position.distanceTo(c.target);
+      const next = clamp(distance * Math.exp(step), c.minDistance, c.maxDistance);
+      const factor = next / distance;
+      const anchor = this._wheelAnchor || c.target;
+      if (Math.abs(factor - 1) > 1e-6) {
+        const newCam = this.camera.position.clone().sub(anchor).multiplyScalar(factor).add(anchor);
+        const rawTarget = c.target.clone().sub(anchor).multiplyScalar(factor).add(anchor);
+        const clampedTarget = this._clampTarget(rawTarget);
+        newCam.add(clampedTarget.clone().sub(rawTarget));
+        if (newCam.y < 0.45) newCam.y = 0.45;
+        this.camera.position.copy(newCam);
+        c.target.copy(clampedTarget);
+      }
+      c.update();
     },
 
     _updateCameraNavigation(dt) {
@@ -551,26 +646,25 @@ export function installCameraNavigation(Studio, THREE) {
         }
       }
 
-      const alpha = 1 - Math.exp(-dt * 14);
-      if (this._wheelZoom && !this.camAnim) {
+      const alpha = 1 - Math.exp(-dt * 20);
+      if (false && this._wheelZoom && !this.camAnim) {
         let step = this._wheelZoom * alpha;
-        if (Math.abs(this._wheelZoom) < 0.0005) step = this._wheelZoom;
+        if (Math.abs(this._wheelZoom) < 0.001) step = this._wheelZoom;
         const distance = this.camera.position.distanceTo(c.target);
         const next = clamp(distance * Math.exp(step), c.minDistance, c.maxDistance);
         const factor = next / distance;
         const anchor = this._wheelAnchor || c.target;
-        if (Math.abs(factor - 1) > 0.0000001) {
-          const newCamera = this.camera.position.clone().sub(anchor).multiplyScalar(factor).add(anchor);
-          const newTarget = c.target.clone().sub(anchor).multiplyScalar(factor).add(anchor);
-          if (newCamera.y > 0.25 && this._insidePanBounds(newTarget)) {
-            this.camera.position.copy(newCamera);
-            c.target.copy(newTarget);
-          } else {
-            this.camera.position.copy(c.target).add(this.camera.position.clone().sub(c.target).setLength(next));
-          }
+        if (Math.abs(factor - 1) > 1e-6) {
+          const newCam = this.camera.position.clone().sub(anchor).multiplyScalar(factor).add(anchor);
+          const rawTarget = c.target.clone().sub(anchor).multiplyScalar(factor).add(anchor);
+          const clampedTarget = this._clampTarget(rawTarget);
+          newCam.add(clampedTarget.clone().sub(rawTarget));
+          if (newCam.y < 0.45) newCam.y = 0.45;
+          this.camera.position.copy(newCam);
+          c.target.copy(clampedTarget);
         }
         this._wheelZoom -= step;
-        if (next === c.minDistance && this._wheelZoom < 0 || next === c.maxDistance && this._wheelZoom > 0) {
+        if ((next === c.minDistance && this._wheelZoom < 0) || (next === c.maxDistance && this._wheelZoom > 0)) {
           this._wheelZoom = 0;
         }
       }
@@ -581,49 +675,74 @@ export function installCameraNavigation(Studio, THREE) {
         pan.sub(step);
         this.camera.updateMatrixWorld(true);
         const right = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0);
-        right.y = 0; right.normalize();
-        const forward = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), right).normalize();
+        right.y = 0;
+        if (right.lengthSq() > 1e-8) right.normalize();
+        else right.set(1, 0, 0);
+        const forward = new THREE.Vector3().crossVectors(UP, right).normalize();
         const distance = this.camera.position.distanceTo(c.target);
         const h = this.container.clientHeight || window.innerHeight;
         const scale = 2 * distance * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) / h * c.panSpeed;
         const move = right.multiplyScalar(step.x * scale).addScaledVector(forward, -step.y * scale);
         c.target.add(move);
         this.camera.position.add(move);
-        if (pan.length() < 0.05) this._wheelPan = null;
+        if (pan.length() < 0.1) this._wheelPan = null;
       }
 
       c.update();
 
       if (!this.camAnim) {
         const before = c.target.clone();
-        const b = this._panBounds();
-        c.target.x = clamp(c.target.x, b.minX, b.maxX);
-        c.target.y = clamp(c.target.y, b.minY, b.maxY);
-        c.target.z = clamp(c.target.z, b.minZ, b.maxZ);
-
-        const correction = c.target.clone().sub(before);
-        if (correction.lengthSq() > 0) this.camera.position.add(correction);
-        if (this.camera.position.y < 0.25) this.camera.position.y = 0.25;
+        const clamped = this._clampTarget(c.target);
+        const correction = clamped.sub(before);
+        if (correction.lengthSq() > 0) {
+          c.target.add(correction);
+          this.camera.position.add(correction);
+        }
+        if (this.camera.position.y < 0.45) this.camera.position.y = 0.45;
       }
     },
 
     _panBounds() {
       const n = this.nyLayout;
-      const d = this.defaultTarget;
       return {
-        minX: Math.min(-this.roomW / 2 - 3, d.x - 3),
-        maxX: Math.max(this.roomW / 2 + 3, n ? n.x + n.W / 2 + 3 : 0, d.x + 3),
-        minZ: Math.min(-this.roomD / 2 - 3, n ? n.z - n.D / 2 - 3 : 0, d.z - 3),
-        maxZ: Math.max(this.roomD / 2 + 3, d.z + 3),
-        minY: Math.min(-2, d.y - 2),
-        maxY: Math.max(n ? n.y + 4 : 5, d.y + 2),
+        minX: -this.roomW / 2 + 1.2,
+        maxX: Math.max(this.roomW / 2 - 1.2, n ? n.x + n.W / 2 - 1.5 : this.roomW / 2 - 1.2),
+        minZ: n ? n.z - n.D / 2 + 1.5 : -this.roomD / 2 + 1.2,
+        maxZ: this.roomD / 2 - 1.2,
+        minY: 0.0,
+        maxY: n ? n.y + 1.4 : 2.2,
       };
     },
 
-    _insidePanBounds(p) {
+    _clampTarget(p) {
+      const out = p.clone();
       const b = this._panBounds();
-      return p.x >= b.minX && p.x <= b.maxX && p.y >= b.minY && p.y <= b.maxY &&
-        p.z >= b.minZ && p.z <= b.maxZ;
+      out.x = clamp(out.x, b.minX, b.maxX);
+      out.y = clamp(out.y, b.minY, b.maxY);
+      out.z = clamp(out.z, b.minZ, b.maxZ);
+      const n = this.nyLayout;
+      if (n) {
+        const scrBackZ = -this.roomD / 2 + 0.8;
+        const nyFrontZ = n.z + n.D / 2 - 0.4;
+        if (out.z < scrBackZ) {
+          const t = clamp((scrBackZ - out.z) / Math.max(0.01, scrBackZ - nyFrontZ), 0, 1);
+          const corridorMinX = THREE.MathUtils.lerp(b.minX, n.x - n.W / 2 + 0.5, t);
+          if (out.x < corridorMinX) out.x = corridorMinX;
+        }
+        const scrRightX = this.roomW / 2 - 0.8;
+        const nyLeftX = n.x - n.W / 2 + 0.5;
+        if (out.x > scrRightX) {
+          const t = clamp((out.x - scrRightX) / Math.max(0.01, nyLeftX - scrRightX), 0, 1);
+          const corridorMaxZ = THREE.MathUtils.lerp(b.maxZ, nyFrontZ, t);
+          if (out.z > corridorMaxZ) out.z = corridorMaxZ;
+        }
+      }
+      return out;
+    },
+
+    _insidePanBounds(p) {
+      const c = this._clampTarget(p);
+      return c.distanceToSquared(p) < 1e-6;
     },
 
     _prepareCutaways() {
@@ -641,11 +760,12 @@ export function installCameraNavigation(Studio, THREE) {
       make("scranton-back", "z", -hd, 1, -hw - 0.3, hw + 0.3, 0);
       make("ny-left", "x", n.x - n.W / 2, 1, n.z - n.D / 2 - 0.3, n.z + n.D / 2 + 0.3, n.y);
       make("ny-back", "z", n.z - n.D / 2, 1, n.x - n.W / 2 - 0.3, n.x + n.W / 2 + 0.3, n.y);
-      make("michael-right", "x", -hw + 3.48, -1, -hd + 4.05, -hd + 7.75, 0);
-      make("michael-front", "z", -hd + 7.75, -1, -hw, -hw + 3.48, 0);
-      make("michael-back", "z", -hd + 4.05, 1, -hw, -hw + 3.48, 0);
-      make("conference-right", "x", -hw + 5.35, -1, -hd, -hd + 4.05, 0);
-      make("conference-front", "z", -hd + 4.05, -1, -hw + 3.45, -hw + 5.35, 0);
+      const ox = this._blueprintMeta?.ox ?? -0.35;
+      const oz = this._blueprintMeta?.oz ?? 0;
+      make("michael-front", "z", oz - 3.75, -1, ox - 4.75, ox - 1.75, 0);
+      make("michael-right", "x", ox - 1.75, -1, oz - 6.30, oz - 3.75, 0);
+      make("conference-front", "z", oz - 3.75, -1, ox - 1.75, ox + 1.45, 0);
+      make("conference-right", "x", ox + 1.45, -1, oz - 6.30, oz - 3.75, 0);
 
       const meshes = [];
       root.traverse((o) => { if (o.isMesh || o.isSprite) meshes.push(o); });

@@ -1,11 +1,12 @@
-import { ownerLinks, mergeOwnerFeed, isOwner } from "./owner.js?v=31";
-import { escapeHtml as esc } from "./factory-inspector.js?v=31";
-import { fetchFeed, feedSignature, formatLivePtClock, pacificDateKey, startPolling, updateLiveClock } from "./feed.js?v=31";
-import { getCastFor } from "./office-cast.js?v=31";
+import { ownerLinks, mergeOwnerFeed, isOwner } from "./owner.js?v=41";
+import { escapeHtml as esc } from "./factory-inspector.js?v=perf4";
+import { fetchFeed, feedSignature, formatLivePtClock, pacificDateKey, startPolling, updateLiveClock } from "./feed.js?v=39";
+import { getCastFor } from "./office-cast.js?v=perf4";
+import { isErrorAgent, isReviewAgent } from "./stage-counts.js?v=perf3";
 import {
   PEOPLE, personFor, plainNode, plainHandoff, plainText, plainTask, plainWorkTitle,
   plainStatus, plainRoutine, builderStatus, FLOOR_HANDOFF_ORDER, FLOOR_EXTRA_HANDOFFS,
-} from "./floor-copy.js?v=31";
+} from "./floor-copy.js?v=39";
 
 let OrbitalStudio3D;
 let createOfficeBanter;
@@ -15,11 +16,11 @@ let renderFactoryFlow;
 
 const isFloor = document.body.dataset.page === "floor";
 const [studio, data, inspector, flow, banterModule] = await Promise.all([
-  isFloor ? import("./studio3d.js?v=31") : null,
-  import("./factory-flow-data.js?v=31"),
-  import("./factory-inspector.js?v=31"),
-  isFloor ? null : import("./factory-flow.js?v=31"),
-  isFloor ? import("./office-banter.js?v=31") : null,
+  isFloor ? import("./studio3d.js?v=45") : null,
+  import("./factory-flow-data.js?v=39"),
+  import("./factory-inspector.js?v=perf4"),
+  isFloor ? null : import("./factory-flow.js?v=perf4"),
+  isFloor ? import("./office-banter.js?v=perf4") : null,
 ]);
 if (studio) ({ OrbitalStudio3D } = studio);
 ({ strip, handoffById, nodeById } = data);
@@ -34,6 +35,7 @@ const params = new URLSearchParams(window.location.search);
 const demoCount = Math.max(0, Math.min(12, parseInt(params.get("demo") || "0", 10) || 0));
 
 let currentFeed = null;
+if (window.lbmShell) window.lbmShell.demoFeed = (feed) => applyOptionalDemoCloudAgents(feed);
 let lastSig = "";
 let lastContentSig = "";
 let studio3d = null;
@@ -87,7 +89,8 @@ function renderTopPill(feed) {
   }
   const countEl = document.getElementById("countPill");
   if (countEl) {
-    countEl.textContent = isFloor
+    const flowPage = document.body.classList.contains("page-flow");
+    countEl.textContent = (isFloor || flowPage)
       ? `${s.core_bots} Team ${s.core_bots === 1 ? "Lead" : "Leads"} · ${s.total_cloud} ${s.total_cloud === 1 ? "Builder" : "Builders"}`
       : `${s.core_bots} Core · ${s.total_cloud} Cloud`;
   }
@@ -105,63 +108,69 @@ function setTrayOpen(open) {
 function renderHandoffDock() {
   const tray = document.getElementById("handoffTray");
   const trigger = document.getElementById("handoffTrigger");
-  if (!tray || !trigger || tray.dataset.ready) return;
-  tray.dataset.ready = "true";
+  if (!tray || !trigger) return;
 
-  const primaryIds = FLOOR_HANDOFF_ORDER;
-  const auxIds = FLOOR_EXTRA_HANDOFFS;
+  const cloud = (currentFeed && Array.isArray(currentFeed.cloud_agents)) ? currentFeed.cloud_agents : [];
+  const countEl = trigger.querySelector(".handoff-trigger-count");
+  if (countEl) countEl.textContent = String(cloud.length);
 
-  const primaryHtml = primaryIds
-    .map((id, index) => {
-      const h = handoffById[id];
-      const copy = plainHandoff(id);
-      return [
-        '<button type="button" class="handoff-item" data-strip-handoff="' + esc(id) + '" aria-pressed="false">',
-        '<span class="handoff-item-route"><span class="handoff-step">' + (index + 1) + '</span>' + esc(plainNode(h.source)) + ' → ' + esc(plainNode(h.target)) + '</span>',
-        '<span class="handoff-item-name">' + esc(copy.title) + '</span>',
-        '<span class="handoff-item-description">' + esc(copy.description) + '</span>',
-        '</button>'
-      ].join("");
-    })
-    .join("");
+  const liveRows = cloud.map((a) => {
+    const isReview = isReviewAgent(a);
+    const isErr = isErrorAgent(a);
+    const stageLabel = isErr ? "Needs Attention" : (isReview ? "Review" : "Build");
+    const route = isErr
+      ? "Creed Bratton (PR Reviewer) → Michael Scott (Engineering Lead)"
+      : isReview
+        ? "Dwight Schrute (Builder) → Creed Bratton (PR Reviewer)"
+        : "Michael Scott (Engineering Lead) → Dwight Schrute (Builder)";
+    const taskId = (isErr ? "triage:" : isReview ? "review:" : "task:") + a.id;
+    return '<button type="button" class="handoff-live-row" data-live-task-id="' + esc(taskId) + '">' +
+      '<span class="handoff-live-badge wf-dot-' + (isReview || isErr ? "review" : "build") + '"></span>' +
+      '<span class="handoff-live-main"><strong>' + esc(plainTask(a)) + '</strong>' +
+      '<small>' + esc(route) + '</small></span>' +
+      '<span class="handoff-live-stage">' + esc(stageLabel) + '</span>' +
+      '</button>';
+  }).join("");
 
-  const auxHtml = auxIds
-    .map((id) => {
-      const h = handoffById[id];
-      return '<button type="button" class="handoff-aux-btn" data-strip-handoff="' + esc(id) + '" aria-pressed="false">' +
-        '<span>' + esc(plainNode(h.source)) + ' → ' + esc(plainNode(h.target)) + '</span>' +
-        '<strong>' + esc(plainHandoff(id).title) + '</strong></button>';
-    })
-    .join("");
+  const bodyHtml = liveRows || '<div class="handoff-empty">No active tasks moving through the floor right now. New work flows from David Wallace (Chief of Staff) → Michael Scott (Engineering Lead) → Dwight Schrute (Builder) → Creed Bratton (PR Reviewer).</div>';
 
-  tray.innerHTML =
+  const idleCompact = cloud.length === 0 && tray.dataset.expanded !== "true";
+  tray.classList.toggle("is-idle-compact", idleCompact);
+  if (idleCompact) {
+    tray.innerHTML = '<div class="handoff-idle-line"><span class="handoff-live-badge"></span><span>Idle · Chief of Staff → Engineering Lead → Builder → PR Reviewer</span>' +
+      '<button type="button" class="handoff-idle-expand" data-idle-expand>Details</button></div>';
+  } else tray.innerHTML =
     '<div class="handoff-tray-head"><div>' +
-    '<h2 class="handoff-tray-title">How work moves through the office</h2>' +
-    '<p class="handoff-tray-intro">From a new idea to a finished update, step by step.</p></div>' +
-    '<span class="handoff-tray-hint">Select a step to learn more</span></div>' +
-    '<div class="handoff-tray-grid">' + primaryHtml + '</div>' +
-    '<div class="handoff-tray-aux">' + auxHtml + '</div>';
+    '<h2 class="handoff-tray-title">Live Work Flow</h2>' +
+    '<p class="handoff-tray-intro">Chief of Staff → Engineering Lead → Builder → PR Reviewer</p></div>' +
+    '<span class="handoff-tray-hint">' + (cloud.length ? "Click a task to highlight its route" : "Idle") + '</span></div>' +
+    '<div class="handoff-live-list">' + bodyHtml + '</div>';
 
-  trigger.addEventListener("click", (ev) => {
-    ev.stopPropagation();
-    setTrayOpen(tray.hidden);
-  });
-
-  tray.addEventListener("click", (ev) => {
-    const button = ev.target.closest("[data-strip-handoff]");
-    if (!button) return;
-    const id = button.dataset.stripHandoff;
-    const choices = id === "context_graph_sync" ? [id, "context_review", "context_health"] : [id];
-    setTrayOpen(false);
-    openHandoff(id, choices);
-  });
-
-  document.addEventListener("click", (ev) => {
-    if (tray.hidden) return;
-    if (!ev.target.closest(".bottom-handoff-dock")) {
+  if (!tray.dataset.bound) {
+    tray.dataset.bound = "true";
+    trigger.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      setTrayOpen(tray.hidden);
+    });
+    tray.addEventListener("click", (ev) => {
+      if (ev.target.closest("[data-idle-expand]")) {
+        tray.dataset.expanded = "true";
+        renderHandoffDock();
+        return;
+      }
+      const btn = ev.target.closest("[data-live-task-id]");
+      if (!btn) return;
+      const tid = btn.dataset.liveTaskId;
+      const wf = studio3d && (studio3d.workFlow || studio3d._flowV35); if (wf) wf.selectTask(tid);
       setTrayOpen(false);
-    }
-  });
+    });
+    document.addEventListener("click", (ev) => {
+      if (tray.hidden) return;
+      if (!ev.target.closest(".bottom-handoff-dock")) {
+        setTrayOpen(false);
+      }
+    });
+  }
 }
 
 function workBadge(status) {
@@ -301,7 +310,7 @@ function setScheduleOpen(open) {
   drawer.hidden = !open;
   trigger.setAttribute("aria-expanded", String(open));
   if (open) {
-    document.getElementById("inspectorCard")?.classList.remove("open");
+    if (!window.lbmShell || window.lbmShell.tab === "floor") document.getElementById("inspectorCard")?.classList.remove("open");
     setTrayOpen(false);
     closeFactoryInspector();
     renderSchedule();
@@ -426,6 +435,7 @@ function initSchedule() {
 
 function openInspector(type, id, choices) {
   if (document.body.dataset.page === "floor") setScheduleOpen(false);
+  if (window.lbmShell && window.lbmShell.tab !== "floor" && type && id && type !== "handoff") window.lbmShell.navigate("floor");
   if (type === "handoff") {
     setTrayOpen(false);
     openHandoff(id, choices || [id]);
@@ -473,15 +483,28 @@ let feedRetryCount = 0;
 let feedRetryTimer = null;
 let polling = false;
 
+
+try {
+  const cached = sessionStorage.getItem("lbm-feed");
+  if (cached && !currentFeed) {
+    currentFeed = JSON.parse(cached);
+    renderAll();
+  }
+} catch (e) {}
+
 async function pollFeed() {
   if (document.hidden || polling) return;
   polling = true;
   try {
-    const text = await fetchFeed(FEED_URL);
+    let text = window.lbmShell?.takeInitialFeed ? await window.lbmShell.takeInitialFeed() : null;
+    if (text === null) text = await fetchFeed(FEED_URL);
     if (text !== lastSig) {
       const next = mergeOwnerFeed(applyOptionalDemoCloudAgents(JSON.parse(text)));
       const signature = feedSignature(next);
       currentFeed = next;
+      lastSig = text;
+      window.lbmShell?.publishFeed(text);
+      try { sessionStorage.setItem("lbm-feed", JSON.stringify(next)); } catch (e) {}
       if (signature !== lastContentSig) {
         renderAll();
         lastContentSig = signature;
@@ -490,6 +513,7 @@ async function pollFeed() {
       }
       lastSig = text;
     } else if (currentFeed) {
+      window.lbmShell?.publishFeed(text);
       renderTopPill(currentFeed);
     }
   } catch (err) {
@@ -508,6 +532,26 @@ async function pollFeed() {
   }
   feedRetryCount = 0;
 }
+
+// The shell can receive the feed first (direct tab visit or Roster retry).
+// Keep the Floor on that same snapshot so both stage views always agree.
+document.addEventListener("shell:feed", () => {
+  const shell = window.lbmShell;
+  if (!shell?.publicText || shell.publicText === lastSig) return;
+  try {
+    const next = mergeOwnerFeed(applyOptionalDemoCloudAgents(shell.publicFeed));
+    const signature = feedSignature(next);
+    currentFeed = next;
+    lastSig = shell.publicText;
+    if (signature !== lastContentSig) {
+      renderAll();
+      lastContentSig = signature;
+    }
+  } catch (err) {
+    console.warn("[Studio] shared feed invalid:", err);
+  }
+});
+if (window.lbmShell?.publicText) document.dispatchEvent(new CustomEvent("shell:feed"));
 
 document.addEventListener("owner:change", () => {
   if (!isFloor || !currentFeed) return;
@@ -531,7 +575,9 @@ function init() {
         onSelect: (type, id, choices) => openInspector(type, id, choices),
       });
       window.__studio3d = studio3d;
+      studio3d.setShellVisible(!window.lbmShell || window.lbmShell.tab === "floor");
       studio3d.banter = createOfficeBanter(studio3d, () => currentFeed);
+      if (currentFeed) studio3d.updateFromFeed(currentFeed);
     }
     document.addEventListener("factory:selection", (ev) => {
       if (!studio3d) return;
@@ -550,6 +596,10 @@ function init() {
 
   document.addEventListener("keydown", (ev) => {
     if (ev.key === "Escape") {
+      if (window.lbmShell && window.lbmShell.tab !== "floor") {
+        setScheduleOpen(false);
+        return;
+      }
       setScheduleOpen(false);
       setTrayOpen(false);
       closeFactoryInspector(true);
@@ -563,8 +613,19 @@ function init() {
     if (!document.hidden) updateLiveClock();
   }, 10000);
   renderHandoffDock();
-  if (studio3d) studio3d.initialRender.then(() => startPolling(pollFeed, POLL_MS));
-  else startPolling(pollFeed, POLL_MS);
+  let pollingStarted = false;
+  const beginPolling = () => {
+    if (pollingStarted) return;
+    pollingStarted = true;
+    startPolling(pollFeed, POLL_MS);
+  };
+  if (!studio3d || (window.lbmShell && window.lbmShell.tab !== "floor")) beginPolling();
+  else {
+    studio3d.initialRender.then(beginPolling);
+    document.addEventListener("shell:change", (ev) => {
+      if (ev.detail.tab !== "floor") beginPolling();
+    });
+  }
 }
 
 // Start network-heavy scene and feed loading after the document finishes loading.

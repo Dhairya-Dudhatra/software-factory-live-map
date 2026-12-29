@@ -28,6 +28,9 @@ fi
 OWNER_UPLOAD_STATUS=0
 if [ -n "${BOT_MAP_OWNER_BLOB_PUT_URL:-}" ]; then
   python3 "$ROOT_DIR/scripts/publish_owner.py" || OWNER_UPLOAD_STATUS=$?
+  if [ -f /workspace/context-graph/factory-board.json ]; then
+    python3 "$ROOT_DIR/scripts/publish_owner_board.py" || OWNER_UPLOAD_STATUS=$?
+  fi
 fi
 
 SHOULD_UPLOAD="$(python3 - "$ROOT_DIR/state/status.json" "$ROOT_DIR/state/.last_publish.json" "${BOT_MAP_FORCE_PUBLISH:-0}" <<'PY'

@@ -1,9 +1,10 @@
-import { ownerLinks, mergeOwnerFeed } from "./owner.js?v=31";
-import { getCastFor } from "./office-cast.js?v=31";
-import { fetchFeed, feedSignature, startPolling, updateLiveClock as updateClock } from "./feed.js?v=31";
+import { ownerLinks, mergeOwnerFeed } from "./owner.js?v=41";
+import { getCastFor } from "./office-cast.js?v=perf4";
+import { fetchFeed, feedSignature, startPolling, updateLiveClock as updateClock } from "./feed.js?v=39";
 
+const shell = window.lbmShell;
 const root = document.getElementById("rosterRoot");
-const inspector = document.getElementById("inspectorCard");
+const inspector = document.getElementById("rosterInspectorCard");
 const feedUrl = window.FEED_URL || "./status.json";
 const pollMs = window.POLL_INTERVAL_MS || 60000;
 const demoCount = Math.max(0, Math.min(12, parseInt(new URLSearchParams(location.search).get("demo") || "0", 10) || 0));
@@ -185,8 +186,8 @@ function renderInspector() {
     closeInspector();
     return;
   }
-  document.getElementById("inspTitle").textContent = e.name;
-  document.getElementById("inspSub").textContent = e.subtitle;
+  document.getElementById("rosterInspTitle").textContent = e.name;
+  document.getElementById("rosterInspSub").textContent = e.subtitle;
   const related = e.related.map((a) => entries.find((x) => x.type === "cloud" && x.id === a.id)).filter(Boolean);
   const html = '<div class="rs-inspector-top"><img src="' + esc(e.cast.avatar) + '" alt="" width="52" height="52" style="--ring:' + esc(e.cast.accent) + '">' + badge(e.status) + '</div>' +
     '<div class="rs-label">Current work</div><h3 class="rs-inspector-title">' + esc(e.title) + '</h3>' +
@@ -194,7 +195,7 @@ function renderInspector() {
     (related.length ? '<div class="rs-related"><div class="rs-label">Linked cloud agents</div>' + related.map((r) =>
       '<div class="rs-related-item"><button type="button" class="rs-related-title" data-rs-open="' + esc(r.key) + '">' + esc(r.title) + '</button><div class="rs-related-bottom">' + badge(r.status) + '</div>' + ownerLinks(r.item) + '</div></div>'
     ).join("") + '</div>' : '');
-  const body = document.getElementById("inspBody");
+  const body = document.getElementById("rosterInspBody");
   if (body._html !== html) {
     body.innerHTML = html;
     body._html = html;
@@ -209,7 +210,7 @@ function openInspector(e, trigger) {
   inspector.classList.add("open");
   renderInspector();
   inspector.scrollTop = 0;
-  document.getElementById("inspClose").focus({ preventScroll: true });
+  document.getElementById("rosterInspClose").focus({ preventScroll: true });
 }
 function closeInspector() {
   if (!inspector.classList.contains("open")) return;
@@ -219,7 +220,7 @@ function closeInspector() {
 }
 
 function renderTop() {
-  if (!feed) return;
+  if (!feed || shell) return;
   const stale = Date.now() - feed.generated_at_ms > 45 * 60 * 1000;
   const live = document.getElementById("livePill");
   live.classList.toggle("stale", stale && !demoCount);
@@ -242,7 +243,8 @@ async function poll() {
   polling = true;
   try {
     const text = await fetchFeed(feedUrl);
-    if (text !== lastText) {
+    if (shell) shell.publishFeed(text);
+    if (text !== lastText || !feed) {
       const next = mergeOwnerFeed(addDemo(JSON.parse(text)));
       if (!Array.isArray(next.bots) || !Array.isArray(next.cloud_agents)) throw new Error("Invalid roster feed");
       const signature = feedSignature(next);
@@ -279,6 +281,30 @@ async function poll() {
   }
 }
 
+function acceptSharedFeed(text) {
+  if (!text || (text === lastText && feed)) return;
+  try {
+    const next = mergeOwnerFeed(addDemo(JSON.parse(text)));
+    if (!Array.isArray(next.bots) || !Array.isArray(next.cloud_agents)) return;
+    const signature = feedSignature(next);
+    feed = next;
+    if (signature !== lastContentSig) {
+      entries = buildEntries(feed);
+      reconcile(document.getElementById("rosterCore"), entries.filter((e) => e.type === "bot"));
+      reconcile(document.getElementById("rosterCloud"), entries.filter((e) => e.type === "cloud"));
+      applyFilters();
+      renderInspector();
+      lastContentSig = signature;
+    }
+    lastText = text;
+    document.getElementById("rosterLoading").hidden = true;
+    document.getElementById("rosterError").hidden = true;
+    root.setAttribute("aria-busy", "false");
+  } catch (err) {
+    console.warn("[Roster] shared feed invalid:", err);
+  }
+}
+
 document.addEventListener("owner:change", () => {
   if (!feed) return;
   feed = mergeOwnerFeed(feed);
@@ -306,12 +332,13 @@ function initRoster() {
     const card = ev.target.closest(".rs-card");
     if (card) openInspector(entries.find((e) => e.key === card.dataset.key), ev.target.closest("button") || card.querySelector(".rs-title"));
   });
-  document.getElementById("inspClose").addEventListener("click", closeInspector);
+  document.getElementById("rosterInspClose").addEventListener("click", closeInspector);
   inspector.addEventListener("click", (ev) => {
     const target = ev.target.closest("[data-rs-open]");
     if (target) openInspector(entries.find((e) => e.key === target.dataset.rsOpen), target);
   });
   document.addEventListener("keydown", (ev) => {
+    if (shell && shell.tab !== "roster") return;
     if (ev.key === "Escape") {
       if (inspector.classList.contains("open")) closeInspector();
       else if (document.activeElement === search && search.value) resetSearch();
@@ -323,11 +350,26 @@ function initRoster() {
     }
   });
   updateClock();
+  if (shell) {
+    acceptSharedFeed(shell.publicText);
+    document.addEventListener("shell:feed", () => acceptSharedFeed(shell.publicText));
+    if (!feed) shell.ensureFeed().then((data) => {
+      if (data) acceptSharedFeed(shell.publicText);
+      else poll();
+    });
+    // Fallback refresh if the 3D application has not initialized.
+    setInterval(() => {
+      if (!document.hidden && shell.tab === "roster" && !window.__studio3d) poll();
+    }, pollMs);
+    return;
+  }
   startPolling(poll, pollMs);
   setInterval(() => {
     if (!document.hidden) { updateClock(); renderTop(); }
   }, 10000);
 }
 
-if (document.readyState === "complete") setTimeout(initRoster, 0);
+if (shell && document.readyState !== "loading") initRoster();
+else if (shell) document.addEventListener("DOMContentLoaded", initRoster, { once: true });
+else if (document.readyState === "complete") setTimeout(initRoster, 0);
 else window.addEventListener("load", () => setTimeout(initRoster, 0), { once: true });

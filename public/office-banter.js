@@ -1,4 +1,6 @@
-import { getCastFor, pickBanter } from "./office-cast.js?v=31";
+import { getCastFor, pickBanter } from "./office-cast.js?v=perf4";
+
+const DARK_SPEAKER_ACCENTS = { "#a86f38": "#e2b77f", "#2c5282": "#93c5fd", "#1f8a5b": "#86efac" };
 
 const SHOW_MS = 5200;
 const FADE_MS = 280;
@@ -50,6 +52,15 @@ export function createOfficeBanter(studio, getFeed) {
 
   const blocked = () => Boolean(inspector?.classList.contains("open") || (schedule && !schedule.hidden));
 
+  function syncSpeakerLabel() {
+    const key = current && !root.hidden ? current.key : null;
+    for (const [id, st] of studio.stations) {
+      const speaking = key !== null && (id === key || (st.type + ":" + st.id) === key);
+      st.el.classList.toggle("is-speaking", speaking);
+      st.leaderEl?.classList.toggle("is-speaking", speaking);
+    }
+  }
+
   function available() {
     return [...studio.stations.keys()].filter((key) => {
       const a = studio.getBanterAnchor(key);
@@ -81,6 +92,7 @@ export function createOfficeBanter(studio, getFeed) {
       root.hidden = true;
       root.classList.remove("is-leaving");
       current = null;
+      syncSpeakerLabel();
       return;
     }
     if (!current.leaving) {
@@ -95,6 +107,12 @@ export function createOfficeBanter(studio, getFeed) {
   }
 
   function show(key, mode) {
+    const shown = showBubble(key, mode);
+    syncSpeakerLabel();
+    return shown;
+  }
+
+  function showBubble(key, mode) {
     const feed = getFeed();
     if (!key || !feed || !enabled || blocked()) return false;
     const st = studio.stations.get(key);
@@ -105,6 +123,7 @@ export function createOfficeBanter(studio, getFeed) {
     const cast = getCastFor(st.type, st.id);
     speaker.textContent = cast.character;
     card.style.setProperty("--speaker-accent", cast.accent);
+    card.style.setProperty("--speaker-accent-dark", DARK_SPEAKER_ACCENTS[String(cast.accent).toLowerCase()] || "#e2b77f");
     text.textContent = line;
     root.dataset.key = key;
     root.dataset.mode = mode;
@@ -134,7 +153,7 @@ export function createOfficeBanter(studio, getFeed) {
   function position() {
     if (!current) return;
     const anchor = studio.getBanterAnchor(current.key);
-    if (!anchor) {
+    if (!anchor || (studio._walkMode && anchor.dist > 8.5)) {
       hide(true);
       nextAt = performance.now() + BREATH_MS;
       return;
@@ -160,15 +179,16 @@ export function createOfficeBanter(studio, getFeed) {
     const label = anchor.label;
     const targetX = anchor.x;
     const baseX = clamp(targetX - bw / 2, margin, Math.max(margin, w - bw - margin));
-    const aboveY = Math.min(label.top, anchor.headY) - bh - 9;
+    // v37c: the speaker's name pill is hidden while they talk, so anchor the bubble just above the head.
+    const aboveY = anchor.headY - bh - 12;
 
     const obstacles = [];
     for (const key of studio.stations.keys()) {
       const a = studio.getBanterAnchor(key);
       if (!a) continue;
       const self = key === current.key;
-      obstacles.push({ rect: a.label, weight: self ? 120 : 3, self });
-      obstacles.push({ rect: a.face, weight: self ? 120 : 10, self });
+      obstacles.push({ rect: a.label, weight: self ? 500 : 300, self, isLabel: true });
+      obstacles.push({ rect: a.face, weight: self ? 160 : 18, self });
     }
     if (tray && !tray.hidden) obstacles.push({ rect: tray.getBoundingClientRect(), weight: 100 });
     // Skip candidate scoring and DOM writes when the layout has not changed.
@@ -199,15 +219,15 @@ export function createOfficeBanter(studio, getFeed) {
         add(baseX + dx, aboveY + dy, Math.abs(dx) * 3 - dy * 6);
       }
     }
-    // Sit directly on the name pill when the projected head anchor is slightly higher.
+    // Sit cleanly above the name pill when the projected head anchor is slightly higher.
     if (anchor.headY < label.top && label.top - anchor.headY <= 12) {
-      add(baseX, label.top - bh - 9, 0);
+      add(baseX, label.top - bh - 12, 0);
     }
     // Tuck the bubble beside the speaker when nearby labels crowd the space above.
     const sideY = label.top - bh * 0.35;
-    add(label.right + 10, sideY, 120, "right");
-    add(label.left - bw - 10, sideY, 120, "left");
-    add(baseX, anchor.face.bottom + 9, 2200, "below");
+    add(label.right + 14, sideY, 120, "right");
+    add(label.left - bw - 14, sideY, 120, "left");
+    add(baseX, anchor.face.bottom + 12, 2200, "below");
 
     let best = null;
     let bestScore = Infinity;
@@ -217,8 +237,11 @@ export function createOfficeBanter(studio, getFeed) {
       let score = c.penalty;
       let selfOverlap = 0;
       for (const o of obstacles) {
-        score += overlap(rect, o.rect, 3) * o.weight;
-        if (o.self) selfOverlap += overlap(rect, o.rect);
+        const pad = o.isLabel ? 8 : 3;
+        const ov = overlap(rect, o.rect, pad);
+        score += ov * o.weight;
+        if (o.isLabel && ov > 0) score += 250000 + ov * 80;
+        if (o.self) selfOverlap += overlap(rect, o.rect, pad);
       }
       if (selfOverlap > 0) score += 1000000 + selfOverlap * 120;
       if (placement !== null && i === placement) score -= 35;
@@ -226,6 +249,17 @@ export function createOfficeBanter(studio, getFeed) {
         bestScore = score;
         best = { ...c, i };
       }
+    }
+    if (studio._walkMode) {
+      const gx = Math.max(0, best.x - label.right, label.left - (best.x + bw));
+      const gy = Math.max(0, best.y - label.bottom, label.top - (best.y + bh));
+      if (Math.hypot(gx, gy) > 90) { hide(true); nextAt = performance.now() + BREATH_MS; return; }
+    }
+    {
+      // v37c: never let a bubble drift far from its speaker.
+      const sgx = Math.max(0, best.x - (targetX + 30), (targetX - 30) - (best.x + bw));
+      const sgy = Math.max(0, best.y - anchor.headY, (anchor.headY - 70) - (best.y + bh));
+      if (Math.hypot(sgx, sgy) > 60) { hide(true); nextAt = performance.now() + BREATH_MS; return; }
     }
     placement = best.i;
     const transform = `translate3d(${best.x.toFixed(1)}px, ${best.y.toFixed(1)}px, 0)`;

@@ -1,27 +1,46 @@
-import { handoffsBetween, handoffById } from "./factory-flow-data.js?v=31";
-import { escapeHtml } from "./factory-inspector.js?v=31";
-import { OFFICE_CAST } from "./office-cast.js?v=31";
-import { personFor, plainStatus, plainHandoff, plainNode, builderStatus } from "./floor-copy.js?v=31";
+import { handoffsBetween, handoffById } from "./factory-flow-data.js?v=39";
+import { escapeHtml } from "./factory-inspector.js?v=perf4";
+import { OFFICE_CAST } from "./office-cast.js?v=perf4";
+import { personFor, plainStatus, plainHandoff, plainNode, plainTask, builderStatus } from "./floor-copy.js?v=39";
 import * as THREE from "https://esm.sh/three@0.170.0";
 import { OrbitControls } from "https://esm.sh/three@0.170.0/examples/jsm/controls/OrbitControls.js";
-import { installCameraNavigation } from "./camera-navigation.js?v=31";
-import { buildNewYorkHQ, createChartTexture } from "./new-york-hq.js?v=31";
-import { IdleDwightController } from "./idle-dwight.js?v=31";
+import { installCameraNavigation } from "./camera-navigation.js?v=perf1";
+import { buildNewYorkHQ, createChartTexture } from "./new-york-hq.js?v=39";
+import { IdleDwightController } from "./idle-dwight.js?v=39";
+import { buildBlueprintScranton } from "./blueprint-scranton.js?v=45";
+import { installWalkMode } from "./walk-mode.js?v=perf1b";
+import { WorkFlow3D } from "./work-flow-3d.js?v=perf4";
+import { AmbientCoworkers } from "./ambient-coworkers.js?v=39";
 import { GLTFLoader } from "https://esm.sh/three@0.170.0/examples/jsm/loaders/GLTFLoader.js";
+
+const verifyHook = new URLSearchParams(window.location.search).get("verify") === "1"
+  ? await import("./verify-hook.js?v=39")
+  : null;
 
 /* ============================================================================
  * Classic Scranton Cutaway — Procedural Architectural Textures
  * ========================================================================== */
 
-function createScrantonBackdropTexture() {
+function isDarkTheme() {
+  return document.documentElement.getAttribute("data-theme") === "dark";
+}
+
+function createScrantonBackdropTexture(dark = isDarkTheme()) {
   const c = document.createElement("canvas");
   c.width = 1024;
   c.height = 1024;
   const ctx = c.getContext("2d");
   const g = ctx.createRadialGradient(512, 460, 80, 512, 512, 740);
-  g.addColorStop(0.0, "#f7f4ee");
-  g.addColorStop(0.55, "#f2eee6");
-  g.addColorStop(1.0, "#e7e1d6");
+  if (dark) {
+    // Dark mode: deep neutral surround. The office keeps its own warm lighting.
+    g.addColorStop(0.0, "#2a2e34");
+    g.addColorStop(0.55, "#22262b");
+    g.addColorStop(1.0, "#181b1f");
+  } else {
+    g.addColorStop(0.0, "#f7f4ee");
+    g.addColorStop(0.55, "#f2eee6");
+    g.addColorStop(1.0, "#e7e1d6");
+  }
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, 1024, 1024);
   const tex = new THREE.CanvasTexture(c);
@@ -389,7 +408,13 @@ function sharedGeometry(Type, ...args) {
 }
 
 function sharedMaterial(Type, params) {
-  const key = Type.name + ":" + JSON.stringify(params, (k, v) => v?.isTexture ? v.uuid : v);
+  // JSON.stringify calls toJSON before the replacer. Replace textures first so
+  // building a cache key does not encode the texture image as a PNG data URL.
+  const keyParams = {};
+  for (const [name, value] of Object.entries(params)) {
+    keyParams[name] = value?.isTexture ? value.uuid : value;
+  }
+  const key = Type.name + ":" + JSON.stringify(keyParams, (k, v) => v?.isTexture ? v.uuid : v);
   let material = materialCache.get(key);
   if (!material) {
     material = new Type(params);
@@ -463,6 +488,9 @@ function batchStaticGroup(group) {
   const buckets = new Map();
   const visit = (obj) => {
     if (obj !== group && obj.name.startsWith("cutaway-")) return;
+    // Declutter hides furniture by visible=false before this merge. Skip hidden
+    // subtrees so merged batches do not bring removed desks, plants, or partitions back.
+    if (obj !== group && obj.visible === false) return;
     collect(obj);
     for (const child of obj.children) visit(child);
   };
@@ -575,6 +603,22 @@ export class OrbitalStudio3D {
     this.pointer = new THREE.Vector2(-9, -9);
     this.downPos = { x: 0, y: 0 };
     this.gltfLoader = new GLTFLoader();
+    const loadModel = this.gltfLoader.loadAsync.bind(this.gltfLoader);
+    this.gltfLoader.loadAsync = async (url) => {
+      const early = window.lbmTakeModel ? window.lbmTakeModel(url) : null;
+      if (early) {
+        let data = null;
+        try { data = await early; } catch {}
+        if (data) {
+          return new Promise((resolve, reject) => {
+            const base = url.slice(0, url.lastIndexOf("/") + 1);
+            try { this.gltfLoader.parse(data, base, resolve, reject); }
+            catch (err) { reject(err); }
+          });
+        }
+      }
+      return loadModel(url);
+    };
     this.modelCache = new Map();
     this.initialRender = new Promise((resolve) => { this._resolveInitialRender = resolve; });
     this._modelBounds = new WeakMap();
@@ -599,6 +643,7 @@ export class OrbitalStudio3D {
     this.roomW = 13.8;
     this.roomD = 12.6;
     this.bullpenSlots = [];
+    this._salesClump = null;
     this.coreAnchors = {};
 
     // Classic elevated isometric cutaway vantage matching Option A
@@ -630,17 +675,24 @@ export class OrbitalStudio3D {
     this.idleDwight = new IdleDwightController({
       THREE,
       studio: this,
-      anchorPos: new THREE.Vector3(1.85, 0, 4.45),
+      anchorPos: new THREE.Vector3(-0.55, 0, 1.75),
     });
     this.root.add(this.idleDwight.root);
 
+    this.ambientCoworkers = new AmbientCoworkers(this);
     this._applyLayoutTier(0, true);
     this._buildCoreCast();
     this._positionCoreCast();
     this._rebuildArcs();
     this._bindEvents();
+    this._flowV35 = new WorkFlow3D(this);
     this._initCameraNavigation();
-    this._animate();
+    installWalkMode(this);
+    verifyHook?.installVerifyHook(this, THREE);
+    this._rebuildArcs();
+    // Separate initial construction from the first render so initialization and
+    // the first feed update finish before drawing, with a browser turn between them.
+    this._raf = requestAnimationFrame(this._frame);
   }
 
   _initScene() {
@@ -649,6 +701,7 @@ export class OrbitalStudio3D {
 
     this.scene = new THREE.Scene();
     this.scene.background = createScrantonBackdropTexture();
+    this._backdropDark = isDarkTheme();
 
     this.camera = new THREE.PerspectiveCamera(32, w / h, 0.1, 140);
     this.camera.position.copy(this.defaultCamPos);
@@ -658,11 +711,13 @@ export class OrbitalStudio3D {
       alpha: false,
       powerPreference: "high-performance",
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     this.renderer.setSize(w, h);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.02;
     this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.autoUpdate = false;
+    this.renderer.shadowMap.needsUpdate = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.container.appendChild(this.renderer.domElement);
 
@@ -673,8 +728,8 @@ export class OrbitalStudio3D {
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     Object.assign(this.controls, {
-      enableDamping: true,
-      dampingFactor: 0.25,
+      enableDamping: false,
+      dampingFactor: 0.35,
       enablePan: true,
       autoRotate: false,
       mouseButtons: { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE },
@@ -682,11 +737,11 @@ export class OrbitalStudio3D {
       screenSpacePanning: false,
       minAzimuthAngle: -Infinity,
       maxAzimuthAngle: Infinity,
-      minDistance: 1.2,
-      maxDistance: 46,
-      minPolarAngle: 0.32,
-      maxPolarAngle: Math.PI / 2 - 0.08,
-      rotateSpeed: 0.78,
+      minDistance: 3.4,
+      maxDistance: 42,
+      minPolarAngle: 0.78,
+      maxPolarAngle: Math.PI / 2 - 0.12,
+      rotateSpeed: 0.55,
       panSpeed: 1,
       zoomSpeed: 0.9,
     });
@@ -700,7 +755,7 @@ export class OrbitalStudio3D {
     const keyLight = new THREE.DirectionalLight(0xffefd9, 1.65);
     keyLight.position.set(11.0, 17.0, 12.5);
     keyLight.castShadow = true;
-    keyLight.shadow.mapSize.set(2048, 2048);
+    keyLight.shadow.mapSize.set(1024, 1024);
     keyLight.shadow.camera.near = 2;
     keyLight.shadow.camera.far = 100;
     keyLight.shadow.camera.left = -14;
@@ -738,6 +793,32 @@ export class OrbitalStudio3D {
       const light = new THREE.PointLight(0xffe3bd, intensity, 5.2, 0);
       this.scene.add(light);
       return light;
+    });
+
+    // Dark mode dims the office lighting but keeps enough fill for faces and labels.
+    // Light mode retains the original daylight values exactly.
+    const baseLights = this.scene.children
+      .filter((obj) => obj.isLight)
+      .map((light) => ({ light, intensity: light.intensity, darkScale: light === faceFill ? 0.70 : 0.46 }));
+    const applyLighting = (dark) => {
+      for (const { light, intensity, darkScale } of baseLights) {
+        light.intensity = dark ? intensity * darkScale : intensity;
+      }
+      this._scrantonFinish?.applyTheme(dark);
+      if (this._scrantonWallWash) this._scrantonWallWash.visible = dark;
+      if ("environmentIntensity" in this.scene) {
+        this.scene.environmentIntensity = dark ? 0.65 * 0.50 : 0.65;
+      }
+    };
+    if (this._backdropDark) applyLighting(true);
+    window.addEventListener("lbm-themechange", () => {
+      const dark = isDarkTheme();
+      if (dark === this._backdropDark || !this.scene) return;
+      const prev = this.scene.background;
+      this.scene.background = createScrantonBackdropTexture(dark);
+      this._backdropDark = dark;
+      applyLighting(dark);
+      if (prev && prev.dispose) prev.dispose();
     });
   }
 
@@ -1001,9 +1082,9 @@ export class OrbitalStudio3D {
       // David Wallace — New York Corporate HQ
       cosPos: new THREE.Vector3(ny.x + ny.davidX, ny.y + 0.035, ny.z + ny.davidZ),
       // Michael Scott — Back-left glass-walled Regional Manager's Office (along X = -halfW)
-      elPos: new THREE.Vector3(-halfW + 1.32, 0, -halfD + 5.75),
-      // Creed Bratton — Back-right Quality Assurance corner (along Z = -halfD)
-      prrPos: new THREE.Vector3(halfW - 2.25, 0, -halfD + 1.85),
+      elPos: new THREE.Vector3(-halfW + 3.60, 0, -halfD + 0.78),
+      // Creed Bratton — standing beside his desk in the bottom Creed pair (blueprint)
+      prrPos: new THREE.Vector3(-halfW + 7.52, 0, -halfD + 10.65),
     };
 
     const warmPositions = [
@@ -1025,6 +1106,7 @@ export class OrbitalStudio3D {
     // Fit both offices into the area between the header and bottom controls.
     this._fitOverview();
     this._rebuildNYHighlight();
+    this.ambientCoworkers?.layout();
 
     if (immediateCamera) {
       this.camera.position.copy(this.defaultCamPos);
@@ -1150,65 +1232,19 @@ export class OrbitalStudio3D {
     g.add(baseBack);
 
     // 5. Daylight Windows with Wooden Venetian Blinds (Conference Room + Creed QA Corner)
-    this._addVenetianWindow(g, -halfW + 0.02, 1.82, -halfD + 2.15, Math.PI / 2, 2.35, 1.48);
-    this._addVenetianWindow(g, -halfW + 3.25, 1.82, -halfD + 0.02, 0, 2.45, 1.48);
-    this._addVenetianWindow(g, halfW - 4.55, 1.82, -halfD + 0.02, 0, 1.75, 1.48);
 
     this._buildScrantonWarmDetails(g, halfW, halfD);
 
-    // 6. Scranton Conference Room
-    this._buildConferenceRoom(g, halfW, halfD);
     buildNewYorkHQ(this, g, (resource) => sharedResources.add(resource));
 
-    // 7. Michael Scott's Regional Manager's Office (Back-left: X in [-halfW, -halfW+3.6], Z in [-halfD+4.2, -halfD+8.0])
-    this._buildMichaelOffice(g, halfW, halfD);
-
-    // 8. Reception & Break Corner (Far-left foreground: coat rack, water cooler, plant, copier, curved reception desk)
-    this._buildReceptionCorner(g, halfW, halfD);
-
-    // 9. Creed Bratton's Quality Assurance Corner (Far-right along Z = -halfD)
-    this._buildCreedCorner(g, halfW, halfD);
+    // 6-9. v34 blueprint rebuild: elevator lobby, Michael's office and conference room on the
+    // top wall, reception, Jim & Dwight and Phyllis & Stanley clumps, bottom-left accounting,
+    // Meredith & Creed, kitchen, restrooms, break room and annex.
+    buildBlueprintScranton(this, g, halfW, halfD);
+    sharedResources.add(this._scrantonFinish.shadeMaterial);
+    sharedResources.add(this._scrantonFinish.windowMaterial);
   }
 
-  _addVenetianWindow(parent, x, y, z, rotY, w, h) {
-    const wg = new THREE.Group();
-    wg.position.set(x, y, z);
-    wg.rotation.y = rotY;
-
-    // Bright daylight pane
-    const pane = new THREE.Mesh(sharedGeometry(THREE.PlaneGeometry, w, h), this.mat.windowSky);
-    pane.position.z = 0.015;
-    wg.add(pane);
-
-    // Aluminum outer frame
-    const frameT = 0.06;
-    const topBar = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, w + frameT * 2, frameT, 0.07), this.mat.aluminum);
-    topBar.position.set(0, h / 2 + frameT / 2, 0.03);
-    wg.add(topBar);
-
-    const botBar = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, w + frameT * 2, frameT * 1.2, 0.10), this.mat.aluminum);
-    botBar.position.set(0, -h / 2 - frameT / 2, 0.04);
-    wg.add(botBar);
-
-    for (const sx of [-w / 2 - frameT / 2, 0, w / 2 + frameT / 2]) {
-      const post = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, frameT, h + frameT, 0.07), this.mat.aluminum);
-      post.position.set(sx, 0, 0.03);
-      wg.add(post);
-    }
-
-    // Warm wooden Venetian blind slats (partially lowered)
-    const slatCount = 12;
-    const blindH = h * 0.62;
-    for (let i = 0; i < slatCount; i++) {
-      const sy = h / 2 - 0.06 - (i / slatCount) * blindH;
-      const slat = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, w - 0.08, 0.014, 0.042), this.mat.woodBlind);
-      slat.position.set(0, sy, 0.055);
-      slat.rotation.x = 0.35;
-      wg.add(slat);
-    }
-
-    parent.add(wg);
-  }
 
   _addGlassPartition(parent, x1, z1, x2, z2, height = 2.65, doorwayGap = null) {
     const dx = x2 - x1;
@@ -1438,114 +1474,6 @@ export class OrbitalStudio3D {
     }
   }
 
-  _buildConferenceRoom(parent, halfW, halfD) {
-    const xEnd = -halfW + 5.35;
-    const zEnd = -halfD + 4.05;
-
-    this._addGlassPartition(parent, -halfW + 3.45, zEnd, xEnd, zEnd, 2.65, [0.45, 1.45]);
-    this._addGlassPartition(parent, xEnd, -halfD, xEnd, zEnd, 2.65, null);
-    this._addPartitionBlinds(parent, xEnd, -halfD, xEnd, zEnd);
-    this._addPartitionBlinds(parent, -halfW + 3.45, zEnd, -halfW + 3.90, zEnd);
-    this._addPartitionBlinds(parent, -halfW + 4.90, zEnd, xEnd, zEnd);
-
-    const add = (geo, mat, x, y, z, parentObj = parent) => {
-      const o = new THREE.Mesh(geo, mat);
-      o.position.set(x, y, z);
-      o.castShadow = true;
-      o.receiveShadow = true;
-      parentObj.add(o);
-      return o;
-    };
-    const box = (w, h, d, mat, x, y, z, obj = parent) =>
-      add(sharedGeometry(THREE.BoxGeometry, w, h, d), mat, x, y, z, obj);
-
-    const cx = -halfW + 2.40;
-    const cz = -halfD + 2.02;
-    const tableH = 0.74;
-    const shape = new THREE.Shape();
-    const halfStraight = 1.02;
-    const radius = 0.62;
-    shape.moveTo(-halfStraight, -radius);
-    shape.lineTo(halfStraight, -radius);
-    shape.absarc(halfStraight, 0, radius, -Math.PI / 2, Math.PI / 2, false);
-    shape.lineTo(-halfStraight, radius);
-    shape.absarc(-halfStraight, 0, radius, Math.PI / 2, Math.PI * 1.5, false);
-    const tableGeo = new THREE.ExtrudeGeometry(shape, {
-      depth: 0.065, bevelEnabled: true, bevelSegments: 2,
-      steps: 1, bevelSize: 0.025, bevelThickness: 0.018, curveSegments: 20,
-    });
-    const uv = tableGeo.attributes.uv;
-    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / 3.3 + 0.5, uv.getY(i) / 1.3 + 0.5);
-    const top = add(tableGeo, this.mat.honeyOak, cx, tableH - 0.035, cz);
-    top.rotation.x = -Math.PI / 2;
-
-    for (const sx of [-0.95, 0.95]) {
-      box(0.16, 0.68, 0.68, this.mat.honeyOakDark, cx + sx, 0.34, cz);
-      box(0.48, 0.045, 0.88, this.mat.charcoalPlastic, cx + sx, 0.025, cz);
-    }
-
-    const chairs = [];
-    for (const sx of [-1.02, 0, 1.02]) {
-      chairs.push([cx + sx, cz - 0.91, 0]);
-      chairs.push([cx + sx, cz + 0.91, Math.PI]);
-    }
-    chairs.push([cx - 1.98, cz, Math.PI / 2]);
-    chairs.push([cx + 1.98, cz, -Math.PI / 2]);
-    chairs.forEach(([x, z, ry], i) => {
-      const ch = this._createRollingChair(false);
-      ch.position.set(x, 0, z);
-      ch.rotation.y = ry + (i % 3 - 1) * 0.07;
-      parent.add(ch);
-    });
-
-    for (const sx of [-1.02, 0, 1.02]) {
-      for (const side of [-1, 1]) {
-        const pad = box(0.25, 0.012, 0.32, this.mat.paperWhite, cx + sx, tableH + 0.055, cz + side * 0.32);
-        pad.rotation.y = sx * 0.08;
-        box(0.012, 0.012, 0.16, this.mat.charcoalPlastic, cx + sx + 0.18, tableH + 0.056, cz + side * 0.32);
-      }
-    }
-    add(sharedGeometry(THREE.CylinderGeometry, 0.13, 0.15, 0.055, 20), this.mat.charcoalPlastic, cx, tableH + 0.075, cz);
-    for (const [x, z] of [[cx - 0.52, cz - 0.12], [cx + 0.55, cz + 0.16]]) {
-      add(sharedGeometry(THREE.CylinderGeometry, 0.043, 0.036, 0.095, 16), this.mat.paperWhite, x, tableH + 0.095, z);
-    }
-
-    const easel = new THREE.Group();
-    easel.position.set(-halfW + 4.72, 0, -halfD + 1.05);
-    easel.rotation.y = 0.62;
-    parent.add(easel);
-    const leg = (a, b) => {
-      const va = new THREE.Vector3(...a), vb = new THREE.Vector3(...b);
-      const d = vb.clone().sub(va);
-      const o = add(new THREE.CylinderGeometry(0.022, 0.028, d.length(), 10), this.mat.honeyOakDark, 0, 0, 0, easel);
-      o.position.copy(va).add(vb).multiplyScalar(0.5);
-      o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
-    };
-    leg([-0.43, 0, 0.18], [-0.20, 2.12, -0.05]);
-    leg([0.43, 0, 0.18], [0.20, 2.12, -0.05]);
-    leg([0, 0, -0.52], [0, 2.02, -0.05]);
-    if (!this._chartMaterial) {
-      this._chartMaterial = new THREE.MeshBasicMaterial({ map: createChartTexture() });
-      sharedResources.add(this._chartMaterial);
-    }
-    const board = new THREE.Group();
-    board.position.set(0, 1.43, 0.10);
-    board.rotation.x = -0.10;
-    easel.add(board);
-    box(1.12, 0.88, 0.055, this.mat.aluminum, 0, 0, 0, board);
-    add(sharedGeometry(THREE.PlaneGeometry, 1.05, 0.81), this._chartMaterial, 0, 0, 0.031, board);
-    box(1.12, 0.035, 0.15, this.mat.aluminum, 0, -0.46, 0.05, board);
-
-    box(1.65, 0.62, 0.36, this.mat.honeyOakDark, -halfW + 3.25, 0.31, -halfD + 0.23);
-    box(1.70, 0.035, 0.40, this.mat.honeyOak, -halfW + 3.25, 0.64, -halfD + 0.23);
-
-    const p1 = this._createPottedPlant(0.88);
-    p1.position.set(-halfW + 0.43, 0, -halfD + 0.43);
-    parent.add(p1);
-    const p2 = this._createPottedPlant(1.0);
-    p2.position.set(xEnd + 0.55, 0, -halfD + 0.85);
-    parent.add(p2);
-  }
 
   _buildScrantonWarmDetails(g, halfW, halfD) {
     // Soft bands of sunlight filtered through the window blinds.
@@ -1567,6 +1495,25 @@ export class OrbitalStudio3D {
     }
 
     // Small warm wall sconces on the Scranton perimeter.
+    const createWallWash = () => {
+      const c = document.createElement("canvas");
+      c.width = c.height = 128;
+      const ctx = c.getContext("2d");
+      const grad = ctx.createRadialGradient(64, 38, 0, 64, 54, 64);
+      grad.addColorStop(0, "rgba(255,207,145,.95)");
+      grad.addColorStop(.4, "rgba(255,190,116,.42)");
+      grad.addColorStop(1, "rgba(255,180,100,0)");
+      ctx.fillStyle = grad; ctx.fillRect(0,0,128,128);
+      const map = new THREE.CanvasTexture(c);
+      map.colorSpace = THREE.SRGBColorSpace;
+      const mat = new THREE.MeshBasicMaterial({
+        map, transparent: true, opacity: .38, blending: THREE.AdditiveBlending,
+        depthWrite: false, visible: Boolean(this._backdropDark),
+      });
+      sharedResources.add(mat);
+      this._scrantonWallWash = mat;
+      return mat;
+    };
     const sconces = [
       [-halfW + 0.06, -halfD + 1.0, true],
       [-halfW + 0.06, halfD - 3.2, true],
@@ -1587,6 +1534,12 @@ export class OrbitalStudio3D {
       );
       lamp.position.set(x + (left ? 0.04 : 0), 2.43, z + (left ? 0 : 0.04));
       g.add(lamp);
+      // Evening wall wash from the existing sconces; no additional dynamic lights.
+      const wash = new THREE.Mesh(sharedGeometry(THREE.PlaneGeometry, 1.8, 1.8), this._scrantonWallWash || createWallWash());
+      wash.position.set(left ? -halfW + .006 : x, 2.02, left ? z : -halfD + .006);
+      if (left) wash.rotation.y = Math.PI / 2;
+      wash.raycast = () => {};
+      g.add(wash);
     }
   }
 
@@ -1641,498 +1594,42 @@ export class OrbitalStudio3D {
     }
   }
 
-  _buildMichaelOffice(parent, halfW, halfD) {
-    const zStart = -halfD + 4.05;
-    const zEnd = -halfD + 7.75;
-    const xEnd = -halfW + 3.48;
 
-    // Glass walls enclosing Michael Scott's office (with doorway on front-right)
-    this._addGlassPartition(parent, -halfW, zStart, xEnd, zStart, 2.65, null);
-    this._addGlassPartition(parent, xEnd, zStart, xEnd, zEnd, 2.65, [1.15, 2.65]);
-    this._addGlassPartition(parent, -halfW, zEnd, xEnd, zEnd, 2.65, null);
 
-    this._addMichaelBlinds(parent, xEnd, zStart, xEnd, zStart + 1.15);
-    this._addMichaelBlinds(parent, xEnd, zStart + 2.65, xEnd, zEnd);
-    this._addMichaelBlinds(parent, -halfW, zEnd, xEnd, zEnd);
-    this._addMichaelBlinds(parent, -halfW, zStart, xEnd, zStart);
 
-    // MICHAEL SCOTT / REGIONAL MANAGER plaque on back-left wall
-    const plaqueFrame = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, 0.05, 0.62, 1.56), this.mat.charcoalPlastic);
-    plaqueFrame.position.set(-halfW + 0.03, 2.18, zStart + 1.85);
-    parent.add(plaqueFrame);
-
-    const plaqueFace = new THREE.Mesh(sharedGeometry(THREE.PlaneGeometry, 1.48, 0.54), this.mat.michaelPlaque);
-    plaqueFace.position.set(-halfW + 0.06, 2.18, zStart + 1.85);
-    plaqueFace.rotation.y = Math.PI / 2;
-    parent.add(plaqueFace);
-
-    // Framed certificate beside plaque
-    const cert = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, 0.04, 0.52, 0.40), this.mat.charcoalPlastic);
-    cert.position.set(-halfW + 0.03, 2.14, zStart + 0.62);
-    parent.add(cert);
-    const certPaper = new THREE.Mesh(sharedGeometry(THREE.PlaneGeometry, 0.32, 0.44), this.mat.paperWhite);
-    certPaper.position.set(-halfW + 0.055, 2.14, zStart + 0.62);
-    certPaper.rotation.y = Math.PI / 2;
-    parent.add(certPaper);
-
-    // Credenza behind Michael's desk
-    const credenza = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, 0.50, 0.72, 2.15), this.mat.cherryWoodDark);
-    credenza.position.set(-halfW + 0.30, 0.36, zStart + 1.85);
-    credenza.castShadow = true;
-    credenza.receiveShadow = true;
-    parent.add(credenza);
-
-    // Michael's dark cherry executive desk (positioned cleanly in front of Michael's seated GLB)
-    const deskX = -halfW + 2.28;
-    const deskZ = zStart + 1.72;
-    const deskH = 0.74;
-
-    const deskTopGeo = new THREE.BoxGeometry(0.90, 0.055, 1.80);
-    // Run the cherry grain along the long dimension of the executive desktop.
-    const deskUV = deskTopGeo.attributes.uv;
-    for (let i = 8; i < 24; i++) deskUV.setXY(i, deskUV.getY(i), deskUV.getX(i));
-    const deskTop = new THREE.Mesh(deskTopGeo, this.mat.cherryWood);
-    deskTop.position.set(deskX, deskH, deskZ);
-    deskTop.castShadow = true;
-    deskTop.receiveShadow = true;
-    parent.add(deskTop);
-
-    // Modesty panel & dual drawer pedestals
-    const modesty = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, 0.04, 0.66, 1.66), this.mat.cherryWoodDark);
-    modesty.position.set(deskX + 0.36, 0.35, deskZ);
-    parent.add(modesty);
-
-    for (const sz of [-0.62, 0.62]) {
-      const ped = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, 0.76, 0.70, 0.44), this.mat.cherryWoodDark);
-      ped.position.set(deskX, 0.35, deskZ + sz);
-      ped.castShadow = true;
-      parent.add(ped);
-    }
-
-    // Raised cherry edge, recessed drawer fronts, and brass pulls.
-    const deskDetail = (w, h, d, mat, x, y, z) => {
-      const mesh = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, w, h, d), mat);
-      mesh.position.set(x, y, z);
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      parent.add(mesh);
-      return mesh;
-    };
-    deskDetail(0.86, 0.045, 1.74, this.mat.cherryWoodDark, deskX, deskH - 0.047, deskZ);
-    deskDetail(0.88, 0.055, 1.76, this.mat.cherryWoodDark, deskX, 0.035, deskZ);
-    for (const sz of [-0.62, 0, 0.62]) {
-      if (sz === 0) {
-        deskDetail(0.018, 0.43, 0.68, this.mat.cherryWood, deskX + 0.388, 0.37, deskZ);
-      } else {
-        for (let row = 0; row < 3; row++) {
-          const y = 0.15 + row * 0.205;
-          deskDetail(0.018, 0.18, 0.39, this.mat.cherryWood, deskX + 0.388, y, deskZ + sz);
-          deskDetail(0.035, 0.018, 0.13, this.mat.amberGlow, deskX + 0.414, y, deskZ + sz);
-        }
-        const side = Math.sign(sz);
-        deskDetail(0.64, 0.52, 0.018, this.mat.cherryWood, deskX, 0.36, deskZ + sz + side * 0.226);
-      }
-    }
-
-    // Desk accessories (keeping center line clear so Michael's face & mug are 100% visible)
-    const papers = this._createPaperStack(0.04);
-    papers.position.set(deskX + 0.05, deskH + 0.028, deskZ + 0.48);
-    papers.rotation.y = 0.12;
-    parent.add(papers);
-
-    const phone = this._createDeskPhone();
-    phone.position.set(deskX - 0.10, deskH + 0.028, deskZ - 0.60);
-    phone.rotation.y = Math.PI / 2;
-    parent.add(phone);
-
-    // World's Best Boss mug
-    if (!this._michaelMugMaterial) {
-      const c = document.createElement("canvas");
-      c.width = 512;
-      c.height = 256;
-      const ctx = c.getContext("2d");
-      ctx.fillStyle = "#faf8f3";
-      ctx.fillRect(0, 0, 512, 256);
-      ctx.fillStyle = "#292622";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.font = "bold 43px sans-serif";
-      for (const cx of [128, 384]) {
-        ctx.fillText("World's", cx, 72);
-        ctx.fillText("Best", cx, 124);
-        ctx.fillText("Boss", cx, 176);
-      }
-      const tex = new THREE.CanvasTexture(c);
-      tex.colorSpace = THREE.SRGBColorSpace;
-      tex.anisotropy = 8;
-      this._michaelMugMaterial = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.32 });
-      sharedResources.add(this._michaelMugMaterial);
-    }
-    const mugGroup = new THREE.Group();
-    mugGroup.position.set(deskX + 0.14, deskH + 0.028, deskZ - 0.28);
-    mugGroup.rotation.y = -Math.PI / 4;
-    mugGroup.scale.setScalar(1.3);
-    parent.add(mugGroup);
-    const mug = new THREE.Mesh(sharedGeometry(THREE.CylinderGeometry, 0.052, 0.047, 0.125, 32), this._michaelMugMaterial);
-    mug.position.y = 0.0625;
-    mug.castShadow = true;
-    mugGroup.add(mug);
-    const coffee = new THREE.Mesh(sharedGeometry(THREE.CircleGeometry, 0.044, 24), this.mat.cherryWoodDark);
-    coffee.rotation.x = -Math.PI / 2;
-    coffee.position.y = 0.126;
-    mugGroup.add(coffee);
-    const handle = new THREE.Mesh(sharedGeometry(THREE.TorusGeometry, 0.032, 0.010, 8, 20), this.mat.paperWhite);
-    handle.position.set(0, 0.064, -0.060);
-    handle.rotation.y = Math.PI / 2;
-    mugGroup.add(handle);
-
-    // Small grey filing cabinet in corner
-    const smallCab = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, 0.50, 0.74, 0.46), this.mat.metalCabinet);
-    smallCab.position.set(-halfW + 0.36, 0.37, zStart + 0.36);
-    smallCab.castShadow = true;
-    parent.add(smallCab);
-  }
-
-  _buildReceptionCorner(parent, halfW, halfD) {
-    // Wooden coat rack near back-left foreground
-    const rackX = -halfW + 0.55;
-    const rackZ = halfD - 2.35;
-    const rackPole = new THREE.Mesh(sharedGeometry(THREE.CylinderGeometry, 0.03, 0.035, 1.72, 10), this.mat.trunkWood);
-    rackPole.position.set(rackX, 0.86, rackZ);
-    rackPole.castShadow = true;
-    parent.add(rackPole);
-    const rackBase = new THREE.Mesh(sharedGeometry(THREE.CylinderGeometry, 0.22, 0.26, 0.05, 12), this.mat.trunkWood);
-    rackBase.position.set(rackX, 0.025, rackZ);
-    parent.add(rackBase);
-    for (let i = 0; i < 4; i++) {
-      const a = (i / 4) * Math.PI * 2;
-      const hook = new THREE.Mesh(sharedGeometry(THREE.CylinderGeometry, 0.014, 0.014, 0.22, 6), this.mat.trunkWood);
-      hook.position.set(rackX + Math.sin(a) * 0.08, 1.62, rackZ + Math.cos(a) * 0.08);
-      hook.rotation.z = Math.sin(a) * 0.65;
-      hook.rotation.x = -Math.cos(a) * 0.65;
-      parent.add(hook);
-    }
-
-    // Water cooler with translucent blue jug
-    const wcX = -halfW + 0.55;
-    const wcZ = halfD - 3.35;
-    const wcBody = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, 0.42, 0.96, 0.42), this.mat.copierWhite);
-    wcBody.position.set(wcX, 0.48, wcZ);
-    wcBody.castShadow = true;
-    parent.add(wcBody);
-
-    const jug = new THREE.Mesh(sharedGeometry(THREE.CylinderGeometry, 0.16, 0.16, 0.44, 18), this.mat.waterJug);
-    jug.position.set(wcX, 1.18, wcZ);
-    parent.add(jug);
-
-    // Potted ficus plant beside water cooler
-    const plant = this._createPottedPlant(0.95);
-    plant.position.set(-halfW + 0.62, 0, halfD - 4.18);
-    parent.add(plant);
-
-    // Multifunction office copier/printer
-    const cpX = -halfW + 0.85;
-    const cpZ = halfD - 1.18;
-    const cpBase = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, 0.76, 0.82, 0.72), this.mat.copierWhite);
-    cpBase.position.set(cpX, 0.41, cpZ);
-    cpBase.castShadow = true;
-    cpBase.receiveShadow = true;
-    parent.add(cpBase);
-
-    const cpTop = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, 0.74, 0.12, 0.68), this.mat.dividerTrim);
-    cpTop.position.set(cpX, 0.88, cpZ);
-    parent.add(cpTop);
-
-    const cpPanel = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, 0.28, 0.04, 0.16), this.mat.charcoalPlastic);
-    cpPanel.position.set(cpX + 0.24, 0.95, cpZ + 0.20);
-    cpPanel.rotation.z = -0.25;
-    parent.add(cpPanel);
-
-    // Curved honey-oak Reception Desk (Pam's desk!)
-    const recGroup = new THREE.Group();
-    recGroup.position.set(-halfW + 2.55, 0, halfD - 1.45);
-    recGroup.rotation.y = 0.25;
-
-    const rOut = 1.45;
-    const rIn = 0.82;
-    const aStart = -Math.PI * 0.45;
-    const aEnd = Math.PI * 0.35;
-    const shape = new THREE.Shape();
-    shape.absarc(0, 0, rOut, aStart, aEnd, false);
-    shape.absarc(0, 0, rIn, aEnd, aStart, true);
-    shape.closePath();
-
-    const bodyGeo = new THREE.ExtrudeGeometry(shape, { depth: 0.98, bevelEnabled: false, curveSegments: 24 });
-    bodyGeo.rotateX(Math.PI / 2);
-    const recBody = new THREE.Mesh(bodyGeo, this.mat.honeyOakDark);
-    recBody.position.y = 0.98;
-    recBody.castShadow = true;
-    recBody.receiveShadow = true;
-    recGroup.add(recBody);
-
-    const topGeo = new THREE.ExtrudeGeometry(shape, { depth: 0.06, bevelEnabled: true, bevelThickness: 0.01, bevelSize: 0.01, curveSegments: 24 });
-    topGeo.rotateX(Math.PI / 2);
-    const recTop = new THREE.Mesh(topGeo, this.mat.honeyOak);
-    recTop.position.y = 1.04;
-    recTop.castShadow = true;
-    recGroup.add(recTop);
-
-    // Reception chair behind curved desk
-    const recChair = this._createRollingChair(true);
-    recChair.position.set(-0.15, 0, -0.10);
-    recChair.rotation.y = 0.3;
-    recGroup.add(recChair);
-
-    // Colorful candy bowl on reception counter
-    const bowl = new THREE.Mesh(sharedGeometry(THREE.CylinderGeometry, 0.14, 0.09, 0.09, 16), this.mat.paperWhite);
-    bowl.position.set(0.88, 1.08, -0.68);
-    recGroup.add(bowl);
-    const candyColors = [0xe53e3e, 0x3182ce, 0xecc94b, 0x38a169, 0xed8936];
-    candyColors.forEach((col, i) => {
-      const c = new THREE.Mesh(
-        sharedGeometry(THREE.SphereGeometry, 0.032, 8, 8),
-        sharedMaterial(THREE.MeshStandardMaterial, { color: col, roughness: 0.35 })
-      );
-      const a = (i / candyColors.length) * Math.PI * 2;
-      c.position.set(0.88 + Math.cos(a) * 0.055, 1.13, -0.68 + Math.sin(a) * 0.055);
-      recGroup.add(c);
-    });
-
-    parent.add(recGroup);
-  }
-
-  _buildCreedCorner(parent, halfW, halfD) {
-    // Tall grey filing cabinet + binders on top
-    const tallCab = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, 0.76, 1.48, 0.56), this.mat.metalCabinet);
-    tallCab.position.set(halfW - 3.35, 0.74, -halfD + 0.36);
-    tallCab.castShadow = true;
-    tallCab.receiveShadow = true;
-    parent.add(tallCab);
-
-    // Binders on top of tall cabinet
-    const binderColors = [0x2b4c7e, 0x2f6f4e, 0x8b3a3a, 0x3d4852];
-    binderColors.forEach((col, i) => {
-      const b = new THREE.Mesh(
-        sharedGeometry(THREE.BoxGeometry, 0.075, 0.28, 0.24),
-        sharedMaterial(THREE.MeshStandardMaterial, { color: col, roughness: 0.6 })
-      );
-      b.position.set(halfW - 3.55 + i * 0.095, 1.62, -halfD + 0.36);
-      parent.add(b);
-    });
-
-    // Low grey filing cabinet beside it
-    const lowCab = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, 1.18, 0.78, 0.54), this.mat.metalCabinet);
-    lowCab.position.set(halfW - 1.32, 0.39, -halfD + 0.35);
-    lowCab.castShadow = true;
-    lowCab.receiveShadow = true;
-    parent.add(lowCab);
-
-    // Cork bulletin board with pinned paper notes above the low cabinet
-    const boardFrame = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, 1.36, 0.88, 0.05), this.mat.honeyOak);
-    boardFrame.position.set(halfW - 1.42, 1.82, -halfD + 0.04);
-    parent.add(boardFrame);
-
-    const boardCork = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, 1.26, 0.78, 0.055), this.mat.cork);
-    boardCork.position.set(halfW - 1.42, 1.82, -halfD + 0.045);
-    parent.add(boardCork);
-
-    const notes = [
-      [-0.42, 0.14, 0.22, 0.26, 0xfaf8f3],
-      [-0.12, 0.18, 0.16, 0.16, 0xfef08a],
-      [0.16, 0.12, 0.24, 0.28, 0xfaf8f3],
-      [0.44, 0.16, 0.15, 0.15, 0xfde68a],
-      [-0.26, -0.18, 0.26, 0.22, 0xfaf8f3],
-      [0.12, -0.18, 0.20, 0.22, 0xdbf4ff],
-    ];
-    for (const [nx, ny, nw, nh, col] of notes) {
-      const note = new THREE.Mesh(
-        sharedGeometry(THREE.PlaneGeometry, nw, nh),
-        sharedMaterial(THREE.MeshBasicMaterial, { color: col })
-      );
-      note.position.set(halfW - 1.42 + nx, 1.82 + ny, -halfD + 0.08);
-      parent.add(note);
-    }
-
-    // Potted plant in far-right corner
-    const qaPlant = this._createPottedPlant(1.08);
-    qaPlant.position.set(halfW - 0.56, 0, -halfD + 1.15);
-    parent.add(qaPlant);
-
-    // Creed's honey-oak QA desk (positioned right in front of Creed)
-    const dx = halfW - 2.38;
-    const dz = -halfD + 2.86;
-    const deskH = 0.74;
-
-    const top = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, 1.88, 0.055, 0.88), this.mat.honeyOak);
-    top.position.set(dx, deskH, dz);
-    top.castShadow = true;
-    top.receiveShadow = true;
-    parent.add(top);
-
-    const modesty = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, 1.78, 0.66, 0.04), this.mat.honeyOakDark);
-    modesty.position.set(dx, 0.35, dz + 0.36);
-    parent.add(modesty);
-
-    for (const sx of [-0.66, 0.66]) {
-      const ped = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, 0.46, 0.70, 0.78), this.mat.honeyOakDark);
-      ped.position.set(dx + sx, 0.35, dz);
-      ped.castShadow = true;
-      parent.add(ped);
-    }
-
-    // Blue-grey chair slightly offset beside desk so Creed stands cleanly
-    const qaChair = this._createRollingChair(false);
-    qaChair.position.set(dx - 0.82, 0, dz + 0.65);
-    qaChair.rotation.y = 2.45;
-    parent.add(qaChair);
-
-    // Monitor with subtle green LGTM screen angled toward viewer
-    const mon = this._createMonitorAndPeripherals(true);
-    mon.position.set(dx - 0.38, deskH + 0.028, dz - 0.06);
-    mon.rotation.y = 0.32;
-    parent.add(mon);
-
-    // Desk phone
-    const phone = this._createDeskPhone();
-    phone.position.set(dx + 0.16, deskH + 0.028, dz + 0.05);
-    parent.add(phone);
-
-    // Grounded white Quality Assurance desktop tent sign
-    const tentGroup = new THREE.Group();
-    tentGroup.position.set(dx + 0.56, deskH + 0.028, dz + 0.16);
-    tentGroup.rotation.y = 0.28;
-    const tentFront = new THREE.Mesh(sharedGeometry(THREE.PlaneGeometry, 0.36, 0.22), this.mat.qaTent);
-    tentFront.position.set(0, 0.10, 0.048);
-    tentFront.rotation.x = -0.35;
-    tentGroup.add(tentFront);
-    const tentBack = new THREE.Mesh(sharedGeometry(THREE.PlaneGeometry, 0.36, 0.22), this.mat.paperWhite);
-    tentBack.position.set(0, 0.10, -0.048);
-    tentBack.rotation.y = Math.PI;
-    tentBack.rotation.x = -0.35;
-    tentGroup.add(tentBack);
-    parent.add(tentGroup);
-  }
-
-  /* ============================================================================
-   * Dynamically Scaling Honey-Oak Scranton Bullpen Desk Clumps (2x2 Quads)
-   * ========================================================================== */
-
-  _createBullpenQuadClump(cx, cz) {
-    const cg = new THREE.Group();
-    cg.position.set(cx, 0, cz);
-
-    const deskW = 1.48;
-    const deskD = 0.84;
-    const deskH = 0.74;
-    const divH = 1.16;
-
-    // Cross-shaped low grey fabric privacy dividers
-    const divLong = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, deskW * 2 + 0.12, divH, 0.065), this.mat.dividerFabric);
-    divLong.position.set(0, divH / 2, 0);
-    divLong.castShadow = true;
-    divLong.receiveShadow = true;
-    cg.add(divLong);
-
-    const divLongTrim = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, deskW * 2 + 0.14, 0.035, 0.075), this.mat.dividerTrim);
-    divLongTrim.position.set(0, divH + 0.015, 0);
-    cg.add(divLongTrim);
-
-    const divCross = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, 0.065, divH, deskD * 2 + 0.12), this.mat.dividerFabric);
-    divCross.position.set(0, divH / 2, 0);
-    divCross.castShadow = true;
-    divCross.receiveShadow = true;
-    cg.add(divCross);
-
-    const divCrossTrim = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, 0.075, 0.035, deskD * 2 + 0.14), this.mat.dividerTrim);
-    divCrossTrim.position.set(0, divH + 0.015, 0);
-    cg.add(divCrossTrim);
-
-    // 4 honey-oak desks in the quad (2 on +Z side, 2 on -Z side)
-    const bays = [
-      { sx: -1, sz: 1, faceZ: 1 },  // front-left bay
-      { sx: 1, sz: 1, faceZ: 1 },   // front-right bay
-      { sx: -1, sz: -1, faceZ: -1 }, // back-left bay
-      { sx: 1, sz: -1, faceZ: -1 },  // back-right bay
-    ];
-
-    const slots = [];
-    for (const bay of bays) {
-      const bx = bay.sx * (deskW / 2 + 0.045);
-      const bz = bay.sz * (deskD / 2 + 0.045);
-
-      const top = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, deskW, 0.05, deskD), this.mat.honeyOak);
-      top.position.set(bx, deskH, bz);
-      top.castShadow = true;
-      top.receiveShadow = true;
-      cg.add(top);
-
-      // Drawer pedestal on outer edge
-      const ped = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, 0.42, 0.70, deskD - 0.08), this.mat.honeyOakDark);
-      ped.position.set(bx + bay.sx * (deskW / 2 - 0.24), 0.35, bz);
-      ped.castShadow = true;
-      cg.add(ped);
-
-      // Leg panel on inner edge
-      const leg = new THREE.Mesh(sharedGeometry(THREE.BoxGeometry, 0.05, 0.70, deskD - 0.10), this.mat.honeyOakDark);
-      leg.position.set(bx - bay.sx * (deskW / 2 - 0.06), 0.35, bz);
-      cg.add(leg);
-
-      // Desktop monitor, keyboard & phone
-      const mon = this._createMonitorAndPeripherals(false);
-      mon.position.set(bx - bay.sx * 0.12, deskH + 0.025, bz - bay.faceZ * 0.14);
-      mon.rotation.y = bay.faceZ > 0 ? 0 : Math.PI;
-      cg.add(mon);
-
-      const phone = this._createDeskPhone();
-      phone.position.set(bx + bay.sx * 0.44, deskH + 0.025, bz - bay.faceZ * 0.18);
-      cg.add(phone);
-
-      const papers = this._createPaperStack(0.05);
-      papers.position.set(bx + bay.sx * 0.46, deskH + 0.025, bz + bay.faceZ * 0.18);
-      cg.add(papers);
-
-      // Blue-grey rolling chair tucked cleanly beside the standing bay
-      const ch = this._createRollingChair(false);
-      ch.position.set(bx - bay.sx * 0.28, 0, bz + bay.faceZ * 0.68);
-      ch.rotation.y = bay.faceZ > 0 ? Math.PI + bay.sx * 0.25 : bay.sx * 0.25;
-      cg.add(ch);
-
-      // Standing Dwight slot: clear carpet space right beside the desk, never overlapping chair or desk!
-      const standX = cx + bx + bay.sx * 0.42;
-      const standZ = cz + bz + bay.faceZ * 0.88;
-      // Face smoothly toward camera (+X, +Z) so every Dwight's face is crisp and visible
-      const standYaw = Math.atan2(12 - standX, 12 - standZ);
-      slots.push({
-        pos: new THREE.Vector3(standX, 0, standZ),
-        yaw: standYaw,
-      });
-    }
-
-    return { group: cg, slots };
-  }
 
   _rebuildBullpenClumps(clumpCount, cols, rows) {
     clearGroup(this.bullpenGroup);
 
     this.bullpenSlots = [];
+    this._salesClump = null;
 
-    // Center the bullpen grid in the open floor clear of Michael's office, Conference Room, Reception, and Creed QA
-    const spacingX = 4.45;
-    const spacingZ = 4.15;
-    const centerX = 0.72;
-    const centerZ = 1.05;
-
-    let built = 0;
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
-        if (built >= clumpCount) break;
-        const cx = centerX + (c - (cols - 1) / 2) * spacingX;
-        const cz = centerZ + (r - (rows - 1) / 2) * spacingZ;
-        const { group, slots } = this._createBullpenQuadClump(cx, cz);
-        this.bullpenGroup.add(group);
-        this.bullpenSlots.push(...slots);
-        built++;
-      }
+    // v34: the blueprint furniture (Jim & Dwight, Phyllis & Stanley, Meredith & Creed clumps)
+    // is built by buildBlueprintScranton. Active builder Dwights stand in clear aisle spots
+    // around the Jim & Dwight clump, never in Jim's, Dwight's or the empty sales seat.
+    const ox = -this.roomW / 2 + 6.9;
+    const oz = -this.roomD / 2 + 6.3;
+    this._salesClump = { cx: ox - 1.55, cz: oz - 1.5, group: this.bullpenGroup };
+    const base = [
+      [-3.05, 0.95],
+      [-0.35, 2.35],
+      [1.55, 1.55],
+      [3.25, -3.35],
+    ];
+    const faceCam = (x, z) => Math.atan2(12 - x, 12 - z);
+    for (const [x, z] of base) {
+      this.bullpenSlots.push({ pos: new THREE.Vector3(ox + x, 0, oz + z), yaw: faceCam(ox + x, oz + z) });
+    }
+    // Extra builders (tier > 0): standing rows in the space the room gains on the right.
+    const extra = Math.max(0, clumpCount - 1) * 4;
+    const rightEdge = this.roomW / 2;
+    for (let i = 0; i < extra; i++) {
+      const col = Math.floor(i / 6);
+      const row = i % 6;
+      const x = ox + 7.35 + col * 1.3;
+      const z = oz - 4.6 + row * 1.75;
+      if (x > rightEdge - 0.6) continue;
+      this.bullpenSlots.push({ pos: new THREE.Vector3(x, 0, z), yaw: faceCam(x, z) });
     }
   }
 
@@ -2153,7 +1650,7 @@ export class OrbitalStudio3D {
           }
         }
       };
-      const p = loadWithRetry().then((gltf) => {
+      const p = loadWithRetry().then(async (gltf) => {
         gltf.scene.traverse((obj) => {
           if (obj.isMesh && obj.material) {
             const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
@@ -2179,6 +1676,9 @@ export class OrbitalStudio3D {
             }
           }
         });
+        // Prepare this model's shaders and textures in short tasks before any copy
+        // is added to the scene, so characters still appear complete in one frame.
+        try { await this._warmModel(gltf.scene); } catch {}
         return gltf.scene;
       });
       this.modelCache.set(url, p);
@@ -2187,6 +1687,51 @@ export class OrbitalStudio3D {
       });
     }
     return this.modelCache.get(url);
+  }
+
+  async _warmModel(root) {
+    const renderer = this.renderer;
+    if (!renderer || !this.scene || !this.camera) return;
+    const pause = () => new Promise((resolve) => setTimeout(resolve, 0));
+    // Office frames are held while a model is prepared, as they were while the
+    // whole preparation ran in one task, so characters are not delayed.
+    this._modelWarmups = (this._modelWarmups || 0) + 1;
+    try {
+      await this._warmModelSteps(root, renderer, pause);
+    } finally {
+      this._modelWarmups -= 1;
+    }
+  }
+
+  async _warmModelSteps(root, renderer, pause) {
+    await pause();
+    // Compile against the real scene so lights and environment match the render.
+    const materials = renderer.compile(root, this.camera, this.scene);
+    renderer.getContext().flush();
+    await pause();
+    const programs = new Set();
+    const textures = new Set();
+    for (const material of materials) {
+      for (const program of renderer.properties.get(material).programs?.values() || []) programs.add(program);
+      for (const value of Object.values(material)) if (value?.isTexture) textures.add(value);
+    }
+    // Work in tasks of about 200 ms: short enough to keep the page responsive,
+    // long enough that interleaved frames do not noticeably delay the characters.
+    let started = performance.now();
+    const step = async () => {
+      if (performance.now() - started >= 200) {
+        await pause();
+        started = performance.now();
+      }
+    };
+    for (const program of programs) {
+      await step();
+      program.getUniforms();
+    }
+    for (const texture of textures) {
+      await step();
+      renderer.initTexture(texture);
+    }
   }
 
   _updateGlbsReadyFlag() {
@@ -2235,15 +1780,18 @@ export class OrbitalStudio3D {
     this._updateGlbsReadyFlag();
 
     this._loadGLBCached(modelUrl)
-      .then((templateScene) => {
+      .then(async (templateScene) => {
         if (!group.parent) return;
 
         const clone = templateScene.clone(true);
-        let bounds = this._modelBounds.get(templateScene);
+        if (modelUrl && modelUrl.includes("creed-bratton.glb")) {
+          await this._applyCreedSeatedDelta(clone);
+        }
+        let bounds = (modelUrl && modelUrl.includes("creed-bratton.glb")) ? null : this._modelBounds.get(templateScene);
         if (!bounds) {
-          const box = new THREE.Box3().setFromObject(templateScene);
+          const box = new THREE.Box3().setFromObject((modelUrl && modelUrl.includes("creed-bratton.glb")) ? clone : templateScene);
           bounds = { box, size: box.getSize(new THREE.Vector3()), center: box.getCenter(new THREE.Vector3()) };
-          this._modelBounds.set(templateScene, bounds);
+          if (!(modelUrl && modelUrl.includes("creed-bratton.glb"))) this._modelBounds.set(templateScene, bounds);
         }
         const { box, size, center } = bounds;
 
@@ -2269,6 +1817,10 @@ export class OrbitalStudio3D {
           }
         });
 
+        // v39: keep the single red pen baked into Creed's hand. Do not repaint it away.
+        if (modelUrl && modelUrl.includes("creed-bratton")) {
+          this._creedHandPenCleaned = { cleaned: false, cleanedVerts: 0, cleanedTexels: 0 };
+        }
         clone.userData.sharedModel = true;
         modelSlot.add(clone);
         let faceLocal = this._faceCache?.get(templateScene);
@@ -2314,6 +1866,54 @@ export class OrbitalStudio3D {
    * Core Cast (David Wallace, Michael Scott, Creed Bratton)
    * ========================================================================== */
 
+
+
+  async _applyCreedSeatedDelta(clone) {
+    // Pose the original Creed mesh into the seated variant without shipping a second GLB.
+    // The delta is applied to both the body and the separate face mesh, so the head stays attached.
+    if (!this._creedSeatedDelta) {
+      const deltaUrl = "./assets/models/creed-seated-delta.bin.gz?v=39";
+      const earlyDelta = window.lbmTakeModel ? window.lbmTakeModel(deltaUrl) : null;
+      let deltaData = null;
+      if (earlyDelta) {
+        try { deltaData = await earlyDelta; } catch {}
+      }
+      const res = deltaData ? new Response(deltaData) : await fetch(deltaUrl);
+      if (!res.ok) throw new Error("creed seated delta " + res.status);
+      const buf = await new Response(res.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+      const view = new DataView(buf);
+      const hlen = view.getUint32(0, true);
+      const header = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, hlen)));
+      this._creedSeatedDelta = { header, buf, base: 4 + hlen };
+    }
+    const { header, buf, base } = this._creedSeatedDelta;
+    const scale = header.scale || 10000;
+    clone.traverse((obj) => {
+      if (!obj.isMesh || !obj.geometry?.attributes?.position) return;
+      const spec = header.meshes.find((m) => m.name === obj.name);
+      if (!spec) return;
+      const geom = obj.geometry.clone();
+      obj.geometry = geom;
+      const pos = geom.attributes.position;
+      const nrm = geom.attributes.normal;
+      if (pos.count !== spec.count) {
+        console.warn("[Studio3D] Creed seated delta count mismatch", obj.name, pos.count, spec.count);
+        return;
+      }
+      const dpos = new Int16Array(buf, base + spec.posOffset, spec.count * 3);
+      const dnrm = new Int16Array(buf, base + spec.nrmOffset, spec.count * 3);
+      for (let i = 0; i < spec.count; i++) {
+        pos.setXYZ(i, pos.getX(i) + dpos[i * 3] / scale, pos.getY(i) + dpos[i * 3 + 1] / scale, pos.getZ(i) + dpos[i * 3 + 2] / scale);
+        if (nrm) nrm.setXYZ(i, nrm.getX(i) + dnrm[i * 3] / scale, nrm.getY(i) + dnrm[i * 3 + 1] / scale, nrm.getZ(i) + dnrm[i * 3 + 2] / scale);
+      }
+      pos.needsUpdate = true;
+      if (nrm) nrm.needsUpdate = true;
+      geom.computeBoundingBox();
+      geom.computeBoundingSphere();
+    });
+  }
+
+
   _buildCoreCast() {
     // 1. David Wallace (Chief of Staff) — Seated at Conference Room table
     const cosCast = OFFICE_CAST["2639a317"];
@@ -2357,12 +1957,12 @@ export class OrbitalStudio3D {
       elCast.accent
     );
 
-    // 3. Creed Bratton (PR Reviewer) — Standing at Quality Assurance corner desk
+    // 3. Creed Bratton (PR Reviewer) — seated at his desk on the bottom wall
     const prrCast = OFFICE_CAST["b108bc00"];
     this.prrRig = this._mount3DCharacter({
       modelUrl: "./assets/models/creed-bratton.glb?v=27",
       targetHeight: 1.78,
-      yaw: 0.28,
+      yaw: Math.PI / 2,
       contactRadius: 0.46,
       hitboxRadius: 0.42,
     });
@@ -2385,6 +1985,9 @@ export class OrbitalStudio3D {
 
     this.cosRig.group.position.copy(cosPos);
     this.elRig.group.position.copy(elPos);
+    // Michael sits on the window side of his top-wall office, facing his door and the bullpen (+Z).
+    this.elRig.group.rotation.y = 0;
+    this.prrRig.group.rotation.y = 0;
     this.prrRig.group.position.copy(prrPos);
 
     const cosSt = this.stations.get("bot:2639a317");
@@ -2416,6 +2019,12 @@ export class OrbitalStudio3D {
     const initialStatus = type === "bot" && person ? "Getting started" : statusText;
     el.innerHTML = '<span class="st-dot" style="background:' + accentHex + '"></span><span class="st-copy"><span class="st-name">' +
       this._esc(name) + '</span><span class="st-status">' + this._esc((type === "bot" && person ? person.role + " · " : "") + initialStatus) + '</span></span>';
+    el.addEventListener("pointerdown", (ev) => {
+      ev.stopPropagation();
+    });
+    el.addEventListener("pointerup", (ev) => {
+      ev.stopPropagation();
+    });
     el.addEventListener("click", (ev) => {
       ev.stopPropagation();
       this.onSelect(type, id);
@@ -2455,136 +2064,11 @@ export class OrbitalStudio3D {
     this.arcs = [];
   }
 
-  _addWorkflowArc({ id, from, to, liftY = 0.06, handoffIds = [], primaryHandoff = null, fromName = "", toName = "", speed = 0.16, orbCount = 1 }) {
-    const mid = from.clone().lerp(to, 0.5);
-    mid.y = Math.max(from.y, to.y) + liftY;
-    const curve = new THREE.QuadraticBezierCurve3(from, mid, to);
-
-    const core = new THREE.Mesh(new THREE.TubeGeometry(curve, 36, 0.013, 8, false), arcMaterial(0));
-    this.arcGroup.add(core);
-
-    let hitMesh = null;
-    if (handoffIds.length > 0) {
-      hitMesh = new THREE.Mesh(
-        new THREE.TubeGeometry(curve, 24, 0.18, 8, false),
-                sharedMaterial(THREE.MeshBasicMaterial, { visible: false })
-      );
-      hitMesh.userData = {
-        pickType: "handoff",
-        handoffId: primaryHandoff || handoffIds[0],
-        choices: handoffIds,
-        fromName,
-        toName,
-      };
-      this.arcGroup.add(hitMesh);
-      this.pickables.push(hitMesh);
-    }
-
-    const orbs = [];
-    for (let i = 0; i < orbCount; i++) {
-      const orbGroup = new THREE.Group();
-      const sphere = new THREE.Mesh(sharedGeometry(THREE.SphereGeometry, 0.036, 12, 12), this.mat.amberGlow);
-      orbGroup.add(sphere);
-
-      const sprite = new THREE.Sprite(
-        sharedMaterial(THREE.SpriteMaterial, {
-          map: this._amberSpriteTex,
-          transparent: true,
-          depthWrite: false,
-          opacity: 0.72,
-        })
-      );
-      sprite.scale.set(0.28, 0.28, 1);
-      orbGroup.add(sprite);
-
-      this.arcGroup.add(orbGroup);
-      orbs.push({ group: orbGroup, phase: i / Math.max(1, orbCount) });
-    }
-
-    const entry = {
-      id,
-      curve,
-      core,
-      hitMesh,
-      orbs,
-      speed,
-      baseSpeed: speed,
-      handoffIds,
-      primaryHandoff: primaryHandoff || handoffIds[0] || null,
-      fromName,
-      toName,
-    };
-    this.arcs.push(entry);
-    return entry;
-  }
 
   _rebuildArcs() {
     this._clearArcs();
-    const { cosPos, elPos, prrPos } = this.coreAnchors;
-    if (!cosPos || !elPos || !prrPos) return;
-
-    const floorY = 0.035;
-    const ny = this.nyLayout;
-    const pCos = new THREE.Vector3(ny.x - ny.W / 2 - 0.12, ny.y + 0.10, ny.z + ny.D / 2 + 0.12);
-    const pEl = new THREE.Vector3(elPos.x + 1.65, floorY, elPos.z + 0.15);
-    const pPrr = new THREE.Vector3(prrPos.x - 0.55, floorY, prrPos.z + 1.35);
-
-    const cosElIds = handoffsBetween("COS", "EL").map((h) => (typeof h === "string" ? h : h.id));
-    const elPrrIds = handoffsBetween("EL", "PRR").map((h) => (typeof h === "string" ? h : h.id));
-    const cosPrrIds = handoffsBetween("COS", "PRR").map((h) => (typeof h === "string" ? h : h.id));
-    const elCloudIds = handoffsBetween("EL", "CLOUD").map((h) => (typeof h === "string" ? h : h.id));
-
-    const corporate = this._addWorkflowArc({
-      id: "cos-el",
-      from: pCos,
-      to: new THREE.Vector3(-this.roomW / 2 + 3.48, 2.69, -this.roomD / 2 + 4.05),
-      liftY: 0.04,
-      handoffIds: cosElIds,
-      primaryHandoff: cosElIds[0],
-      fromName: "David Wallace",
-      toName: "Michael Scott",
-      speed: 0.15,
-      orbCount: 1,
-    });
-
-    this._addWorkflowArc({
-      id: "el-prr",
-      from: pEl,
-      to: pPrr,
-      liftY: 0.04,
-      handoffIds: elPrrIds,
-      primaryHandoff: elPrrIds[0],
-      fromName: "Michael Scott",
-      toName: "Creed Bratton",
-      speed: 0.13,
-      orbCount: 1,
-    });
-
-    // Preserve access to David's other handoffs through the same corporate link.
-    corporate.handoffIds = [...new Set([...cosElIds, ...cosPrrIds])];
-    if (corporate.hitMesh) corporate.hitMesh.userData.choices = corporate.handoffIds;
-    this._styleCorporateArc(corporate);
-    this._styleReviewArc(this.arcs.find((a) => a.id === "el-prr"));
-
-    // Subtle floor lines from Michael's office to active Dwight bullpen bays
-    for (const c of this.cloudEntries) {
-      const pDwight = new THREE.Vector3(c.group.position.x, floorY, c.group.position.z);
-      this._addWorkflowArc({
-        id: `el-cloud-${c.id}`,
-        from: pEl,
-        to: pDwight,
-        liftY: 0.03,
-        handoffIds: elCloudIds,
-        primaryHandoff: elCloudIds[0],
-        fromName: "Michael Scott",
-        toName: "Dwight Schrute",
-        speed: 0.17,
-        orbCount: 1,
-      });
-    }
-
-    if (this.focusedHandoffId) {
-      this._applyArcHighlight();
+    if (this._flowV35) {
+      this._flowV35.rebuild(this.lastFeed || null);
     }
   }
 
@@ -2610,6 +2094,8 @@ export class OrbitalStudio3D {
     }
 
     // Sync cloud agents (Dwight Schrutes) & dynamically expand bullpen if N > 4
+    this.lastFeed = feed;
+    if (this._flowV35) this._flowV35.rebuild(feed);
     const agents = Array.isArray(feed.cloud_agents) ? feed.cloud_agents : [];
     const neededTier = this._computeTierForCount(agents.length);
     const layoutChanged = neededTier !== this.layoutTier;
@@ -2660,25 +2146,29 @@ export class OrbitalStudio3D {
         targetHeight: 1.76,
         yaw: slot.yaw,
         contactRadius: 0.44,
-        hitboxRadius: 0.40,
+        hitboxRadius: 0.28,
       });
       rig.group.position.copy(slot.pos);
       this.cloudGroup.add(rig.group);
 
       const isRunning = agent.status === "running";
       const accent = isRunning ? "#1f8a5b" : "#b87a35";
-      const statusText = "Builder · " + builderStatus(agent);
+      const rawTask = plainTask(agent);
+      const shortTask = rawTask.length > 26 ? rawTask.slice(0, 25).trimEnd() + "…" : rawTask;
+      const statusText = "Builder · " + shortTask;
+      const labelTitle = agents.length > 1 ? ("Dwight Schrute #" + (idx + 1)) : "Dwight Schrute";
 
       this._registerStation(
         agent.id,
         "cloud",
-        "Dwight Schrute",
+        labelTitle,
         statusText,
-          rig.group,
+        rig.group,
         slot.pos.clone().add(new THREE.Vector3(0, rig.topY + 0.26, 0)),
         accent
       );
 
+      this.renderer.shadowMap.needsUpdate = true;
       this.cloudEntries.push({
         id: agent.id,
         group: rig.group,
@@ -2786,7 +2276,11 @@ export class OrbitalStudio3D {
       updatePointer(ev);
       this.raycaster.setFromCamera(this.pointer, this.camera);
       const hits = this.raycaster.intersectObjects(this.pickables, false);
-      const hit = hits[0]?.object;
+      const charHit = hits.find((h) => {
+        const t = h.object.userData?.pickType;
+        return t === "bot" || t === "cloud" || t === "idle";
+      });
+      const hit = (charHit || hits[0])?.object;
 
       if (hit && hit.userData.pickType === "handoff") {
         dom.style.cursor = "pointer";
@@ -2848,8 +2342,9 @@ export class OrbitalStudio3D {
       updatePointer(ev);
       this.raycaster.setFromCamera(this.pointer, this.camera);
       const hits = this.raycaster.intersectObjects(this.pickables, false);
-      const hit = hits[0]?.object;
+      const hit = hits[0] && hits[0].object;
       if (!hit || !hit.userData.pickType) return;
+      if (this._walkMode) return;
 
       if (hit.userData.pickType === "handoff") {
         this.onSelect("handoff", hit.userData.handoffId, hit.userData.choices);
@@ -2871,6 +2366,7 @@ export class OrbitalStudio3D {
         cancelAnimationFrame(this._raf);
         this._raf = 0;
       } else if (!this._raf) {
+        if (this._shellHidden && !this._resolveInitialRender) return;
         this._onResize();
         this._animate();
       }
@@ -2892,7 +2388,9 @@ export class OrbitalStudio3D {
     if (this.nyLayout) {
       this._fitOverview();
       if (this._viewOffset) this._setViewOffset(this._viewOffset.x, this._viewOffset.y);
-      if (this._focusedCharacter && !this._userInteracted) {
+      if (this._walkMode && this._restoreWalkCamera) {
+        this._restoreWalkCamera();
+      } else if (this._focusedCharacter && !this._userInteracted) {
         this.focusCharacterFace(this._focusedCharacter, true);
       } else if (this._activeCameraView && this._activeCameraView !== "overview") {
         this._moveCamera(this._presetView(this._activeCameraView), true);
@@ -2906,16 +2404,127 @@ export class OrbitalStudio3D {
    * Animation Loop & 2D Collision-Free Label Projection
    * ========================================================================== */
 
+  setShellVisible(visible) {
+    const wasHidden = this._shellHidden === true;
+    this._shellHidden = !visible;
+    this._walkKeys?.clear();
+    if (!visible) {
+      // Allow one initial frame so model loading and feed polling can still start.
+      if (!this._resolveInitialRender) {
+        cancelAnimationFrame(this._raf);
+        this._raf = 0;
+      }
+      return;
+    }
+    if (wasHidden) {
+      this.clock.getDelta();
+      this._onResize();
+      if (this._walkMode) this._restoreWalkCamera?.();
+      for (const st of this.stations.values()) st._sizeDirty = true;
+    }
+    if (!document.hidden && !this._raf) this._animate();
+    if (wasHidden && this._walkMode) this._setActiveCameraView?.("walk");
+  }
+
+  async _warmInitialRenderer() {
+    const renderer = this.renderer;
+    const programs = [];
+    const seenPrograms = new Set();
+    const textures = new Set();
+    const pause = () => new Promise((resolve) => setTimeout(resolve, 0));
+    let started = performance.now();
+    const objects = [];
+    this.scene.traverseVisible((obj) => {
+      if (!(obj.isMesh || obj.isLine || obj.isPoints || obj.isSprite)) return;
+      if (!obj.layers.test(this.camera.layers)) return;
+      objects.push(obj);
+    });
+
+    let batch = [];
+    const flush = () => {
+      if (!batch.length) return;
+      const list = batch;
+      batch = [];
+      // Compile against the real scene so lighting matches the first render.
+      const subset = { traverse: (visit) => list.forEach(visit), traverseVisible() {} };
+      const materials = renderer.compile(subset, this.camera, this.scene);
+      for (const material of materials) {
+        for (const program of renderer.properties.get(material).programs?.values() || []) {
+          if (!seenPrograms.has(program)) {
+            seenPrograms.add(program);
+            programs.push(program);
+          }
+        }
+      }
+    };
+    for (const obj of objects) {
+      if (obj.material && !Array.isArray(obj.material) && !obj.material.visible) continue;
+      batch.push(obj);
+      for (const material of Array.isArray(obj.material) ? obj.material : [obj.material]) {
+        if (!material) continue;
+        for (const value of Object.values(material)) if (value?.isTexture) textures.add(value);
+      }
+      if (batch.length >= 40) {
+        flush();
+        if (performance.now() - started >= 50) {
+          await pause();
+          started = performance.now();
+        }
+      }
+    }
+    flush();
+    // Submit the queued compilation work to the browser's GPU process.
+    renderer.getContext().flush();
+    await pause();
+
+    started = performance.now();
+    for (const program of programs) {
+      if (performance.now() - started >= 50) {
+        await pause();
+        started = performance.now();
+      }
+      program.getUniforms();
+    }
+    await pause();
+
+    started = performance.now();
+    for (const texture of textures) {
+      if (performance.now() - started >= 50) {
+        await pause();
+        started = performance.now();
+      }
+      renderer.initTexture(texture);
+    }
+  }
+
   _animate() {
-    if (document.hidden) {
+    if (document.hidden || (this._shellHidden && !this._resolveInitialRender)) {
       this._raf = 0;
       return;
     }
+    if (this._resolveInitialRender && !this._initialWarmupDone) {
+      this._raf = 0;
+      if (!this._initialWarmupStarted) {
+        this._initialWarmupStarted = true;
+        // Prepare shaders and textures before drawing the complete first frame.
+        this._warmInitialRenderer()
+          .catch(() => {
+            // Any unfinished preparation is completed by the normal render.
+          })
+          .finally(() => {
+            this._initialWarmupDone = true;
+            if (!this._raf) this._animate();
+          });
+      }
+      return;
+    }
     this._raf = requestAnimationFrame(this._frame);
+    if (this._modelWarmups > 0) return;
     const dt = Math.min(this.clock.getDelta(), 0.25);
     const t = this.clock.elapsedTime;
 
-    this._updateCameraNavigation(dt);
+    if (this._walkMode) { this._updateWalkMode?.(dt); } else { this._updateCameraNavigation(dt); }
+    if (this._flowV35) this._flowV35.update(dt, this.camera);
 
     for (const a of this.arcs) {
       for (const orb of a.orbs) {
@@ -2924,6 +2533,7 @@ export class OrbitalStudio3D {
       }
     }
 
+    if (this.ambientCoworkers) this.ambientCoworkers.update(dt, this.camera);
     if (this.idleDwight?.active) {
       this.idleDwight.update(dt);
       const st = this.stations.get("idle:dwight-standby");
@@ -2939,10 +2549,12 @@ export class OrbitalStudio3D {
       }
     }
     this._updateCutaways(dt);
+    if (this._walkMode && this._syncZoneVisibility) this._syncZoneVisibility(true);
     this._updateLocationLabels();
     this._updateLabels();
     this.banter?.frame();
-    this.renderer.render(this.scene, this.camera);
+    const _flowOv = document.getElementById("flowOverlay");
+    if (!_flowOv || _flowOv.hidden) this.renderer.render(this.scene, this.camera);
     if (this._resolveInitialRender) {
       const resolve = this._resolveInitialRender;
       this._resolveInitialRender = null;
@@ -2974,9 +2586,11 @@ export class OrbitalStudio3D {
     if (head.z > 1 || head.z < -1) return null;
     const label = st.el.getBoundingClientRect();
     const faceHalf = Math.max(14, Math.abs(chin.y - head.y) * 0.42);
+    const dist = this.camera.position.distanceTo(st.labelWorldPos);
     return {
       x: label.left + label.width / 2,
       headY: head.y,
+      dist,
       label: { left: label.left, right: label.right, top: label.top, bottom: label.bottom },
       face: { left: face.x - faceHalf, right: face.x + faceHalf, top: head.y, bottom: Math.max(chin.y, head.y + 20) },
     };
@@ -2994,11 +2608,8 @@ export class OrbitalStudio3D {
 
     for (const st of this.stations.values()) {
       v.copy(st.labelWorldPos).project(this.camera);
-      const outsideFocus = Boolean(this._focusedCharacter) || this._nySelected && st.id !== "2639a317" &&
-        (v.x < -0.96 || v.x > 0.96 || v.y < -0.9 || v.y > 0.9 ||
-         (document.getElementById("inspectorCard") &&
-          (v.x * 0.5 + 0.5) * w > document.getElementById("inspectorCard").offsetLeft - 40 &&
-          document.getElementById("inspectorCard").offsetLeft > w * 0.4));
+      const inNYView = Boolean(this._nySelected || (this._walkMode && this._walkZone === "ny"));
+      const outsideFocus = Boolean(this._focusedCharacter) || (inNYView && st.id !== "2639a317");
       if (v.z > 1 || v.z < -1 || outsideFocus) {
         setStyle(st.el, "opacity", "0");
         setStyle(st.el, "pointerEvents", "none");
@@ -3012,12 +2623,32 @@ export class OrbitalStudio3D {
         st._ph = st.el.offsetHeight || 24;
         st._sizeDirty = false;
       }
-      const pw = st._pw;
-      const ph = st._ph;
+      const dist = this.camera.position.distanceTo(st.labelWorldPos);
       const rawX = (v.x * 0.5 + 0.5) * w;
       const rawY = (-v.y * 0.5 + 0.5) * h;
-      const x = Math.max(pw * 0.5 + sideSafe, Math.min(w - pw * 0.5 - sideSafe, rawX));
-      const y = Math.max(topSafe, Math.min(botSafe, rawY));
+      // In Walk Mode, never clamp off-screen or far-away pills onto screen edges
+      if (this._walkMode && (dist > 15.0 || rawX < 10 || rawX > w - 10 || rawY < topSafe - 16 || rawY > botSafe + 16)) {
+        setStyle(st.el, "opacity", "0");
+        setStyle(st.el, "pointerEvents", "none");
+        if (st.leaderEl) setStyle(st.leaderEl, "opacity", "0");
+        st._lx = undefined;
+        st._ly = undefined;
+        continue;
+      }
+      const walkScale = this._walkMode ? (dist < 2.2 ? 0.96 : Math.max(0.64, Math.min(0.92, 2.7 / (dist + 0.7)))) : 1.0;
+      const walkOpacity = this._walkMode ? (dist > 11.0 ? 0.55 : dist > 7.5 ? 0.78 : 0.96) : 1.0;
+      const pw = st._pw * walkScale;
+      const ph = st._ph * walkScale;
+      if (rawX < pw * 0.5 + 6 || rawX > w - pw * 0.5 - 6 || rawY < ph * 0.5 + 6 || rawY > h - ph * 0.5 - 6) {
+        setStyle(st.el, "opacity", "0");
+        setStyle(st.el, "pointerEvents", "none");
+        if (st.leaderEl) setStyle(st.leaderEl, "opacity", "0");
+        st._lx = undefined;
+        st._ly = undefined;
+        continue;
+      }
+      const x = rawX;
+      const y = rawY;
       const item = st._layout || (st._layout = { st, isCore: st.type === "bot" });
       item.x = x;
       item.y = y;
@@ -3025,6 +2656,9 @@ export class OrbitalStudio3D {
       item.anchorY = y;
       item.w = pw;
       item.h = ph;
+      item.scale = walkScale;
+      item.opacity = walkOpacity;
+      item.dist = dist;
       visible.push(item);
     }
 
@@ -3109,8 +2743,20 @@ export class OrbitalStudio3D {
         if (Math.abs(item.x - st._lx) < 0.05) st._lx = item.x;
         if (Math.abs(item.y - st._ly) < 0.05) st._ly = item.y;
       }
-      setStyle(st.el, "transform", `translate(-50%, -50%) translate3d(${st._lx.toFixed(1)}px, ${st._ly.toFixed(1)}px, 0)`);
-      setStyle(st.el, "opacity", "1");
+      const sc = item.scale ?? 1.0;
+      // v37c: one label per person — hide the name pill while that person's speech bubble is showing.
+      const banterEl = document.getElementById("officeBanter");
+      const speaking = Boolean(banterEl && !banterEl.hidden && banterEl.dataset.key === (st.type + ":" + st.id));
+      st.el.classList.toggle("is-speaking", speaking);
+      st.leaderEl?.classList.toggle("is-speaking", speaking);
+      if (speaking) {
+        setStyle(st.el, "opacity", "0");
+        setStyle(st.el, "pointerEvents", "none");
+        if (st.leaderEl) setStyle(st.leaderEl, "opacity", "0");
+        continue;
+      }
+      setStyle(st.el, "transform", `translate(-50%, -50%) translate3d(${st._lx.toFixed(1)}px, ${st._ly.toFixed(1)}px, 0) scale(${sc.toFixed(3)})`);
+      setStyle(st.el, "opacity", String(item.opacity ?? 1));
       setStyle(st.el, "pointerEvents", "auto");
 
       if (st.leaderEl) {
@@ -3133,117 +2779,7 @@ export class OrbitalStudio3D {
     }
   }
 
-  _styleCorporateArc(a) {
-    const from = a.curve.v0.clone();
-    const to = a.curve.v2.clone();
-    const c1 = from.clone().lerp(to, 0.28);
-    const c2 = from.clone().lerp(to, 0.70);
-    c1.y = Math.max(from.y, to.y) + 2.75;
-    c2.y = Math.max(from.y, to.y) + 2.35;
-    c1.z -= 0.85;
-    c2.z -= 1.35;
-    a.curve = new THREE.CubicBezierCurve3(from, c1, c2, to);
-    a.corporate = true;
-    a.core.geometry.dispose();
-    a.core.geometry = new THREE.TubeGeometry(a.curve, 100, 0.032, 10, false);
-    a.core.material = corporateArcMaterial(0);
-    if (a.hitMesh) {
-      a.hitMesh.geometry.dispose();
-      a.hitMesh.geometry = new THREE.TubeGeometry(a.curve, 60, 0.16, 8, false);
-    }
-    const halo = new THREE.Mesh(
-      new THREE.TubeGeometry(a.curve, 100, 0.085, 10, false),
-      sharedMaterial(THREE.MeshBasicMaterial, { color: 0x6eabc5, transparent: true, opacity: 0.16, depthWrite: false })
-    );
-    this.arcGroup.add(halo);
 
-    for (const point of [from, to]) {
-      const marker = new THREE.Mesh(
-        sharedGeometry(THREE.SphereGeometry, 0.095, 20, 16),
-        sharedMaterial(THREE.MeshBasicMaterial, { color: 0x285f80 })
-      );
-      marker.position.copy(point);
-      this.arcGroup.add(marker);
-      const ring = new THREE.Mesh(
-        sharedGeometry(THREE.TorusGeometry, 0.18, 0.022, 8, 40),
-        sharedMaterial(THREE.MeshBasicMaterial, { color: 0x467f9c, transparent: true, opacity: 0.8, depthWrite: false })
-      );
-      ring.rotation.x = Math.PI / 2;
-      ring.position.copy(point);
-      this.arcGroup.add(ring);
-    }
-    const second = a.orbs[0].group.clone();
-    this.arcGroup.add(second);
-    a.orbs.push({ group: second, phase: 0.5 });
-    for (const orb of a.orbs) {
-      orb.group.children[0].material = sharedMaterial(THREE.MeshBasicMaterial, { color: 0x245d83 });
-      orb.group.children[0].scale.setScalar(1.65);
-      orb.group.children[1].material = sharedMaterial(THREE.SpriteMaterial, {
-        map: this._amberSpriteTex, color: 0x75b9dc, transparent: true, depthWrite: false, opacity: 0.65,
-      });
-    }
-    a.speed = a.baseSpeed = 0.12;
-  }
-
-  _styleReviewArc(a) {
-    if (!a) return;
-    // Michael -> Creed: lift the handoff into a clear gold arc above the bullpen desks,
-    // matching the raised corporate arc instead of a faint line on the carpet.
-    const from = a.curve.v0.clone();
-    const to = a.curve.v2.clone();
-    from.y = 1.05;
-    to.y = 1.05;
-    const c1 = from.clone().lerp(to, 0.30);
-    const c2 = from.clone().lerp(to, 0.70);
-    c1.y = 3.05;
-    c2.y = 3.05;
-    a.curve = new THREE.CubicBezierCurve3(from, c1, c2, to);
-    a.review = true;
-    a.core.geometry.dispose();
-    a.core.geometry = new THREE.TubeGeometry(a.curve, 96, 0.034, 10, false);
-    a.core.material = reviewArcMaterial(0);
-    if (a.hitMesh) {
-      a.hitMesh.geometry.dispose();
-      a.hitMesh.geometry = new THREE.TubeGeometry(a.curve, 60, 0.17, 8, false);
-    }
-    a.reviewExtras = [];
-    const halo = new THREE.Mesh(
-      new THREE.TubeGeometry(a.curve, 96, 0.09, 10, false),
-      sharedMaterial(THREE.MeshBasicMaterial, { color: 0xf59e0b, transparent: true, opacity: 0.22, depthWrite: false })
-    );
-    this.arcGroup.add(halo);
-    a.reviewExtras.push({ mesh: halo });
-
-    for (const point of [from, to]) {
-      const marker = new THREE.Mesh(
-        sharedGeometry(THREE.SphereGeometry, 0.10, 20, 16),
-        sharedMaterial(THREE.MeshBasicMaterial, { color: 0xd97706 })
-      );
-      marker.position.copy(point);
-      this.arcGroup.add(marker);
-      a.reviewExtras.push({ mesh: marker });
-      const ring = new THREE.Mesh(
-        sharedGeometry(THREE.TorusGeometry, 0.19, 0.024, 8, 40),
-        sharedMaterial(THREE.MeshBasicMaterial, { color: 0xf59e0b, transparent: true, opacity: 0.9, depthWrite: false })
-      );
-      ring.rotation.x = Math.PI / 2;
-      ring.position.copy(point);
-      this.arcGroup.add(ring);
-      a.reviewExtras.push({ mesh: ring });
-    }
-    const second = a.orbs[0].group.clone();
-    this.arcGroup.add(second);
-    a.orbs.push({ group: second, phase: 0.5 });
-    for (const orb of a.orbs) {
-      orb.group.children[0].material = sharedMaterial(THREE.MeshBasicMaterial, { color: 0xfbbf24 });
-      orb.group.children[0].scale.setScalar(1.9);
-      orb.group.children[1].material = sharedMaterial(THREE.SpriteMaterial, {
-        map: this._amberSpriteTex, color: 0xf59e0b, transparent: true, depthWrite: false, opacity: 0.85,
-      });
-      orb.group.children[1].scale.set(0.42, 0.42, 1);
-    }
-    a.speed = a.baseSpeed = 0.12;
-  }
 
   _rebuildNYHighlight() {
     if (!this.nyHighlight) {
@@ -3273,16 +2809,16 @@ export class OrbitalStudio3D {
     if (header) {
       for (const child of header.children) {
         const r = child.getBoundingClientRect();
-        if (r.height) top = Math.max(top, r.bottom + 16);
+        if (r.height) top = Math.max(top, r.bottom + 8);
       }
     }
     const controls = document.querySelector(".bottom-dock-controls");
-    let bottom = h - 76;
+    let bottom = h - 68;
     if (controls) {
       const r = controls.getBoundingClientRect();
-      if (r.height) bottom = Math.min(bottom, r.top - 16);
+      if (r.height) bottom = Math.min(bottom, r.top - 8);
     }
-    return { left: w < 700 ? 12 : 30, right: w - (w < 700 ? 12 : 30), top, bottom, w, h };
+    return { left: w < 700 ? 10 : 18, right: w - (w < 700 ? 10 : 18), top, bottom, w, h };
   }
 
   _fitPoints(points, rect) {
@@ -3291,7 +2827,7 @@ export class OrbitalStudio3D {
     cam.aspect = w / h;
     cam.clearViewOffset();
     cam.updateProjectionMatrix();
-    const dir = new THREE.Vector3(12.45, 11.15, 12.75).normalize();
+    const dir = new THREE.Vector3(11.6, 10.6, 12.6).normalize();
     const center = new THREE.Box3().setFromPoints(points).getCenter(new THREE.Vector3());
 
     const solve = (dist) => {
@@ -3344,31 +2880,31 @@ export class OrbitalStudio3D {
   _nyBounds() {
     const n = this.nyLayout;
     const pts = [];
-    for (const x of [n.x - n.W / 2 - 0.2, n.x + n.W / 2 + 0.2]) {
-      for (const z of [n.z - n.D / 2 - 0.2, n.z + n.D / 2 + 0.2]) {
-        for (const y of [n.y - 0.85, n.y + n.H + 0.12]) pts.push(new THREE.Vector3(x, y, z));
+    for (const x of [n.x - n.W / 2, n.x + n.W / 2]) {
+      for (const z of [n.z - n.D / 2, n.z + n.D / 2]) {
+        for (const y of [n.y - 0.15, n.y + n.H]) pts.push(new THREE.Vector3(x, y, z));
       }
     }
     return pts;
   }
 
   _fitOverview() {
-    const hw = this.roomW / 2 + 0.3, hd = this.roomD / 2 + 0.3;
+    const hw = this.roomW / 2, hd = this.roomD / 2;
     const pts = this._nyBounds();
     for (const x of [-hw, hw]) {
       for (const z of [-hd, hd]) {
-        pts.push(new THREE.Vector3(x, -0.65, z));
+        pts.push(new THREE.Vector3(x, -0.1, z));
       }
     }
-    pts.push(new THREE.Vector3(-hw, 3.05, -hd));
-    pts.push(new THREE.Vector3(-hw, 3.05, hd));
-    pts.push(new THREE.Vector3(hw, 3.05, -hd));
+    pts.push(new THREE.Vector3(-hw, 2.65, -hd));
+    pts.push(new THREE.Vector3(-hw, 2.65, hd));
+    pts.push(new THREE.Vector3(hw, 2.65, -hd));
     const view = this._fitPoints(pts, this._safeViewport());
     this.defaultCamPos.copy(view.pos);
     this.defaultTarget.copy(view.target);
     this.camera.far = Math.max(140, view.pos.distanceTo(view.target) * 3);
     this.camera.updateProjectionMatrix();
-    this.controls.maxDistance = Math.max(46, view.pos.distanceTo(view.target) * 1.15);
+    this.controls.maxDistance = Math.min(46, Math.max(26, view.pos.distanceTo(view.target) * 1.25));
   }
 
   _nyFocusView() {
@@ -3420,10 +2956,10 @@ export class OrbitalStudio3D {
       const bw = el.offsetWidth || 150;
       const x = (v.x * 0.5 + 0.5) * w;
       const y = (-v.y * 0.5 + 0.5) * h;
-      const visible = !this._focusedCharacter && v.z > -1 && v.z < 1 && x >= 0 && x <= w && y >= 0 && y <= h &&
+      const visible = !this._walkMode && !this._focusedCharacter && v.z > -1 && v.z < 1 && x >= bw / 2 + 8 && x <= w - bw / 2 - 8 && y >= 8 && y <= h - 8 &&
         !(this._nySelected && key === "scranton");
       setStyle(el, "opacity", visible ? "1" : "0");
-      const cx = Math.max(bw / 2 + 10, Math.min(w - bw / 2 - 10, x));
+      const cx = x;
       el._anchorRect = visible ? { x: cx, y, w: bw, h: el.offsetHeight || 22 } : null;
       setStyle(el, "transform", "translate(-50%, -50%) translate3d(" + cx.toFixed(1) + "px, " + y.toFixed(1) + "px, 0)");
     }

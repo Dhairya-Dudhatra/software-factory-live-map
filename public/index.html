@@ -5,21 +5,70 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="robots" content="noindex, nofollow, noarchive">
   <meta name="referrer" content="no-referrer">
+  <script src="./theme.js?v=43"></script>
   <title>The Office · Software Factory</title>
   <link rel="preconnect" href="https://obs1hq0fcjizqfpk.public.blob.vercel-storage.com" crossorigin>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
-  <link rel="stylesheet" href="./styles.css?v=31">
-  <link rel="stylesheet" href="./factory-flow.css?v=31">
-  <link rel="modulepreload" href="./studio3d.js?v=31">
-  <link rel="modulepreload" href="./idle-dwight.js?v=31">
-  <link rel="modulepreload" href="./office-cast.js?v=31">
-  <link rel="modulepreload" href="./office-banter.js?v=31">
-  <link rel="modulepreload" href="./factory-flow-data.js?v=31">
-  <link rel="modulepreload" href="./factory-inspector.js?v=31">
-  <link rel="modulepreload" href="./feed.js?v=31">
-  <link rel="modulepreload" href="./floor-copy.js?v=31">
+  <link rel="stylesheet" href="./styles.css?v=perf3">
+  <link rel="stylesheet" href="./factory-flow.css?v=39">
+  <link rel="stylesheet" href="./dark.css?v=43">
+  <link rel="modulepreload" href="./studio3d.js?v=45">
+  <link rel="modulepreload" href="./idle-dwight.js?v=39">
+  <link rel="modulepreload" href="./office-cast.js?v=perf4">
+  <link rel="modulepreload" href="./office-banter.js?v=perf4">
+  <link rel="modulepreload" href="./factory-flow-data.js?v=39">
+  <link rel="modulepreload" href="./factory-inspector.js?v=perf4">
+  <link rel="modulepreload" href="./feed.js?v=39">
+  <link rel="modulepreload" href="./floor-copy.js?v=39">
   <link rel="preconnect" href="https://esm.sh" crossorigin>
   <link rel="modulepreload" href="https://esm.sh/three@0.170.0">
+  <link rel="modulepreload" href="./owner.js?v=41">
+  <link rel="modulepreload" href="./stage-counts.js?v=perf3">
+  <link rel="modulepreload" href="./camera-navigation.js?v=perf1">
+  <link rel="modulepreload" href="./new-york-hq.js?v=39">
+  <link rel="modulepreload" href="./blueprint-scranton.js?v=45">
+  <link rel="modulepreload" href="./walk-mode.js?v=perf1b">
+  <link rel="modulepreload" href="./work-flow-3d.js?v=perf4">
+  <link rel="modulepreload" href="./ambient-coworkers.js?v=39">
+  <link rel="modulepreload" href="https://esm.sh/three@0.170.0/examples/jsm/controls/OrbitControls.js">
+  <link rel="modulepreload" href="https://esm.sh/three@0.170.0/examples/jsm/loaders/GLTFLoader.js">
+  <script>
+    // Download character data while the browser builds and paints the office.
+    // The loaders consume these same requests, then parse after the initial render.
+    (() => {
+      const early = new Map();
+      const claimed = new Set();
+      const keyOf = (url) => new URL(url, document.baseURI).href;
+      window.lbmPreloadModel = (path, priority = "auto") => {
+        const url = "/assets/models/" + path;
+        const key = keyOf(url);
+        if (early.has(key) || claimed.has(key)) return;
+        const promise = fetch(url, { priority }).then((response) => {
+          if (!response.ok) throw new Error("Model request " + response.status);
+          return response.arrayBuffer();
+        });
+        promise.catch(() => {});
+        early.set(key, promise);
+      };
+      window.lbmTakeModel = (url) => {
+        const key = keyOf(url);
+        claimed.add(key);
+        const promise = early.get(key) || null;
+        early.delete(key);
+        return promise;
+      };
+      const hash = location.hash.replace(/^#\/?/, "");
+      const floor = !["flow", "roster", "board"].includes(hash);
+      const start = () => {
+        for (const path of ["michael-scott.glb?v=23", "david-wallace.glb?v=23", "creed-bratton.glb?v=27", "creed-seated-delta.bin.gz?v=39"]) {
+          window.lbmPreloadModel(path, floor ? "high" : "auto");
+        }
+        for (const path of ["coworker-pam.glb?v=39","coworker-jim.glb?v=39","coworker-phyllis.glb?v=39","coworker-stanley.glb?v=39","coworker-angela.glb?v=39","coworker-kevin.glb?v=39","coworker-oscar.glb?v=39","coworker-meredith.glb?v=39"]) window.lbmPreloadModel(path, "low");
+      };
+      if (floor) start();
+      else window.addEventListener("load", start, { once: true });
+    })();
+  </script>
 </head>
 <body data-page="floor" class="page-floor">
   <header class="top-overlay">
@@ -39,12 +88,37 @@
     </button>
     <button id="ownerButton" type="button" class="owner-button" aria-label="Unlock owner mode" aria-expanded="false"><svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="4" y="9" width="12" height="8" rx="2"/><path d="M7 9V6a3 3 0 0 1 6 0v3"/></svg><span>Owner</span></button>
     <nav class="nav-pill" aria-label="Views">
-      <a class="nav-link active" href="./index.html">Floor</a>
-      <a class="nav-link" href="./constellation.html">Flow</a>
-      <a class="nav-link" href="./list.html">Roster</a>
+      <a class="nav-link active" data-tab="floor" href="#floor">Floor</a>
+      <a class="nav-link" data-tab="flow" href="#flow">Flow</a>
+      <a class="nav-link" data-tab="roster" href="#roster">Roster</a>
+      <a class="nav-link nav-link-board" data-tab="board" href="#board">Board</a>
     </nav>
     </div>
   </header>
+  <script>
+    // Paint the last public header values before the first browser paint.
+    (() => {
+      try {
+        const cached = JSON.parse(localStorage.getItem("lbm-shell-header-v1") || "{}") || {};
+        const count = document.getElementById("countPill");
+        const clock = document.getElementById("timePill");
+        if (count && typeof cached.counts === "string" && /^\d+ Team Leads? · \d+ Builders?$/.test(cached.counts)) count.textContent = cached.counts;
+        let now = "";
+        try {
+          now = new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", hour: "numeric", minute: "2-digit", timeZoneName: "short" }).format(new Date());
+        } catch {}
+        if (clock) clock.textContent = now || (typeof cached.clock === "string" && cached.clock) || "PT";
+        const hash = location.hash.replace(/^#\/?/, "");
+        const tab = ["floor", "flow", "roster", "board"].includes(hash) ? hash : "floor";
+        document.body.dataset.tab = tab;
+        document.querySelectorAll("header .nav-link").forEach(a => {
+          const active = a.dataset.tab === tab;
+          a.classList.toggle("active", active);
+          if (active) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+        });
+      } catch {}
+    })();
+  </script>
 
   <div id="studioCanvasWrap"></div>
   <div id="labelLayer"></div>
@@ -56,7 +130,7 @@
     <button id="handoffTrigger" type="button" class="handoff-trigger" aria-expanded="false" aria-controls="handoffTray">
       <span class="handoff-trigger-dot" aria-hidden="true"></span>
       <span class="handoff-trigger-label">How work flows</span>
-      <span class="handoff-trigger-count">8</span>
+      <span class="handoff-trigger-count">0</span>
       <span class="handoff-trigger-caret" aria-hidden="true">⌃</span>
     </button>
     <div class="banter-control">
@@ -71,7 +145,10 @@
     </div>
   </div>
 
-  <div id="cameraControls" class="camera-controls" role="group" aria-label="Camera controls" title="Drag to move · Right-drag or Option/Alt-drag to rotate · Scroll to zoom toward the pointer">
+  <div id="navHint" class="walk-hint-bar" role="status" hidden>Drag to pan · Right-drag to orbit · Scroll to zoom toward the cursor</div>
+  <div id="walkHintBar" class="walk-hint-bar" role="status" hidden>Drag to look · Click floor to walk · Scroll or WASD to move · <span>Esc</span> for Overview</div>
+  <div id="cameraControls" class="camera-controls" role="group" aria-label="Camera controls" title="Drag to pan · Shift-drag, Alt-drag, or Right-drag to rotate · Scroll to zoom toward cursor">
+    <button type="button" class="camera-walk-btn" data-camera-view="walk" aria-pressed="false" title="Walk Inside Scranton at eye level — Drag to look, click floor to walk, scroll or WASD to move">Walk Inside</button>
     <button type="button" data-camera-view="overview" aria-pressed="true" title="Overview (1, 0 or R) — Drag to move, right-drag or Option/Alt-drag to rotate, scroll to zoom">Overview</button>
     <button type="button" data-camera-view="scranton" aria-pressed="false" title="Scranton (2) — Drag to move, right-drag or Option/Alt-drag to rotate, scroll to zoom">Scranton</button>
     <button type="button" data-camera-view="newyork" aria-pressed="false" title="New York (3) — Drag to move, right-drag or Option/Alt-drag to rotate, scroll to zoom">New York</button>
@@ -102,7 +179,82 @@
     <div id="scheduleBody" class="schedule-body"></div>
   </aside>
 
-  <script defer src="./config.js?v=31"></script>
-  <script type="module" src="./app.js?v=31"></script>
+  <section id="flowOverlay" class="shell-view" aria-label="Flow" hidden style="position:fixed;inset:64px 0 0 0;z-index:40;background:#f4f1ea;overflow:auto;padding:24px;"><div id="graphRoot"></div></section>
+  <div id="rosterOverlay" class="shell-view page-roster" aria-label="Roster" hidden>
+  <main class="sub-main">
+    <div id="rosterRoot" aria-busy="true">
+      <div class="rs-intro">
+        <div>
+          <h1>Roster</h1>
+          <p>See what your core team and cloud agents are working on.</p>
+        </div>
+        <span id="rosterResult" class="rs-result" role="status" aria-live="polite"></span>
+      </div>
+
+      <div class="rs-toolbar">
+        <div class="rs-filters" role="group" aria-label="Filter roster">
+          <button type="button" data-roster-filter="all" aria-pressed="true">All <span class="rs-filter-count">–</span></button>
+          <button type="button" data-roster-filter="core" aria-pressed="false">Core Bots <span class="rs-filter-count">–</span></button>
+          <button type="button" data-roster-filter="running" aria-pressed="false">Running <span class="rs-filter-count">–</span></button>
+          <button type="button" data-roster-filter="pr" aria-pressed="false">PR Open <span class="rs-filter-count">–</span></button>
+        </div>
+        <div class="rs-search">
+          <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"></circle><path d="m13 13 4 4"></path></svg>
+          <input id="rosterSearch" type="search" placeholder="Search name, role, character, or task" aria-label="Search roster by name, role, character, or task" autocomplete="off" spellcheck="false">
+          <button id="rosterClear" type="button" aria-label="Clear search" hidden>×</button>
+        </div>
+      </div>
+
+      <div id="rosterLoading" class="rs-loading" role="status">Loading roster…</div>
+      <div id="rosterError" class="rs-empty" role="alert" hidden>
+        <strong>Couldn't load the roster</strong>
+        <p>Check your connection and try again.</p>
+        <button id="rosterRetry" type="button" class="rs-reset">Try again</button>
+      </div>
+
+      <section class="rs-section" data-roster-section="bot" aria-labelledby="rs-core-title">
+        <div class="rs-section-head">
+          <h2 id="rs-core-title">Core Leadership <span class="rs-count">3</span></h2>
+          <span class="rs-section-note">Coordination, engineering &amp; review</span>
+        </div>
+        <div id="rosterCore" class="rs-grid"></div>
+        <div class="rs-section-empty" hidden>No core bots available.</div>
+      </section>
+
+      <section class="rs-section" data-roster-section="cloud" aria-labelledby="rs-cloud-title">
+        <div class="rs-section-head">
+          <h2 id="rs-cloud-title">Active Cloud Agents <span class="rs-count">–</span></h2>
+          <span class="rs-section-note">Dwight Schrute desks</span>
+        </div>
+        <div id="rosterCloud" class="rs-grid"></div>
+        <div class="rs-section-empty" hidden>No active cloud agents right now.</div>
+      </section>
+
+      <div id="rosterEmpty" class="rs-empty" hidden>
+        <strong>No matching bots or agents</strong>
+        <p>Try a different search or switch to another filter.</p>
+        <button type="button" class="rs-reset" data-roster-reset>Clear filters</button>
+      </div>
+      <noscript><p>Enable JavaScript to view the live roster.</p></noscript>
+    </div>
+  </main>
+  <aside id="rosterInspectorCard" class="inspector-card" aria-label="Work details" aria-labelledby="rosterInspTitle">
+    <div class="insp-head">
+      <div>
+        <div id="rosterInspTitle" class="insp-title"></div>
+        <div id="rosterInspSub" class="insp-sub"></div>
+      </div>
+      <button id="rosterInspClose" class="insp-close" aria-label="Close">×</button>
+    </div>
+    <div id="rosterInspBody"></div>
+  </aside>
+  </div>
+  <div id="boardOverlay" class="shell-view" aria-label="Board" hidden>
+    <main class="board-main"><div id="boardRoot" aria-busy="true"></div></main>
+  </div>
+
+  <script defer src="./config.js?v=39"></script>
+  <script defer src="./shell.js?v=perf5"></script>
+  <script type="module" src="./app.js?v=45"></script>
 </body>
 </html>

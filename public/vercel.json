@@ -33,11 +33,107 @@
           "value": "public, max-age=30, s-maxage=30"
         }
       ]
+    },
+    {
+      "source": "/assets/models/(.*)",
+      "has": [
+        {
+          "type": "query",
+          "key": "v",
+          "value": {
+            "re": ".+"
+          }
+        }
+      ],
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    },
+    {
+      "source": "/assets/avatars/(.*)",
+      "has": [
+        {
+          "type": "query",
+          "key": "v",
+          "value": {
+            "re": ".+"
+          }
+        }
+      ],
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    },
+    {
+      "source": "/assets/(.*)\\.(png|jpg|jpeg|webp|gif|svg|ktx2)",
+      "missing": [
+        {
+          "type": "query",
+          "key": "v"
+        }
+      ],
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=86400"
+        }
+      ]
+    },
+    {
+      "source": "/(.*)\\.(js|css)",
+      "has": [
+        {
+          "type": "query",
+          "key": "v",
+          "value": {
+            "re": ".+"
+          }
+        }
+      ],
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    },
+    {
+      "source": "/",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=0, must-revalidate"
+        }
+      ]
+    },
+    {
+      "source": "/(.*)\\.html",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=0, must-revalidate"
+        }
+      ]
     }
   ],
   "functions": {
+    "api/board.js": {
+      "maxDuration": 15
+    },
     "api/owner.js": {
       "maxDuration": 15
     }
-  }
+  },
+  "rewrites": [
+    {
+      "source": "/board-data.json",
+      "destination": "/api/board"
+    }
+  ]
 }

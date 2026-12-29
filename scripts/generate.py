@@ -427,6 +427,18 @@ def atomic_write_json(path: Path, data: dict[str, Any]) -> None:
         raise
 
 
+def generalize_security_ticket(value):
+    """Public data may name ticket IDs, but the security ticket's title stays generalized."""
+    phrase = re.compile(r"(?:Security:\s*)?OAuth token sent to other MCP servers", re.I)
+    if isinstance(value, dict):
+        return {k: generalize_security_ticket(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [generalize_security_ticket(v) for v in value]
+    if isinstance(value, str):
+        return phrase.sub("Security fix", value)
+    return value
+
+
 def main() -> int:
     output_path = Path(os.environ.get("BOT_MAP_OUTPUT", str(ROOT_DIR / "state/status.json")))
     owner_path = Path(os.environ.get("BOT_MAP_OWNER_OUTPUT", str(output_path.parent / "status-owner.json")))
@@ -446,7 +458,7 @@ def main() -> int:
         previous = {}
     assert _owner_inputs is not None
     owner_feed = build_owner_feed(feed, *_owner_inputs, previous=previous)
-    atomic_write_json(output_path, feed)
+    atomic_write_json(output_path, generalize_security_ticket(feed))
     atomic_write_json(owner_path, owner_feed)
     os.chmod(owner_path, 0o600)
     s = feed["stats"]

@@ -67,6 +67,15 @@ function fallbackUrl() {
   return url.href;
 }
 
+function boardUrl() {
+  const url = new URL(process.env.OWNER_FEED_URL);
+  const name = crypto.createHmac("sha256", process.env.OWNER_SESSION_SECRET)
+    .update("lbm-owner-board-v1:" + url.pathname).digest("hex");
+  url.pathname = "/owner-board-" + name + ".json";
+  url.search = "";
+  return url.href;
+}
+
 function decryptFallback(envelope) {
   if (!envelope || envelope.v !== 1) throw new Error("Invalid envelope");
   const iv = Buffer.from(String(envelope.iv || ""), "base64");
@@ -115,6 +124,22 @@ module.exports = async function handler(req, res) {
 
   if (req.method === "GET") {
     if (!authenticated(req)) return send(200, { authenticated: false });
+    let wantBoard = false;
+    try {
+      const reqUrl = new URL(req.url || "/api/owner", "http://localhost");
+      wantBoard = reqUrl.searchParams.get("board") === "1";
+    } catch {}
+    if (wantBoard) {
+      try {
+        const upstream = await fetch(boardUrl(), { cache: "no-store", redirect: "error", signal: AbortSignal.timeout(10000) });
+        if (!upstream.ok) throw new Error("Board unavailable");
+        const envelope = await upstream.json();
+        const board = decryptFallback(envelope);
+        return send(200, { authenticated: true, board });
+      } catch {
+        return send(200, { authenticated: true, boardFallback: { url: boardUrl() } });
+      }
+    }
     try {
       const upstream = await fetch(process.env.OWNER_FEED_URL, { cache: "no-store", redirect: "error", signal: AbortSignal.timeout(10000) });
       if (!upstream.ok) throw new Error("Feed unavailable");
@@ -160,6 +185,15 @@ module.exports = async function handler(req, res) {
       return send(200, { authenticated: true, feed: decryptFallback(body.envelope) });
     } catch {
       return send(400, { authenticated: true, error: "Owner links are temporarily unavailable" });
+    }
+  }
+
+  if (body.action === "board_fallback") {
+    if (!authenticated(req)) return send(403, { authenticated: false, error: "Owner session required" });
+    try {
+      return send(200, { authenticated: true, board: decryptFallback(body.envelope) });
+    } catch {
+      return send(400, { authenticated: true, error: "Owner board is temporarily unavailable" });
     }
   }
 
