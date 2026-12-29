@@ -571,8 +571,7 @@ async function run() {
         const wLook = await cdp.eval("window.__VERIFY_SCENE__.getNavState()");
         const lookDelta = Math.abs((wLook.walkYaw ?? 0) - (w0.walkYaw ?? 0));
 
-        // v39: walk look must follow the cursor like a first-person view.
-        // Drag right (+X) turns the view toward screen-right; drag up (-Y) pitches up.
+        // Walk look grabs the scene: drag right (+X) turns the view left; drag up (-Y) looks down.
         await cdp.eval(`window.__VERIFY_SCENE__.enterWalkMode([${snap.ox - 3.65}, 1.62, ${snap.oz - 3.15}], 1.57, -0.05)`);
         await sleep(200);
         const look0 = await cdp.eval("window.__VERIFY_SCENE__.getNavState()");
@@ -586,7 +585,7 @@ async function run() {
         const lookUp = await cdp.eval("window.__VERIFY_SCENE__.getNavState()");
         const pitchUp = lookUp.forward[1] - lookRight.forward[1];
         report.navigation.walkLookDirection = {
-          pass: rightDot - beforeRightDot > 0.08 && pitchUp > 0.05,
+          pass: rightDot - beforeRightDot < -0.08 && pitchUp < -0.05,
           rightTurnTowardScreenRight: Number((rightDot - beforeRightDot).toFixed(3)),
           pitchUpDelta: Number(pitchUp.toFixed(3)),
           beforeForward: look0.forward.map((n) => Number(n.toFixed(3))),

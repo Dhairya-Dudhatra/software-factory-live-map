@@ -443,8 +443,9 @@ export function installWalkMode(studio) {
       studio._walkDrag.lastY = e.clientY;
       studio._walkDrag.moved += Math.hypot(dx, dy);
       if (studio._walkDrag.moved >= 4) {
-        studio._walkYaw -= dx * LOOK_SENS;
-        studio._walkPitch = THREE.MathUtils.clamp(studio._walkPitch - dy * LOOK_SENS, PITCH_MIN, PITCH_MAX);
+        // Grab the scene, like Street View: the scene moves with the mouse or finger.
+        studio._walkYaw += dx * LOOK_SENS;
+        studio._walkPitch = THREE.MathUtils.clamp(studio._walkPitch + dy * LOOK_SENS, PITCH_MIN, PITCH_MAX);
         if (studio._walkTarget) studio._walkTarget.lookAt = null;
         applyWalkCamera();
       }
