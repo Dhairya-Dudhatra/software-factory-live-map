@@ -42,9 +42,9 @@ Published data is limited to names, roles, sanitized task titles, structured wor
 
 | Path | Purpose |
 | --- | --- |
-| `public/index.html` | 3D Scranton office |
-| `public/list.html` | Roster view |
-| `public/constellation.html`, `public/flow.html` | Software Factory Flow view (two equivalent URLs) |
+| `public/index.html` | Shared shell for the 3D office (#floor), #flow, #roster, and #board |
+| `public/list.html` | Redirect to the Roster tab in the shared shell |
+| `public/constellation.html`, `public/flow.html` | Redirects to the Flow tab in the shared shell |
 | `public/factory-flow-data.js` | Shared flow nodes, edges, and YAML handoff templates |
 | `public/studio3d.js` | Three.js office, characters, and handoff arcs |
 | `public/app.js` | Floor and Flow HUD, inspector, and schedule |

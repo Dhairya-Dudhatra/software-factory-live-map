@@ -150,7 +150,7 @@ try {
       const boardAnchors = root ? root.querySelectorAll("a, [href], [onclick]").length : -1;
       const boardText = root ? root.innerText : "";
       const mode = root ? root.dataset.boardMode : null;
-      const boardNavVisible = [...document.querySelectorAll('nav.nav-pill a')].some((a) => /board\.html/.test(a.getAttribute("href") || "") && a.offsetParent !== null);
+      const boardNavVisible = [...document.querySelectorAll('nav.nav-pill a')].some((a) => /(?:board\.html|#board)$/.test(a.getAttribute("href") || "") && a.offsetParent !== null);
       return { s1: r1.status, t1, s2: r2.status, t2, s3: r3.status, t3, s4: r4.status, t4, s5: r5.status, t5, tileCount, boardAnchors, boardText, mode, boardNavVisible };
     })()`);
 

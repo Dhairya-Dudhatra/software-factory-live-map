@@ -50,6 +50,15 @@ export function createOfficeBanter(studio, getFeed) {
 
   const blocked = () => Boolean(inspector?.classList.contains("open") || (schedule && !schedule.hidden));
 
+  function syncSpeakerLabel() {
+    const key = current && !root.hidden ? current.key : null;
+    for (const [id, st] of studio.stations) {
+      const speaking = key !== null && (id === key || (st.type + ":" + st.id) === key);
+      st.el.classList.toggle("is-speaking", speaking);
+      st.leaderEl?.classList.toggle("is-speaking", speaking);
+    }
+  }
+
   function available() {
     return [...studio.stations.keys()].filter((key) => {
       const a = studio.getBanterAnchor(key);
@@ -81,6 +90,7 @@ export function createOfficeBanter(studio, getFeed) {
       root.hidden = true;
       root.classList.remove("is-leaving");
       current = null;
+      syncSpeakerLabel();
       return;
     }
     if (!current.leaving) {
@@ -95,6 +105,12 @@ export function createOfficeBanter(studio, getFeed) {
   }
 
   function show(key, mode) {
+    const shown = showBubble(key, mode);
+    syncSpeakerLabel();
+    return shown;
+  }
+
+  function showBubble(key, mode) {
     const feed = getFeed();
     if (!key || !feed || !enabled || blocked()) return false;
     const st = studio.stations.get(key);

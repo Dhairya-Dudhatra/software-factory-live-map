@@ -15,11 +15,11 @@ let renderFactoryFlow;
 
 const isFloor = document.body.dataset.page === "floor";
 const [studio, data, inspector, flow, banterModule] = await Promise.all([
-  isFloor ? import("./studio3d.js?v=41") : null,
+  isFloor ? import("./studio3d.js?v=perf1") : null,
   import("./factory-flow-data.js?v=39"),
   import("./factory-inspector.js?v=39"),
   isFloor ? null : import("./factory-flow.js?v=39"),
-  isFloor ? import("./office-banter.js?v=39") : null,
+  isFloor ? import("./office-banter.js?v=perf1") : null,
 ]);
 if (studio) ({ OrbitalStudio3D } = studio);
 ({ strip, handoffById, nodeById } = data);
@@ -34,6 +34,7 @@ const params = new URLSearchParams(window.location.search);
 const demoCount = Math.max(0, Math.min(12, parseInt(params.get("demo") || "0", 10) || 0));
 
 let currentFeed = null;
+if (window.lbmShell) window.lbmShell.demoFeed = (feed) => applyOptionalDemoCloudAgents(feed);
 let lastSig = "";
 let lastContentSig = "";
 let studio3d = null;
@@ -308,7 +309,7 @@ function setScheduleOpen(open) {
   drawer.hidden = !open;
   trigger.setAttribute("aria-expanded", String(open));
   if (open) {
-    document.getElementById("inspectorCard")?.classList.remove("open");
+    if (!window.lbmShell || window.lbmShell.tab === "floor") document.getElementById("inspectorCard")?.classList.remove("open");
     setTrayOpen(false);
     closeFactoryInspector();
     renderSchedule();
@@ -433,6 +434,7 @@ function initSchedule() {
 
 function openInspector(type, id, choices) {
   if (document.body.dataset.page === "floor") setScheduleOpen(false);
+  if (window.lbmShell && window.lbmShell.tab !== "floor" && type && id && type !== "handoff") window.lbmShell.navigate("floor");
   if (type === "handoff") {
     setTrayOpen(false);
     openHandoff(id, choices || [id]);
@@ -498,6 +500,7 @@ async function pollFeed() {
       const next = mergeOwnerFeed(applyOptionalDemoCloudAgents(JSON.parse(text)));
       const signature = feedSignature(next);
       currentFeed = next;
+      window.lbmShell?.publishFeed(text);
       try { sessionStorage.setItem("lbm-feed", JSON.stringify(next)); } catch (e) {}
       if (signature !== lastContentSig) {
         renderAll();
@@ -507,6 +510,7 @@ async function pollFeed() {
       }
       lastSig = text;
     } else if (currentFeed) {
+      window.lbmShell?.publishFeed(text);
       renderTopPill(currentFeed);
     }
   } catch (err) {
@@ -548,6 +552,7 @@ function init() {
         onSelect: (type, id, choices) => openInspector(type, id, choices),
       });
       window.__studio3d = studio3d;
+      studio3d.setShellVisible(!window.lbmShell || window.lbmShell.tab === "floor");
       studio3d.banter = createOfficeBanter(studio3d, () => currentFeed);
       if (currentFeed) studio3d.updateFromFeed(currentFeed);
     }
@@ -568,6 +573,10 @@ function init() {
 
   document.addEventListener("keydown", (ev) => {
     if (ev.key === "Escape") {
+      if (window.lbmShell && window.lbmShell.tab !== "floor") {
+        setScheduleOpen(false);
+        return;
+      }
       setScheduleOpen(false);
       setTrayOpen(false);
       closeFactoryInspector(true);
@@ -581,47 +590,22 @@ function init() {
     if (!document.hidden) updateLiveClock();
   }, 10000);
   renderHandoffDock();
-  if (studio3d) studio3d.initialRender.then(() => startPolling(pollFeed, POLL_MS));
-  else startPolling(pollFeed, POLL_MS);
+  let pollingStarted = false;
+  const beginPolling = () => {
+    if (pollingStarted) return;
+    pollingStarted = true;
+    startPolling(pollFeed, POLL_MS);
+  };
+  if (!studio3d || (window.lbmShell && window.lbmShell.tab !== "floor")) beginPolling();
+  else {
+    studio3d.initialRender.then(beginPolling);
+    document.addEventListener("shell:change", (ev) => {
+      if (ev.detail.tab !== "floor") beginPolling();
+    });
+  }
 }
 
 // Start network-heavy scene and feed loading after the document finishes loading.
 // Requests started during the initial load can be canceled by the browser.
 if (document.readyState === "complete") setTimeout(init, 0);
 else window.addEventListener("load", () => setTimeout(init, 0), { once: true });
-
-
-document.addEventListener("click", (ev) => {
-  const a = ev.target.closest && ev.target.closest("a.nav-link");
-  if (!a) return;
-  const href = a.getAttribute("href") || "";
-  if (!isFloor) return;
-  if (!href.includes("constellation.html")) return;
-  ev.preventDefault();
-  let overlay = document.getElementById("flowOverlay");
-  if (!overlay) {
-    overlay = document.createElement("div");
-    overlay.id = "flowOverlay";
-    overlay.style.cssText = "position:fixed;inset:64px 0 0 0;z-index:40;background:#f4f1ea;overflow:auto;padding:24px;";
-    overlay.innerHTML = '<div id="graphRoot"></div>';
-    document.body.appendChild(overlay);
-  }
-  overlay.hidden = false;
-  document.querySelectorAll("a.nav-link").forEach((el) => el.classList.toggle("active", el === a));
-  import("./factory-flow.js?v=39").then((m) => {
-    renderFactoryFlow = m.renderFactoryFlow;
-    if (currentFeed) renderFactoryFlow(currentFeed);
-  });
-});
-document.addEventListener("click", (ev) => {
-  const a = ev.target.closest && ev.target.closest("a.nav-link");
-  if (!a || !isFloor) return;
-  const href = a.getAttribute("href") || "";
-  if (!href.includes("index.html")) return;
-  const overlay = document.getElementById("flowOverlay");
-  if (overlay && !overlay.hidden) {
-    ev.preventDefault();
-    overlay.hidden = true;
-    document.querySelectorAll("a.nav-link").forEach((el) => el.classList.toggle("active", (el.getAttribute("href") || "").includes("index.html")));
-  }
-});

@@ -257,7 +257,16 @@ document.addEventListener("owner:change", () => {
   syncBoard();
 });
 
-updateClock();
-setInterval(updateClock, 30000);
+if (!window.lbmShell) {
+  updateClock();
+  setInterval(updateClock, 30000);
+}
 syncBoard();
-pollTimer = setInterval(syncBoard, 60000);
+pollTimer = setInterval(() => {
+  if (!window.lbmShell || (!document.hidden && window.lbmShell.tab === "board")) syncBoard();
+}, 60000);
+if (window.lbmShell) {
+  document.addEventListener("shell:change", (ev) => {
+    if (ev.detail.tab === "board" && ev.detail.previous !== null) syncBoard();
+  });
+}

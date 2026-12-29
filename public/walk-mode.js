@@ -190,6 +190,20 @@ export function installWalkMode(studio) {
     studio.camera.lookAt(tgt);
   }
 
+  studio._restoreWalkCamera = function restoreWalkCamera() {
+    if (!studio._walkMode) return;
+    if (studio._walkTransition) {
+      // Finish an interrupted entry so the first visible frame is at eye level.
+      studio._walkTransition = null;
+    }
+    studio.camAnim = null;
+    studio.controls.enabled = false;
+    studio.camera.fov = 60;
+    studio.camera.updateProjectionMatrix();
+    applyWalkCamera();
+    studio._setActiveCameraView?.("walk");
+  };
+
   function updateWalkUI(active) {
     if (studio._scrantonCeiling) studio._scrantonCeiling.visible = !!active;
     const hint = document.getElementById("walkHintBar");
@@ -512,6 +526,7 @@ export function installWalkMode(studio) {
 
   window.addEventListener("keydown", (e) => {
     if (!studio._walkMode) return;
+    if (window.lbmShell && window.lbmShell.tab !== "floor") return;
     if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
     if (e.key === "Escape") {
       studio.setWalkMode(false);

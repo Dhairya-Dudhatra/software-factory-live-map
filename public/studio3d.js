@@ -4,12 +4,12 @@ import { OFFICE_CAST } from "./office-cast.js?v=39";
 import { personFor, plainStatus, plainHandoff, plainNode, plainTask, builderStatus } from "./floor-copy.js?v=39";
 import * as THREE from "https://esm.sh/three@0.170.0";
 import { OrbitControls } from "https://esm.sh/three@0.170.0/examples/jsm/controls/OrbitControls.js";
-import { installCameraNavigation } from "./camera-navigation.js?v=39";
+import { installCameraNavigation } from "./camera-navigation.js?v=perf1";
 import { buildNewYorkHQ, createChartTexture } from "./new-york-hq.js?v=39";
 import { IdleDwightController } from "./idle-dwight.js?v=39";
 import { buildBlueprintScranton } from "./blueprint-scranton.js?v=39";
 import { installVerifyHook } from "./verify-hook.js?v=39";
-import { installWalkMode } from "./walk-mode.js?v=41";
+import { installWalkMode } from "./walk-mode.js?v=perf1";
 import { WorkFlow3D } from "./work-flow-3d.js?v=39";
 import { AmbientCoworkers } from "./ambient-coworkers.js?v=39";
 import { GLTFLoader } from "https://esm.sh/three@0.170.0/examples/jsm/loaders/GLTFLoader.js";
@@ -2991,6 +2991,7 @@ export class OrbitalStudio3D {
         cancelAnimationFrame(this._raf);
         this._raf = 0;
       } else if (!this._raf) {
+        if (this._shellHidden && !this._resolveInitialRender) return;
         this._onResize();
         this._animate();
       }
@@ -3012,7 +3013,9 @@ export class OrbitalStudio3D {
     if (this.nyLayout) {
       this._fitOverview();
       if (this._viewOffset) this._setViewOffset(this._viewOffset.x, this._viewOffset.y);
-      if (this._focusedCharacter && !this._userInteracted) {
+      if (this._walkMode && this._restoreWalkCamera) {
+        this._restoreWalkCamera();
+      } else if (this._focusedCharacter && !this._userInteracted) {
         this.focusCharacterFace(this._focusedCharacter, true);
       } else if (this._activeCameraView && this._activeCameraView !== "overview") {
         this._moveCamera(this._presetView(this._activeCameraView), true);
@@ -3026,8 +3029,30 @@ export class OrbitalStudio3D {
    * Animation Loop & 2D Collision-Free Label Projection
    * ========================================================================== */
 
+  setShellVisible(visible) {
+    const wasHidden = this._shellHidden === true;
+    this._shellHidden = !visible;
+    this._walkKeys?.clear();
+    if (!visible) {
+      // Allow one initial frame so model loading and feed polling can still start.
+      if (!this._resolveInitialRender) {
+        cancelAnimationFrame(this._raf);
+        this._raf = 0;
+      }
+      return;
+    }
+    if (wasHidden) {
+      this.clock.getDelta();
+      this._onResize();
+      if (this._walkMode) this._restoreWalkCamera?.();
+      for (const st of this.stations.values()) st._sizeDirty = true;
+    }
+    if (!document.hidden && !this._raf) this._animate();
+    if (wasHidden && this._walkMode) this._setActiveCameraView?.("walk");
+  }
+
   _animate() {
-    if (document.hidden) {
+    if (document.hidden || (this._shellHidden && !this._resolveInitialRender)) {
       this._raf = 0;
       return;
     }
@@ -3259,6 +3284,8 @@ export class OrbitalStudio3D {
       // v37c: one label per person — hide the name pill while that person's speech bubble is showing.
       const banterEl = document.getElementById("officeBanter");
       const speaking = Boolean(banterEl && !banterEl.hidden && banterEl.dataset.key === (st.type + ":" + st.id));
+      st.el.classList.toggle("is-speaking", speaking);
+      st.leaderEl?.classList.toggle("is-speaking", speaking);
       if (speaking) {
         setStyle(st.el, "opacity", "0");
         setStyle(st.el, "pointerEvents", "none");

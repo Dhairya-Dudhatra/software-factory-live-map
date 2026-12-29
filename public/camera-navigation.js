@@ -22,7 +22,7 @@ export function installCameraNavigation(Studio, THREE) {
       if (this._viewOffset && (Math.abs(this._viewOffset.x) > 0.0001 || Math.abs(this._viewOffset.y) > 0.0001)) {
         this._setViewOffset(0, 0);
       }
-      this._setActiveCameraView(null);
+      this._setActiveCameraView(this._walkMode ? "walk" : null);
     },
 
     _setViewOffset(x, y) {
@@ -537,6 +537,7 @@ export function installCameraNavigation(Studio, THREE) {
       }
 
       document.addEventListener("keydown", (ev) => {
+        if (window.lbmShell && window.lbmShell.tab !== "floor") return;
         if (ev.defaultPrevented || ev.ctrlKey || ev.metaKey || ev.altKey || ev.isComposing) return;
         const target = ev.target instanceof Element ? ev.target : null;
         if (target?.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), dialog, #ownerPopover')) return;

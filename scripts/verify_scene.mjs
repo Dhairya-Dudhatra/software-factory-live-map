@@ -804,13 +804,13 @@ async function run() {
 
       // (e) Floor -> Flow -> Floor round-trip without page reload
       await cdp.eval("window.__lbmNoReloadToken = 'alive-37b';");
-      await cdp.eval(`document.querySelector('a.nav-link[href*="constellation.html"]')?.click();`);
+      await cdp.eval(`document.querySelector('a.nav-link[data-tab="flow"]')?.click();`);
       await sleep(450);
       const flowOpen = await cdp.eval(`(() => {
         const ov = document.getElementById('flowOverlay');
         return { open: Boolean(ov && !ov.hidden), token: window.__lbmNoReloadToken };
       })()`);
-      await cdp.eval(`document.querySelector('a.nav-link[href*="index.html"]')?.click();`);
+      await cdp.eval(`document.querySelector('a.nav-link[data-tab="floor"]')?.click();`);
       await sleep(250);
       const flowBack = await cdp.eval(`(() => {
         const ov = document.getElementById('flowOverlay');
