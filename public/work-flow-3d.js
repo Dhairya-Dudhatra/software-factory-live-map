@@ -1,6 +1,6 @@
 import * as THREE from "https://esm.sh/three@0.170.0";
 import { plainTask, builderStatus } from "./floor-copy.js?v=39";
-import { stageWork, getStageCounts } from "./stage-counts.js?v=perf3";
+import { stageWork, getStageCounts, isCheckerAgent, isErrorAgent } from "./stage-counts.js?v=perf3-check1";
 
 // v37b: Modern, minimal work-flow UX.
 // - No thick dashed lines, no tube arcs, no white courier boxes.
@@ -122,6 +122,8 @@ export class WorkFlow3D {
         '  <button type="button" class="wf-stage wf-build" data-stage="build"><span class="wf-dot"></span>Build <strong class="wf-n">0</strong></button>',
         '  <span class="wf-arrow" aria-hidden="true">→</span>',
         '  <button type="button" class="wf-stage wf-review" data-stage="review"><span class="wf-dot"></span>Review <strong class="wf-n">0</strong></button>',
+        '  <span class="wf-arrow" aria-hidden="true">→</span>',
+        '  <button type="button" class="wf-stage wf-checking" data-stage="checking"><span class="wf-dot"></span>Independent check <strong class="wf-n">0</strong></button>',
         '</div>',
         '<div id="workflowTaskChips" class="wf-chips" hidden></div>',
         '<div id="workflowTaskDetail" class="wf-detail" hidden></div>',
@@ -307,9 +309,9 @@ export class WorkFlow3D {
   sync(feed) {
     const { running, reviews: prOpen, errored } = stageWork(feed);
     this.stageCounts = getStageCounts(feed);
-    const { plan: planN, dispatch: dispatchN, build: buildN, review: reviewN } = this.stageCounts;
+    const { plan: planN, dispatch: dispatchN, build: buildN, review: reviewN, checking: checkingN } = this.stageCounts;
     this._feedCounts = { ...this.stageCounts };
-    this._isIdle = buildN === 0 && reviewN === 0;
+    this._isIdle = buildN === 0 && reviewN === 0 && checkingN === 0;
 
     const tasks = [];
     this._activeHopIds = [];
@@ -319,11 +321,12 @@ export class WorkFlow3D {
     running.forEach((a, idx) => {
       const entry = this.studio.cloudEntries?.[idx];
       const bPos = entry ? entry.group.position : null;
+      const checking = isCheckerAgent(a);
       tasks.push({
         id: "task:" + a.id,
-        stage: "build",
+        stage: checking ? "checking" : "build",
         title: plainTask(a),
-        activity: "Engineering Lead → Builder · " + builderStatus(a),
+        activity: checking ? "Dwight Schrute (Independent Checker) · Independent check" : "Engineering Lead → Builder · " + builderStatus(a),
         fromRole: "michael",
         toRole: "dwight",
         builderPos: bPos,
@@ -331,6 +334,7 @@ export class WorkFlow3D {
     });
 
     prOpen.forEach((a, idx) => {
+      if (isCheckerAgent(a) || isErrorAgent(a)) return;
       const entry = this.studio.cloudEntries?.[running.length + idx];
       const bPos = entry ? entry.group.position : null;
       this._activeHopIds.push("build-review");

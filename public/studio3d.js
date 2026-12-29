@@ -9,7 +9,7 @@ import { buildNewYorkHQ, createChartTexture } from "./new-york-hq.js?v=39";
 import { IdleDwightController } from "./idle-dwight.js?v=39";
 import { buildBlueprintScranton, DWIGHT_DESK_SLOTS, MAX_DWIGHTS } from "./blueprint-scranton.js?v=46";
 import { installWalkMode } from "./walk-mode.js?v=46";
-import { WorkFlow3D } from "./work-flow-3d.js?v=perf4";
+import { WorkFlow3D } from "./work-flow-3d.js?v=perf4-check1";
 import { GLTFLoader } from "https://esm.sh/three@0.170.0/examples/jsm/loaders/GLTFLoader.js";
 import { clone as cloneSkinned } from "https://esm.sh/three@0.170.0/examples/jsm/utils/SkeletonUtils.js";
 

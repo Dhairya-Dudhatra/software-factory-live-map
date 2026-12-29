@@ -108,7 +108,7 @@
       boardCss = new Promise((resolve) => {
         const link = document.createElement("link");
         link.rel = "stylesheet";
-        link.href = "/board.css?v=perf1";
+        link.href = "/board.css?v=perf1-check1";
         link.onload = resolve;
         link.onerror = () => { link.remove(); boardCss = null; resolve(); };
         // Keep the theme stylesheet last so it also styles the lazily loaded Board.
@@ -123,7 +123,7 @@
     if (tab === "floor") return Promise.resolve();
     if (tab === "flow") {
       if (!loaded.has("flow")) {
-        loaded.set("flow", import("/factory-flow.js?v=perf4").catch((err) => {
+        loaded.set("flow", import("/factory-flow.js?v=perf4-check1").catch((err) => {
           loaded.delete("flow");
           console.error("[Shell] Flow could not load:", err);
           return null;
@@ -138,9 +138,9 @@
     if (loaded.has(tab)) return loaded.get(tab);
     let p;
     if (tab === "roster") {
-      p = import("/roster.js?v=perf4");
+      p = import("/roster.js?v=perf4-check1");
     } else if (tab === "board") {
-      p = Promise.all([loadBoardCss(), import("/board.js?v=perf4")]).then((x) => x[1]);
+      p = Promise.all([loadBoardCss(), import("/board.js?v=perf4-check1")]).then((x) => x[1]);
     }
     p = p.catch((err) => {
       loaded.delete(tab);

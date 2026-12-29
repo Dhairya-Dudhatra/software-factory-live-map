@@ -429,3 +429,10 @@ html[data-theme="dark"] #boardOverlay {
 html[data-theme="dark"] body.page-floor #rosterOverlay .inspector-card {
   background: var(--dk-surface); border-color: var(--dk-border); color: var(--dk-text);
 }
+
+/* Independent check */
+html[data-theme="dark"] .kb-col-checking:not(.kb-collapsed) { background: rgba(49, 40, 78, 0.65); border-color: #65558f; }
+html[data-theme="dark"] .kb-chip.violet { background: #3b2f60; color: #ddd6fe; }
+html[data-theme="dark"] .kb-col-checking .kb-num { color: #ddd6fe; }
+html[data-theme="dark"] .wf-stage.is-active.wf-checking { color: #c4b5fd; }
+html[data-theme="dark"] .kb-col-checking:not(.kb-collapsed) .kb-colhead p { color: #d1d5db; }

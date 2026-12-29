@@ -41,6 +41,7 @@ const BOARD_TICKETS = [
   ["AIOS-3906", "Release MCP lock, park EKS sidecar", "engineering_lead", "queued", null],
   ["AIOS-3907", "Ack stale NATS turn resume claims", "engineering_lead", "queued", null],
   ["AIOS-3910", "Builder task in progress", "builder", "building", null],
+  ["AIOS-3998", "Independent verification of finished work", "checker", "checking", null],
   ["AIOS-3908", "Skill search catalogue reload", "chief_of_staff", "in_review", null],
   ["AIOS-3896", "Batch approvals session lookup (N+1)", "dhairya", "awaiting_merge", null],
   ["AIOS-3901", "Parallel MCP tools/list, hang isolation, token-leak fix", "dhairya", "awaiting_merge", null],
