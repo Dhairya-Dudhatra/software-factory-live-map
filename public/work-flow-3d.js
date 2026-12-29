@@ -1,5 +1,5 @@
 import * as THREE from "https://esm.sh/three@0.170.0";
-import { plainTask, builderStatus } from "./floor-copy.js?v=37";
+import { plainTask, builderStatus } from "./floor-copy.js?v=37c";
 
 // v37b: Modern, minimal work-flow UX.
 // - No thick dashed lines, no tube arcs, no white courier boxes.

@@ -197,11 +197,47 @@ export function installWalkMode(studio) {
     const walkBtn = document.querySelector('#cameraControls button[data-camera-view="walk"]');
     if (walkBtn) walkBtn.setAttribute("aria-pressed", active ? "true" : "false");
     document.body.classList.toggle("walk-mode-active", active);
+    syncZoneVisibility(active);
     if (!active) {
       cursorGroup.visible = false;
       targetRing.visible = false;
     }
   }
+
+  // v37c: while walking inside one office, hide the other diorama entirely.
+  function syncZoneVisibility(active) {
+    const ny = studio.scene.getObjectByName("New York Corporate HQ");
+    const scrantonWalk = active && studio._walkZone !== "ny";
+    const nyWalk = active && studio._walkZone === "ny";
+    if (ny) ny.visible = !scrantonWalk;
+    // NY wall meshes are re-parented into cutaway groups, which toggle visibility every frame.
+    studio.scene.traverse((n) => {
+      if (n.name === "cutaway-ny-left" || n.name === "cutaway-ny-back") {
+        if (scrantonWalk) { n.visible = false; n.userData.v37cHidden = true; }
+        else if (n.userData.v37cHidden) { n.userData.v37cHidden = false; n.visible = true; }
+      }
+    });
+    if (studio.cosRig && studio.cosRig.group) studio.cosRig.group.visible = !scrantonWalk;
+    const bp = studio.scene.getObjectByName("blueprint-scranton");
+    if (bp) bp.visible = !nyWalk;
+    for (const gname of ["bullpenGroup", "cloudGroup"]) {
+      if (studio[gname]) studio[gname].visible = !nyWalk;
+    }
+    if (studio.idleDwight && studio.idleDwight.root) studio.idleDwight.root.visible = !nyWalk;
+    if (studio.ambientCoworkers && studio.ambientCoworkers.group) studio.ambientCoworkers.group.visible = !nyWalk;
+    if (studio.elRig && studio.elRig.group) studio.elRig.group.visible = !nyWalk;
+    if (studio.prrRig && studio.prrRig.group) studio.prrRig.group.visible = !nyWalk;
+    const arch = studio.architectureGroup;
+    if (arch) {
+      for (const ch of arch.children) {
+        if (ch.name === "New York Corporate HQ") continue;
+        if (ch.name === "cutaway-ny-left" || ch.name === "cutaway-ny-back") { ch.visible = !scrantonWalk && !nyWalk; continue; }
+        ch.visible = !nyWalk;
+      }
+    }
+    if (studio._flowV35 && studio._flowV35.root) studio._flowV35.root.visible = !active;
+  }
+  studio._syncZoneVisibility = syncZoneVisibility;
 
   studio.setWalkMode = function setWalkMode(enabled, opts = {}) {
     const immediate = Boolean(opts.immediate);

@@ -1,11 +1,11 @@
-import { ownerLinks, mergeOwnerFeed, isOwner } from "./owner.js?v=37";
-import { escapeHtml as esc } from "./factory-inspector.js?v=37";
-import { fetchFeed, feedSignature, formatLivePtClock, pacificDateKey, startPolling, updateLiveClock } from "./feed.js?v=37";
-import { getCastFor } from "./office-cast.js?v=37";
+import { ownerLinks, mergeOwnerFeed, isOwner } from "./owner.js?v=37c";
+import { escapeHtml as esc } from "./factory-inspector.js?v=37c";
+import { fetchFeed, feedSignature, formatLivePtClock, pacificDateKey, startPolling, updateLiveClock } from "./feed.js?v=37c";
+import { getCastFor } from "./office-cast.js?v=37c";
 import {
   PEOPLE, personFor, plainNode, plainHandoff, plainText, plainTask, plainWorkTitle,
   plainStatus, plainRoutine, builderStatus, FLOOR_HANDOFF_ORDER, FLOOR_EXTRA_HANDOFFS,
-} from "./floor-copy.js?v=37";
+} from "./floor-copy.js?v=37c";
 
 let OrbitalStudio3D;
 let createOfficeBanter;
@@ -15,11 +15,11 @@ let renderFactoryFlow;
 
 const isFloor = document.body.dataset.page === "floor";
 const [studio, data, inspector, flow, banterModule] = await Promise.all([
-  isFloor ? import("./studio3d.js?v=37") : null,
-  import("./factory-flow-data.js?v=37"),
-  import("./factory-inspector.js?v=37"),
-  isFloor ? null : import("./factory-flow.js?v=37"),
-  isFloor ? import("./office-banter.js?v=37") : null,
+  isFloor ? import("./studio3d.js?v=37c") : null,
+  import("./factory-flow-data.js?v=37c"),
+  import("./factory-inspector.js?v=37c"),
+  isFloor ? null : import("./factory-flow.js?v=37c"),
+  isFloor ? import("./office-banter.js?v=37c") : null,
 ]);
 if (studio) ({ OrbitalStudio3D } = studio);
 ({ strip, handoffById, nodeById } = data);
@@ -131,7 +131,12 @@ function renderHandoffDock() {
 
   const bodyHtml = liveRows || '<div class="handoff-empty">No active tasks moving through the floor right now. New work flows from David Wallace (Chief of Staff) → Michael Scott (Engineering Lead) → Dwight Schrute (Builder) → Creed Bratton (PR Reviewer).</div>';
 
-  tray.innerHTML =
+  const idleCompact = cloud.length === 0 && tray.dataset.expanded !== "true";
+  tray.classList.toggle("is-idle-compact", idleCompact);
+  if (idleCompact) {
+    tray.innerHTML = '<div class="handoff-idle-line"><span class="handoff-live-badge"></span><span>Idle · Chief of Staff → Engineering Lead → Builder → PR Reviewer</span>' +
+      '<button type="button" class="handoff-idle-expand" data-idle-expand>Details</button></div>';
+  } else tray.innerHTML =
     '<div class="handoff-tray-head"><div>' +
     '<h2 class="handoff-tray-title">Live Work Flow</h2>' +
     '<p class="handoff-tray-intro">Chief of Staff → Engineering Lead → Builder → PR Reviewer</p></div>' +
@@ -145,6 +150,11 @@ function renderHandoffDock() {
       setTrayOpen(tray.hidden);
     });
     tray.addEventListener("click", (ev) => {
+      if (ev.target.closest("[data-idle-expand]")) {
+        tray.dataset.expanded = "true";
+        renderHandoffDock();
+        return;
+      }
       const btn = ev.target.closest("[data-live-task-id]");
       if (!btn) return;
       const tid = btn.dataset.liveTaskId;
@@ -597,7 +607,7 @@ document.addEventListener("click", (ev) => {
   }
   overlay.hidden = false;
   document.querySelectorAll("a.nav-link").forEach((el) => el.classList.toggle("active", el === a));
-  import("./factory-flow.js?v=37").then((m) => {
+  import("./factory-flow.js?v=37c").then((m) => {
     renderFactoryFlow = m.renderFactoryFlow;
     if (currentFeed) renderFactoryFlow(currentFeed);
   });

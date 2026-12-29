@@ -63,9 +63,10 @@ const M = {
   metal: std(0x9aa0a6, 0.35, { metalness: 0.6 }),
   white: std(0xf3f1ec, 0.6),
   gray: std(0xc9cdd1, 0.5),
-  glass: new THREE.MeshStandardMaterial({ color: 0xcfe6ee, transparent: true, opacity: 0.22, roughness: 0.08, metalness: 0.05, depthWrite: false }),
+  glass: new THREE.MeshStandardMaterial({ color: 0xdceef3, transparent: true, opacity: 0.10, roughness: 0.08, metalness: 0.05, depthWrite: false }),
   frame: std(0xb8bcc0, 0.4, { metalness: 0.4 }),
   blind: std(0xf1eadb, 0.8),
+  blindLight: new THREE.MeshStandardMaterial({ color: 0xf6f1e6, roughness: 0.8, transparent: true, opacity: 0.45 }),
   window: new THREE.MeshStandardMaterial({ color: 0xbfe0f2, emissive: 0x9ccbe6, emissiveIntensity: 0.35, roughness: 0.2 }),
   plant: std(0x4f7f3e, 0.8),
   pot: std(0x6b6f74, 0.7),
@@ -160,14 +161,14 @@ function glassWall(axis, a0, a1, fixed, h = 2.35, door = null) {
       box(L, 0.08, 0.07, M.frame, mid, h, fixed, root, false);
       box(L, 0.1, 0.07, M.frame, mid, 0.06, fixed, root, false);
       for (let p = s0; p <= s1 + 0.01; p += 1.0) box(0.028, h, 0.04, M.frame, Math.min(p, s1), h / 2, fixed, root, false);
-      for (let k = 0; k < 6; k++) box(L - 0.04, 0.014, 0.035, M.blind, mid, h - 0.14 - k * 0.095, fixed + 0.04, root, false);
+      for (let k = 0; k < 3; k++) box(L - 0.04, 0.010, 0.03, M.blindLight, mid, h - 0.12 - k * 0.085, fixed + 0.04, root, false);
     } else {
       recBox(meta.glass, "glass-z-" + meta.glass.length, fixed, h / 2, mid, 0.10, h, L);
       box(0.03, gh, L, M.glass, fixed, 0.12 + gh / 2, mid, root, false);
       box(0.07, 0.08, L, M.frame, fixed, h, mid, root, false);
       box(0.07, 0.1, L, M.frame, fixed, 0.06, mid, root, false);
       for (let p = s0; p <= s1 + 0.01; p += 1.0) box(0.04, h, 0.028, M.frame, fixed, h / 2, Math.min(p, s1), root, false);
-      for (let k = 0; k < 6; k++) box(0.035, 0.014, L - 0.04, M.blind, fixed + 0.04, h - 0.14 - k * 0.095, mid, root, false);
+      for (let k = 0; k < 3; k++) box(0.03, 0.010, L - 0.04, M.blindLight, fixed + 0.04, h - 0.12 - k * 0.085, mid, root, false);
     }
   }
   if (door) {
@@ -307,8 +308,9 @@ box(1.9, 0.06, 0.85, M.cherry, -3.25, 0.75, -4.98);
 box(1.8, 0.66, 0.05, M.cherry, -3.25, 0.38, -5.35);
 box(0.45, 0.68, 0.78, M.cherry, -4.0, 0.35, -4.98);
 box(0.45, 0.68, 0.78, M.cherry, -2.5, 0.35, -4.98);
-monitor(root, -3.55, 0.78, -5.18, 0, 0.46);
-keyboard(root, -3.5, 0.78, -4.83);
+// v37c: Michael faces (+0.969, +0.248); put his monitor and keyboard directly in front of him.
+monitor(root, -2.583, 0.78, -5.336, -1.821, 0.46);
+keyboard(root, -2.851, 0.78, -5.405, -1.821);
 phone(root, -2.6, 0.78, -5.08);
 // World's Best Boss mug
 const wbbTex = textTex(128, 64, (c) => { c.fillStyle = "#111"; c.fillRect(0, 0, 128, 64); c.fillStyle = "#fff"; c.font = "bold 17px sans-serif"; c.textAlign = "center"; c.fillText("WORLD'S", 64, 27); c.fillText("BEST BOSS", 64, 50); });
@@ -490,22 +492,29 @@ box(0.055, 0.005, 0.008, M.metal, -0.04, 0.01, 0, penGrp, false);
 
 // ---------------------------------------------------------------- kitchen & restrooms
 // v37b: subtle low-profile Kitchen & Break Room floor zone along east wall (no empty void, no tall clutter)
-const kitchenTileMat = std(0xe5dfd2, 0.92, 0.02);
-const kitchenFloor = new THREE.Mesh(new THREE.PlaneGeometry(2.35, 7.6), kitchenTileMat);
+// v37c: low-profile kitchenette — warm floor patch close to carpet tone, short counter with sink, under-counter fridge, bistro table.
+const kitchenTileMat = std(0x8f99a3, 0.95, 0.0);
+const kitchenFloor = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 5.2), kitchenTileMat);
 kitchenFloor.rotation.x = -Math.PI / 2;
-kitchenFloor.position.set(5.55, 0.008, 0.6);
+kitchenFloor.position.set(5.7, 0.006, 0.9);
 kitchenFloor.receiveShadow = true;
 root.add(kitchenFloor);
-// Low-profile counter neatly against east wall (x = 6.50)
-box(0.56, 0.84, 2.4, M.oakLight, 6.54, 0.42, -0.4);
-box(0.60, 0.04, 2.46, M.counter, 6.52, 0.86, -0.4);
-// Coffee maker on counter
-box(0.24, 0.28, 0.22, M.charcoal, 6.52, 1.02, -0.95);
-// Small clean break table + 2 muted chairs in lower-right break zone
-cyl(0.46, 0.46, 0.04, M.oakLight, 5.25, 0.72, 2.65);
-cyl(0.05, 0.05, 0.70, M.metal, 5.25, 0.35, 2.65);
-chair(5.25, 1.98, 0, M.fabric);
-chair(5.25, 3.32, Math.PI, M.fabric);
+// Short counter run against the east wall
+box(0.58, 0.86, 2.2, M.oakLight, 6.56, 0.43, -0.6);
+box(0.62, 0.04, 2.26, M.counter, 6.55, 0.88, -0.6);
+// Sink basin + faucet
+box(0.40, 0.012, 0.46, M.metal, 6.52, 0.905, -0.25);
+cyl(0.014, 0.014, 0.20, M.metal, 6.76, 1.0, -0.25, root, 10);
+// Coffee maker
+box(0.22, 0.26, 0.22, M.charcoal, 6.54, 1.03, -1.35);
+// Under-counter height fridge beside the counter (low, 0.9m)
+box(0.58, 0.90, 0.62, M.white, 6.56, 0.45, 0.86);
+box(0.02, 0.30, 0.03, M.metal, 6.26, 0.62, 0.70, root, false);
+// Bistro table + 2 muted chairs
+cyl(0.42, 0.42, 0.035, M.oakLight, 5.35, 0.72, 2.55);
+cyl(0.045, 0.045, 0.70, M.metal, 5.35, 0.35, 2.55);
+chair(5.35, 1.92, 0, M.fabric);
+chair(5.35, 3.18, Math.PI, M.fabric);
 // Darryl's office (added later) along bottom wall - low stub
 
 // wall art: watercolor + bulletin on back? place on left wall near accounting

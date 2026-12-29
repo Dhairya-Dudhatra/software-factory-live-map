@@ -1,17 +1,17 @@
-import { handoffsBetween, handoffById } from "./factory-flow-data.js?v=37";
-import { escapeHtml } from "./factory-inspector.js?v=37";
-import { OFFICE_CAST } from "./office-cast.js?v=37";
-import { personFor, plainStatus, plainHandoff, plainNode, plainTask, builderStatus } from "./floor-copy.js?v=37";
+import { handoffsBetween, handoffById } from "./factory-flow-data.js?v=37c";
+import { escapeHtml } from "./factory-inspector.js?v=37c";
+import { OFFICE_CAST } from "./office-cast.js?v=37c";
+import { personFor, plainStatus, plainHandoff, plainNode, plainTask, builderStatus } from "./floor-copy.js?v=37c";
 import * as THREE from "https://esm.sh/three@0.170.0";
 import { OrbitControls } from "https://esm.sh/three@0.170.0/examples/jsm/controls/OrbitControls.js";
-import { installCameraNavigation } from "./camera-navigation.js?v=37";
-import { buildNewYorkHQ, createChartTexture } from "./new-york-hq.js?v=37";
-import { IdleDwightController } from "./idle-dwight.js?v=37";
-import { buildBlueprintScranton } from "./blueprint-scranton.js?v=37";
-import { installVerifyHook } from "./verify-hook.js?v=37";
-import { installWalkMode } from "./walk-mode.js?v=37";
-import { WorkFlow3D } from "./work-flow-3d.js?v=37";
-import { AmbientCoworkers } from "./ambient-coworkers.js?v=37";
+import { installCameraNavigation } from "./camera-navigation.js?v=37c";
+import { buildNewYorkHQ, createChartTexture } from "./new-york-hq.js?v=37c";
+import { IdleDwightController } from "./idle-dwight.js?v=37c";
+import { buildBlueprintScranton } from "./blueprint-scranton.js?v=37c";
+import { installVerifyHook } from "./verify-hook.js?v=37c";
+import { installWalkMode } from "./walk-mode.js?v=37c";
+import { WorkFlow3D } from "./work-flow-3d.js?v=37c";
+import { AmbientCoworkers } from "./ambient-coworkers.js?v=37c";
 import { GLTFLoader } from "https://esm.sh/three@0.170.0/examples/jsm/loaders/GLTFLoader.js";
 
 /* ============================================================================
@@ -3017,6 +3017,7 @@ export class OrbitalStudio3D {
       }
     }
     this._updateCutaways(dt);
+    if (this._walkMode && this._syncZoneVisibility) this._syncZoneVisibility(true);
     this._updateLocationLabels();
     this._updateLabels();
     this.banter?.frame();
@@ -3211,6 +3212,15 @@ export class OrbitalStudio3D {
         if (Math.abs(item.y - st._ly) < 0.05) st._ly = item.y;
       }
       const sc = item.scale ?? 1.0;
+      // v37c: one label per person — hide the name pill while that person's speech bubble is showing.
+      const banterEl = document.getElementById("officeBanter");
+      const speaking = Boolean(banterEl && !banterEl.hidden && banterEl.dataset.key === (st.type + ":" + st.id));
+      if (speaking) {
+        setStyle(st.el, "opacity", "0");
+        setStyle(st.el, "pointerEvents", "none");
+        if (st.leaderEl) setStyle(st.leaderEl, "opacity", "0");
+        continue;
+      }
       setStyle(st.el, "transform", `translate(-50%, -50%) translate3d(${st._lx.toFixed(1)}px, ${st._ly.toFixed(1)}px, 0) scale(${sc.toFixed(3)})`);
       setStyle(st.el, "opacity", String(item.opacity ?? 1));
       setStyle(st.el, "pointerEvents", "auto");

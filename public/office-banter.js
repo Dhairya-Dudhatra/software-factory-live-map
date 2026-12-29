@@ -160,7 +160,8 @@ export function createOfficeBanter(studio, getFeed) {
     const label = anchor.label;
     const targetX = anchor.x;
     const baseX = clamp(targetX - bw / 2, margin, Math.max(margin, w - bw - margin));
-    const aboveY = Math.min(label.top, anchor.headY) - bh - 12;
+    // v37c: the speaker's name pill is hidden while they talk, so anchor the bubble just above the head.
+    const aboveY = anchor.headY - bh - 12;
 
     const obstacles = [];
     for (const key of studio.stations.keys()) {
@@ -234,6 +235,12 @@ export function createOfficeBanter(studio, getFeed) {
       const gx = Math.max(0, best.x - label.right, label.left - (best.x + bw));
       const gy = Math.max(0, best.y - label.bottom, label.top - (best.y + bh));
       if (Math.hypot(gx, gy) > 90) { hide(true); nextAt = performance.now() + BREATH_MS; return; }
+    }
+    {
+      // v37c: never let a bubble drift far from its speaker.
+      const sgx = Math.max(0, best.x - (targetX + 30), (targetX - 30) - (best.x + bw));
+      const sgy = Math.max(0, best.y - anchor.headY, (anchor.headY - 70) - (best.y + bh));
+      if (Math.hypot(sgx, sgy) > 60) { hide(true); nextAt = performance.now() + BREATH_MS; return; }
     }
     placement = best.i;
     const transform = `translate3d(${best.x.toFixed(1)}px, ${best.y.toFixed(1)}px, 0)`;
