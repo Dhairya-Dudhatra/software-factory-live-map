@@ -134,7 +134,7 @@ export function createOfficeBanter(studio, getFeed) {
   function position() {
     if (!current) return;
     const anchor = studio.getBanterAnchor(current.key);
-    if (!anchor) {
+    if (!anchor || (studio._walkMode && anchor.dist > 8.5)) {
       hide(true);
       nextAt = performance.now() + BREATH_MS;
       return;
@@ -229,6 +229,11 @@ export function createOfficeBanter(studio, getFeed) {
         bestScore = score;
         best = { ...c, i };
       }
+    }
+    if (studio._walkMode) {
+      const gx = Math.max(0, best.x - label.right, label.left - (best.x + bw));
+      const gy = Math.max(0, best.y - label.bottom, label.top - (best.y + bh));
+      if (Math.hypot(gx, gy) > 90) { hide(true); nextAt = performance.now() + BREATH_MS; return; }
     }
     placement = best.i;
     const transform = `translate3d(${best.x.toFixed(1)}px, ${best.y.toFixed(1)}px, 0)`;

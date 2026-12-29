@@ -214,9 +214,17 @@ function evaluateCharacter(id, charSpec, data, spec) {
     failures.push(`out of zone (got [${lx.toFixed(2)}, ${lz.toFixed(2)}], expected x[${z.minX}..${z.maxX}] z[${z.minZ}..${z.maxZ}])`);
   }
 
-  // 2. Real 3D figure check (never flat billboard sprite)
+  // 2. Real 3D GLB figure check (never flat billboard sprite or procedural doll)
   if (data.isBillboardSprite) {
     failures.push("flat billboard sprite (rotates with camera, not a 3D seated figure)");
+  }
+  if (charSpec.realism) {
+    if (charSpec.realism.assetType && data.assetType !== charSpec.realism.assetType) {
+      failures.push(`realism assetType mismatch (got ${data.assetType}, expected ${charSpec.realism.assetType})`);
+    }
+    if (charSpec.realism.requireLoaded && !data.loaded) {
+      failures.push("3D GLB model did not finish loading");
+    }
   }
 
   // 3. Facing check
@@ -410,6 +418,18 @@ async function run() {
       if (report.liveBotPills.length < 4) {
         report.globalFailures.push(`expected >= 4 live-bot pills, got ${report.liveBotPills.length}`);
       }
+      // v36: Overview ceiling present & hidden, Creed baked hand pen cleaned at runtime
+      report.ceiling = { overviewPresent: Boolean(snap.ceiling?.present), overviewVisible: Boolean(snap.ceiling?.visible), meshCount: snap.ceiling?.meshCount || 0 };
+      if (!snap.ceiling?.present || (snap.ceiling?.meshCount || 0) < 1) {
+        report.globalFailures.push("drop ceiling mesh missing from Scranton scene");
+      }
+      if (snap.ceiling?.visible) {
+        report.globalFailures.push("drop ceiling should be hidden in Overview mode");
+      }
+      report.creedHandPen = snap.creedHandPen || { cleaned: false };
+      if (!snap.creedHandPen?.cleaned) {
+        report.globalFailures.push("Creed baked red hand-pen blob was not cleaned at runtime");
+      }
 
       // Per-character evaluation + crops
       for (const [id, charSpec] of Object.entries(spec.characters)) {
@@ -426,11 +446,23 @@ async function run() {
           const ang = 0.38;
           const cx = ux * Math.cos(ang) - uz * Math.sin(ang);
           const cz = ux * Math.sin(ang) + uz * Math.cos(ang);
-          const eyeDist = id === "david" ? 2.4 : 2.15;
-          const eyePos = [wx + cx * eyeDist, wy + 1.48, wz + cz * eyeDist];
-          const eyeTgt = [wx, wy + 0.88, wz];
+          const bx = data.bbox ? (data.bbox.min[0] + data.bbox.max[0]) * 0.5 : wx;
+          const bz = data.bbox ? (data.bbox.min[2] + data.bbox.max[2]) * 0.5 : wz;
+          const eyeDist = id === "dwight" ? 2.85 : (id === "david" ? 2.4 : 2.15);
+          const eyePos = [bx + cx * eyeDist, wy + 1.48, bz + cz * eyeDist];
+          const eyeTgt = [bx, wy + 0.88, bz];
           await cdp.eval(`window.__VERIFY_SCENE__.setCamera(${JSON.stringify(eyePos)}, ${JSON.stringify(eyeTgt)})`);
-          await sleep(120);
+          await sleep(140);
+          const framing = await cdp.eval(`window.__VERIFY_SCENE__.projectCharacterFraming(${JSON.stringify(id)})`);
+          res.metrics.framing = framing;
+          if (!framing || framing.onScreenFrac < 0.70) {
+            res.failures.push(`eye-level framing off-screen (onScreenFrac=${framing?.onScreenFrac ?? 0} < 0.70)`);
+            res.pass = false;
+          }
+          if (framing && framing.occludedFrac > 0.50) {
+            res.failures.push(`eye-level framing occluded >50% (occludedFrac=${framing.occludedFrac})`);
+            res.pass = false;
+          }
           await cdp.screenshot(path.join(args.out, "crops", `eye-${id}.png`));
 
           const topPos = [wx, wy + 4.2, wz + 0.75];
@@ -521,9 +553,12 @@ async function run() {
         await sleep(150);
         const wStart = await cdp.eval("window.__VERIFY_SCENE__.getNavState()");
         await cdp.send("Input.dispatchKeyEvent", { type: "keyDown", code: "KeyW", key: "w", windowsVirtualKeyCode: 87 });
-        await sleep(950);
+        await waitFor(async () => {
+          const st = await cdp.eval("window.__VERIFY_SCENE__.getNavState()");
+          return Math.hypot(st.pos[0] - wStart.pos[0], st.pos[2] - wStart.pos[2]) > 0.25;
+        }, 4000, 200);
         await cdp.send("Input.dispatchKeyEvent", { type: "keyUp", code: "KeyW", key: "w", windowsVirtualKeyCode: 87 });
-        await sleep(200);
+        await sleep(150);
         const wMove = await cdp.eval("window.__VERIFY_SCENE__.getNavState()");
         const moveDist = Math.hypot(wMove.pos[0] - wStart.pos[0], wMove.pos[2] - wStart.pos[2]);
         // Wall collision check: try walking straight north into Michael's glass wall (z = -3.75)
@@ -534,12 +569,25 @@ async function run() {
         await sleep(150);
         const wWall = await cdp.eval("window.__VERIFY_SCENE__.getNavState()");
         const stoppedByWall = (wWall.pos[2] - snap.oz) > -3.75;
+        const walkSnap = await cdp.eval("window.__VERIFY_SCENE__.snapshot()");
+        const ceilingVisibleInWalk = Boolean(walkSnap.ceiling?.visible);
+        const walkZoneLabels = walkSnap.visibleZoneLabels || [];
+        report.ceiling.walkVisible = ceilingVisibleInWalk;
+        report.walkZoneLabels = walkZoneLabels;
+        if (!ceilingVisibleInWalk) {
+          report.globalFailures.push("drop ceiling not visible in Walk Mode");
+        }
+        if (walkZoneLabels.length > 0) {
+          report.globalFailures.push(`zone labels floating in Walk Mode: ${walkZoneLabels.map(z => z.text).join(", ")}`);
+        }
         report.navigation.walkMode = {
-          pass: Boolean(entered && w0.walkMode && w0.pos[1] >= 1.45 && w0.pos[1] <= 1.80 && lookDelta > 0.08 && moveDist > 0.15 && stoppedByWall),
+          pass: Boolean(entered && w0.walkMode && w0.pos[1] >= 1.45 && w0.pos[1] <= 1.80 && lookDelta > 0.08 && moveDist > 0.15 && stoppedByWall && ceilingVisibleInWalk && walkZoneLabels.length === 0),
           eyeY: Number(w0.pos[1].toFixed(2)),
           lookDelta: Number(lookDelta.toFixed(3)),
           moveDist: Number(moveDist.toFixed(2)),
           stoppedByWall,
+          ceilingVisibleInWalk,
+          floatingZoneLabels: walkZoneLabels.length,
         };
       }
 

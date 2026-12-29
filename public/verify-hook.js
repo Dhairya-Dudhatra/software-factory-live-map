@@ -159,6 +159,8 @@ export function installVerifyHook(studio, THREE) {
         yaw,
         bbox,
         isBillboardSprite: Boolean(opts.isBillboardSprite),
+        assetType: opts.assetType || "glb",
+        loaded: opts.loaded !== undefined ? Boolean(opts.loaded) : true,
         seatContactY: opts.seatContactY ?? (bbox ? bbox.min[1] : worldPos.y),
         chairId: chair && chair.dist < 0.85 ? chair.id : null,
         chairDist: chair ? chair.dist : 999,
@@ -213,9 +215,30 @@ export function installVerifyHook(studio, THREE) {
         recordChar(p.name, p.group, {
           space: "scranton",
           isBillboardSprite: isSprite,
+          assetType: p.assetType || p.group?.userData?.assetType || "procedural",
+          loaded: Boolean(p.loaded ?? p.group?.userData?.loaded ?? false),
           seatContactY: p.seatContactY ?? (isSprite ? 0.02 : 0.48),
           forward: isSprite ? forwardOf(p.group) : (p.forward || forwardOf(p.group)),
         });
+      }
+    }
+
+
+    // v36: ceiling, creedHandPen, visibleZoneLabels
+    let ceilingMeshCount = 0;
+    if (studio._scrantonCeiling) {
+      studio._scrantonCeiling.traverse((o) => { if (o.isMesh) ceilingMeshCount++; });
+    }
+    const visibleZoneLabels = [];
+    if (studio.locationLabels) {
+      const vw = studio.container.clientWidth || window.innerWidth;
+      const vhPx = studio.container.clientHeight || window.innerHeight;
+      for (const [k, el] of Object.entries(studio.locationLabels)) {
+        const op = parseFloat(getComputedStyle(el).opacity || el.style.opacity || "0");
+        const r = el.getBoundingClientRect();
+        if (op > 0.05 && r.right > 0 && r.left < vw && r.bottom > 0 && r.top < vhPx) {
+          visibleZoneLabels.push({ key: k, text: (el.textContent || "").trim(), opacity: op });
+        }
       }
     }
 
@@ -229,6 +252,9 @@ export function installVerifyHook(studio, THREE) {
       walkModeActive: Boolean(studio._walkMode),
       flowV35Available: Boolean(studio._flowV35),
       flowState: studio._flowV35?.getVerifyState?.() || null,
+      ceiling: { present: Boolean(studio._scrantonCeiling), visible: Boolean(studio._scrantonCeiling?.visible), meshCount: ceilingMeshCount },
+      creedHandPen: studio._creedHandPenCleaned || { cleaned: false, cleanedVerts: 0, cleanedTexels: 0 },
+      visibleZoneLabels,
       liveBotPills: stationPills,
       domPills: visiblePills,
       characters,
@@ -278,6 +304,91 @@ export function installVerifyHook(studio, THREE) {
       studio.setWalkMode(true, { immediate: true, pos, yaw, pitch });
       studio.renderer.render(studio.scene, studio.camera);
       return true;
+    },
+
+    projectCharacterFraming(id) {
+      const snap = snapshot();
+      const ch = snap.characters[id];
+      if (!ch || !ch.bbox) return { onScreenFrac: 0, occludedFrac: 1, error: "missing" };
+      const b = ch.bbox;
+      const vw = studio.container.clientWidth || window.innerWidth;
+      const vhPx = studio.container.clientHeight || window.innerHeight;
+      studio.camera.updateMatrixWorld(true);
+      studio.camera.updateProjectionMatrix();
+
+      // Project 8 AABB corners to screen
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      let inFront = 0;
+      const corners = [];
+      for (const x of [b.min[0], b.max[0]]) {
+        for (const y of [b.min[1], b.max[1]]) {
+          for (const z of [b.min[2], b.max[2]]) {
+            const p = new THREE.Vector3(x, y, z).project(studio.camera);
+            if (p.z >= -1 && p.z <= 1) inFront++;
+            const sx = (p.x * 0.5 + 0.5) * vw;
+            const sy = (-p.y * 0.5 + 0.5) * vhPx;
+            if (sx < minX) minX = sx;
+            if (sx > maxX) maxX = sx;
+            if (sy < minY) minY = sy;
+            if (sy > maxY) maxY = sy;
+          }
+        }
+      }
+      if (inFront === 0 || maxX <= minX || maxY <= minY) {
+        return { onScreenFrac: 0, occludedFrac: 1 };
+      }
+      const totalArea = (maxX - minX) * (maxY - minY);
+      const ix0 = Math.max(0, minX), ix1 = Math.min(vw, maxX);
+      const iy0 = Math.max(0, minY), iy1 = Math.min(vhPx, maxY);
+      const onArea = Math.max(0, ix1 - ix0) * Math.max(0, iy1 - iy0);
+      const onScreenFrac = totalArea > 1 ? onArea / totalArea : 0;
+
+      // Check 3x3 sample rays from camera to character upper/middle body against wall/glass colliders
+      const meta = studio._blueprintMeta || { walls: [], glass: [] };
+      const blockers = ch.space === "scranton" ? [...meta.walls] : [];
+      const cam = studio.camera.position;
+      let blocked = 0;
+      let totalRays = 0;
+      const rayBoxHitT = (ox, oy, oz, dx, dy, dz, bx) => {
+        let tmin = 0.05, tmax = 0.96;
+        const axes = [
+          [ox, dx, bx.minX, bx.maxX],
+          [oy, dy, bx.minY, bx.maxY],
+          [oz, dz, bx.minZ, bx.maxZ],
+        ];
+        for (const [o, d, bmin, bmax] of axes) {
+          if (Math.abs(d) < 1e-6) {
+            if (o < bmin || o > bmax) return false;
+          } else {
+            let t1 = (bmin - o) / d;
+            let t2 = (bmax - o) / d;
+            if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+            tmin = Math.max(tmin, t1);
+            tmax = Math.min(tmax, t2);
+            if (tmin > tmax) return false;
+          }
+        }
+        return tmin < tmax;
+      };
+      for (const fx of [0.25, 0.5, 0.75]) {
+        for (const fy of [0.45, 0.68, 0.88]) {
+          totalRays++;
+          const tx = b.min[0] + (b.max[0] - b.min[0]) * fx;
+          const ty = b.min[1] + (b.max[1] - b.min[1]) * fy;
+          const tz = (b.min[2] + b.max[2]) * 0.5;
+          const dx = tx - cam.x, dy = ty - cam.y, dz = tz - cam.z;
+          let hit = false;
+          for (const bl of blockers) {
+            if (rayBoxHitT(cam.x, cam.y, cam.z, dx, dy, dz, bl)) { hit = true; break; }
+          }
+          if (hit) blocked++;
+        }
+      }
+      return {
+        onScreenFrac: Number(onScreenFrac.toFixed(3)),
+        occludedFrac: Number((blocked / Math.max(1, totalRays)).toFixed(3)),
+        screenBox: [Math.round(minX), Math.round(minY), Math.round(maxX), Math.round(maxY)],
+      };
     },
     getStudio() { return studio; },
   };

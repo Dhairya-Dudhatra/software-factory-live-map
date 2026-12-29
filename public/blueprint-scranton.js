@@ -396,7 +396,7 @@ papers(root, -5.3, 0.72, RC.z + 0.38, 0.2);
 cyl(0.13, 0.08, 0.1, new THREE.MeshStandardMaterial({ color: 0xdff1f7, transparent: true, opacity: 0.55, roughness: 0.1 }), RC.x + 1.12, 1.12, RC.z + 0.35, root, 20);
 for (let i = 0; i < 7; i++) { const s = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 8), [M.red, M.candy, M.fabricBlue][i % 3]); s.position.set(RC.x + 1.12 + Math.cos(i) * 0.06, 1.17, RC.z + 0.35 + Math.sin(i * 2) * 0.06); root.add(s); }
 // Pam's chair behind her (toward left wall / entrance side)
-chair(PAM.x - 0.12, PAM.z, Math.PI / 2, M.fabricBlue);
+chair(PAM.x - 0.12, PAM.z, Math.PI / 2, M.fabricBlue, root, false);
 // waiting chairs along left wall
 for (const z of [-2.75, -2.1, -0.95, -0.3]) {
   const g = grp(-hW + 0.36, 0, z, Math.PI / 2);
@@ -429,7 +429,7 @@ box(0.4, 0.05, 0.3, M.charcoal, 0.05, 1.09, 0, copier);
 const JD = { x: -1.55 };
 // Jim's desk: horizontal, Jim sits on -Z side (z = -2.35) facing +Z (down toward his monitor & Dwight)
 desk(JD.x, -1.65, Math.PI, 2.3, 0.8, { mug: "white", tray: true });
-chair(JD.x, -2.35, 0, M.fabricBlue); // backrest on -Z, sitter faces +Z
+chair(JD.x, -2.35, 0, M.fabricBlue, root, false); // Jim GLB includes chair
 function verticalDesk(x, z, sitterSide, opts = {}) {
   // sitterSide +1 => sitter on +X facing -X; -1 => sitter on -X facing +X
   const ry = sitterSide > 0 ? -Math.PI / 2 : Math.PI / 2;
@@ -454,8 +454,8 @@ desk(PS.x, -1.65, Math.PI, 2.3, 0.8, { monitor: true });  // Andy's desk (season
 chair(PS.x, -2.35, 0, M.fabricBlue);
 verticalDesk(PS.x - 0.62, -0.25, -1, { mug: "red" });     // Phyllis (left) sits at x=0.96 facing +X
 verticalDesk(PS.x + 0.62, -0.25, +1, { mug: "white" });   // Stanley (right) sits at x=3.64 facing -X
-chair(PS.x - 1.34, -0.25, Math.PI / 2, M.fabricBlue);     // Phyllis chair facing +X
-chair(PS.x + 1.34, -0.25, -Math.PI / 2, M.fabricBlue);    // Stanley chair facing -X
+chair(PS.x - 1.34, -0.25, Math.PI / 2, M.fabricBlue, root, false);     // Phyllis GLB includes chair
+chair(PS.x + 1.34, -0.25, -Math.PI / 2, M.fabricBlue, root, false);    // Stanley GLB includes chair
 partition(PS.x - 1.2, -1.18, PS.x + 1.2, -1.18, 0.46);
 partition(PS.x, -1.12, PS.x, 0.62, 0.40);
 
@@ -465,11 +465,11 @@ partition(PS.x, -1.12, PS.x, 0.62, 0.40);
 // Oscar right vertical desk directly abutting Angela & Kevin's right end, facing left (-X).
 solidWall("x", -hW, -3.95, 1.45, 1.08, 0.12, M.wall);
 desk(-5.55, 2.75, Math.PI, 1.8, 0.78, { mug: "white" });   // Angela sits at (-5.55, 2.10) facing +Z
-chair(-5.55, 2.10, 0, M.fabricBlue);                       // backrest on -Z, sitter faces +Z
+chair(-5.55, 2.10, 0, M.fabricBlue, root, false);                       // Angela GLB includes chair
 desk(-5.55, 3.95, 0, 1.8, 0.78, { mug: "red" });           // Kevin sits at (-5.55, 4.60) facing -Z
-chair(-5.55, 4.60, Math.PI, M.fabricBlue);                 // backrest on +Z, sitter faces -Z
+chair(-5.55, 4.60, Math.PI, M.fabricBlue, root, false);                 // Kevin GLB includes chair
 verticalDesk(-4.22, 3.35, +1, { mug: "white" });           // Oscar sits at (-3.55, 3.35) facing -X
-chair(-3.55, 3.35, -Math.PI / 2, M.fabricBlue);            // backrest on +X, sitter faces -X
+chair(-3.55, 3.35, -Math.PI / 2, M.fabricBlue, root, false);            // Oscar GLB includes chair
 partition(-6.45, 3.35, -4.65, 3.35, 0.36);
 // File cabinets along back/south wall of accounting (clear of Kevin's chair)
 for (const x of [-6.3, -5.55, -4.8]) {
@@ -481,7 +481,7 @@ for (const x of [-6.3, -5.55, -4.8]) {
 // Meredith & Ryan pair: Meredith sits on left (-2.60, 4.35) facing +X toward Ryan's desk
 verticalDesk(-1.90, 4.35, -1, { mug: "white" });
 verticalDesk(-0.70, 4.35, +1, { monitor: true, papers: true });
-chair(-2.60, 4.35, Math.PI / 2, M.fabricBlue);             // Meredith chair facing +X
+chair(-2.60, 4.35, Math.PI / 2, M.fabricBlue, root, false);             // Meredith GLB includes chair
 chair(0.02, 4.35, -Math.PI / 2, M.fabricBlue);             // Ryan chair facing -X
 partition(-1.30, 3.50, -1.30, 5.20, 0.42);
 
@@ -543,4 +543,77 @@ root.traverse((o) => {
     });
   }
 });
+
+// ---------------------------------------------------------------- v36 Acoustic Drop Ceiling (Walk Mode only)
+const ceilingGroup = new THREE.Group();
+ceilingGroup.name = "scranton-drop-ceiling";
+ceilingGroup.visible = !!studio._walkMode;
+const ceilY = 2.86;
+const ceilTex = canvasTexture(512, 512, (c, w, h) => {
+  c.fillStyle = "#ece9e2";
+  c.fillRect(0, 0, w, h);
+  // Subtle acoustic tile pinholes/speckle
+  for (let i = 0; i < 4200; i++) {
+    const px = (i * 197) % w;
+    const py = (i * 353) % h;
+    c.fillStyle = i % 3 === 0 ? "rgba(155,150,142,0.22)" : "rgba(180,175,168,0.16)";
+    c.fillRect(px, py, 2, 2);
+  }
+  // 2x4 acoustic T-bar aluminum grid lines
+  c.strokeStyle = "#cbc7be";
+  c.lineWidth = 4;
+  for (let gx = 0; gx <= w; gx += 128) {
+    c.beginPath(); c.moveTo(gx, 0); c.lineTo(gx, h); c.stroke();
+  }
+  for (let gy = 0; gy <= h; gy += 64) {
+    c.beginPath(); c.moveTo(0, gy); c.lineTo(w, gy); c.stroke();
+  }
+}, 6, 5);
+const ceilMat = new THREE.MeshStandardMaterial({
+  map: ceilTex,
+  roughness: 0.92,
+  metalness: 0.02,
+  side: THREE.DoubleSide,
+});
+const ceilPlane = new THREE.Mesh(new THREE.PlaneGeometry(hW * 2 + 0.2, hD * 2 + 0.2), ceilMat);
+ceilPlane.rotation.x = Math.PI / 2;
+ceilPlane.position.set(0, ceilY, 0);
+ceilPlane.receiveShadow = false;
+ceilPlane.raycast = () => {};
+ceilingGroup.add(ceilPlane);
+
+// Recessed 2x4 fluorescent troffer light panels like Dunder Mifflin Scranton
+const lightFrameMat = new THREE.MeshStandardMaterial({ color: 0xd4d2cc, roughness: 0.55, metalness: 0.25 });
+const lightDiffuserMat = new THREE.MeshStandardMaterial({
+  color: 0xffffff,
+  emissive: 0xf7fbff,
+  emissiveIntensity: 0.95,
+  roughness: 0.2,
+});
+const ventMat = new THREE.MeshStandardMaterial({ color: 0xbcbab4, roughness: 0.7, metalness: 0.15 });
+const trofferXs = [-5.4, -2.6, 0.2, 3.0, 5.6];
+const trofferZs = [-4.9, -2.2, 0.6, 3.4, 5.5];
+for (const tx of trofferXs) {
+  for (const tz of trofferZs) {
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.03, 0.58), lightFrameMat);
+    frame.position.set(tx, ceilY - 0.012, tz);
+    frame.raycast = () => {};
+    ceilingGroup.add(frame);
+    const diff = new THREE.Mesh(new THREE.PlaneGeometry(1.10, 0.50), lightDiffuserMat);
+    diff.rotation.x = Math.PI / 2;
+    diff.position.set(tx, ceilY - 0.029, tz);
+    diff.raycast = () => {};
+    ceilingGroup.add(diff);
+  }
+}
+// Subtle ceiling HVAC diffuser vents between troffers
+for (const [vx, vz] of [[-4.0, -3.5], [-1.2, -0.8], [1.6, 2.0], [-4.0, 2.0]]) {
+  const vent = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.025, 0.56), ventMat);
+  vent.position.set(vx, ceilY - 0.012, vz);
+  vent.raycast = () => {};
+  ceilingGroup.add(vent);
+}
+root.add(ceilingGroup);
+studio._scrantonCeiling = ceilingGroup;
+
 }

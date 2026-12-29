@@ -1,17 +1,17 @@
-import { handoffsBetween, handoffById } from "./factory-flow-data.js?v=35";
-import { escapeHtml } from "./factory-inspector.js?v=35";
-import { OFFICE_CAST } from "./office-cast.js?v=35";
-import { personFor, plainStatus, plainHandoff, plainNode, builderStatus } from "./floor-copy.js?v=35";
+import { handoffsBetween, handoffById } from "./factory-flow-data.js?v=36";
+import { escapeHtml } from "./factory-inspector.js?v=36";
+import { OFFICE_CAST } from "./office-cast.js?v=36";
+import { personFor, plainStatus, plainHandoff, plainNode, builderStatus } from "./floor-copy.js?v=36";
 import * as THREE from "https://esm.sh/three@0.170.0";
 import { OrbitControls } from "https://esm.sh/three@0.170.0/examples/jsm/controls/OrbitControls.js";
-import { installCameraNavigation } from "./camera-navigation.js?v=35";
-import { buildNewYorkHQ, createChartTexture } from "./new-york-hq.js?v=35";
-import { IdleDwightController } from "./idle-dwight.js?v=35";
-import { buildBlueprintScranton } from "./blueprint-scranton.js?v=35";
-import { installVerifyHook } from "./verify-hook.js?v=35";
-import { installWalkMode } from "./walk-mode.js?v=35";
-import { WorkFlow3D } from "./work-flow-3d.js?v=35";
-import { AmbientCoworkers } from "./ambient-coworkers.js?v=35";
+import { installCameraNavigation } from "./camera-navigation.js?v=36";
+import { buildNewYorkHQ, createChartTexture } from "./new-york-hq.js?v=36";
+import { IdleDwightController } from "./idle-dwight.js?v=36";
+import { buildBlueprintScranton } from "./blueprint-scranton.js?v=36";
+import { installVerifyHook } from "./verify-hook.js?v=36";
+import { installWalkMode } from "./walk-mode.js?v=36";
+import { WorkFlow3D } from "./work-flow-3d.js?v=36";
+import { AmbientCoworkers } from "./ambient-coworkers.js?v=36";
 import { GLTFLoader } from "https://esm.sh/three@0.170.0/examples/jsm/loaders/GLTFLoader.js";
 
 /* ============================================================================
@@ -2282,6 +2282,9 @@ export class OrbitalStudio3D {
           }
         });
 
+        if (modelUrl && modelUrl.includes("creed-bratton.glb")) {
+          this._cleanCreedBakedHandPen(clone);
+        }
         clone.userData.sharedModel = true;
         modelSlot.add(clone);
         let faceLocal = this._faceCache?.get(templateScene);
@@ -2326,6 +2329,104 @@ export class OrbitalStudio3D {
   /* ============================================================================
    * Core Cast (David Wallace, Michael Scott, Creed Bratton)
    * ========================================================================== */
+
+
+  _cleanCreedBakedHandPen(modelRoot) {
+    let cleanedVerts = 0;
+    let cleanedTexels = 0;
+    modelRoot.traverse((obj) => {
+      if (!obj.isMesh || !obj.geometry?.attributes?.position) return;
+      const gname = (obj.name || "").toLowerCase();
+      if (gname.includes("head")) return;
+      const mat = Array.isArray(obj.material) ? obj.material[0] : obj.material;
+      const tex = mat && mat.map;
+      const img = tex && tex.image;
+      const uvAttr = obj.geometry.attributes.uv;
+      const posAttr = obj.geometry.attributes.position;
+      if (!img || !uvAttr || !posAttr || !img.width || !img.height) return;
+
+      // Clone geometry & material texture at runtime so cached template/disk GLB stays untouched
+      const geom = obj.geometry.clone();
+      obj.geometry = geom;
+      const pos = geom.attributes.position;
+      const uv = geom.attributes.uv;
+
+      const w = img.width;
+      const h = img.height;
+      const canvas = document.createElement("canvas");
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(img, 0, 0, w, h);
+      const idata = ctx.getImageData(0, 0, w, h);
+      const px = idata.data;
+
+      // Identify red-pen vertices in Creed's right-hand/chest area (z > 0.11, y in [1.22..1.54])
+      const flipY = tex.flipY !== false;
+      const penIdx = [];
+      for (let i = 0; i < pos.count; i++) {
+        const vx = pos.getX(i), vy = pos.getY(i), vz = pos.getZ(i);
+        if (vz < 0.11 || vy < 1.22 || vy > 1.55 || vx < -0.10 || vx > 0.29) continue;
+        const u = Math.max(0, Math.min(1, uv.getX(i)));
+        const v = Math.max(0, Math.min(1, uv.getY(i)));
+        const ix = Math.min(w - 1, Math.floor(u * (w - 1)));
+        const iy = Math.min(h - 1, Math.floor((flipY ? (1 - v) : v) * (h - 1)));
+        const off = (iy * w + ix) * 4;
+        const r = px[off], g = px[off + 1], b = px[off + 2];
+        if (r > 125 && (r - g) > 38 && (r - b) > 38) {
+          penIdx.push({ i, ix, iy });
+        }
+      }
+
+      // Repaint crimson-red pen texels (with 4px halo) to Creed's natural warm skin tone
+      const skinR = 216, skinG = 176, skinB = 150;
+      const rad = 4;
+      for (const p of penIdx) {
+        for (let dy = -rad; dy <= rad; dy++) {
+          const yy = p.iy + dy;
+          if (yy < 0 || yy >= h) continue;
+          for (let dx = -rad; dx <= rad; dx++) {
+            const xx = p.ix + dx;
+            if (xx < 0 || xx >= w) continue;
+            const o = (yy * w + xx) * 4;
+            const r = px[o], g = px[o + 1], b = px[o + 2];
+            if (r > 115 && (r - g) > 30 && (r - b) > 30) {
+              px[o] = skinR;
+              px[o + 1] = skinG;
+              px[o + 2] = skinB;
+              cleanedTexels++;
+            }
+          }
+        }
+        // Pull protruding pen tip vertices gently inward into the palm so no pen stub sticks out
+        const vx = pos.getX(p.i), vy = pos.getY(p.i), vz = pos.getZ(p.i);
+        if (vz > 0.175 || vy > 1.40) {
+          pos.setXYZ(
+            p.i,
+            vx * 0.65 + 0.015 * 0.35,
+            Math.min(vy, 1.385),
+            Math.min(vz, 0.175)
+          );
+          cleanedVerts++;
+        }
+      }
+
+      if (penIdx.length > 0) {
+        ctx.putImageData(idata, 0, 0);
+        pos.needsUpdate = true;
+        geom.computeVertexNormals();
+        const newTex = new THREE.CanvasTexture(canvas);
+        newTex.colorSpace = THREE.SRGBColorSpace;
+        newTex.flipY = tex.flipY;
+        newTex.needsUpdate = true;
+        const newMat = mat.clone();
+        newMat.map = newTex;
+        newMat.needsUpdate = true;
+        obj.material = newMat;
+      }
+    });
+    this._creedHandPenCleaned = { cleaned: cleanedVerts > 0 || cleanedTexels > 0, cleanedVerts, cleanedTexels };
+  }
 
   _buildCoreCast() {
     // 1. David Wallace (Chief of Staff) — Seated at Conference Room table
@@ -2945,9 +3046,11 @@ export class OrbitalStudio3D {
     if (head.z > 1 || head.z < -1) return null;
     const label = st.el.getBoundingClientRect();
     const faceHalf = Math.max(14, Math.abs(chin.y - head.y) * 0.42);
+    const dist = this.camera.position.distanceTo(st.labelWorldPos);
     return {
       x: label.left + label.width / 2,
       headY: head.y,
+      dist,
       label: { left: label.left, right: label.right, top: label.top, bottom: label.bottom },
       face: { left: face.x - faceHalf, right: face.x + faceHalf, top: head.y, bottom: Math.max(chin.y, head.y + 20) },
     };
@@ -2983,10 +3086,22 @@ export class OrbitalStudio3D {
         st._ph = st.el.offsetHeight || 24;
         st._sizeDirty = false;
       }
-      const pw = st._pw;
-      const ph = st._ph;
+      const dist = this.camera.position.distanceTo(st.labelWorldPos);
       const rawX = (v.x * 0.5 + 0.5) * w;
       const rawY = (-v.y * 0.5 + 0.5) * h;
+      // In Walk Mode, never clamp off-screen or far-away pills onto screen edges
+      if (this._walkMode && (dist > 15.0 || rawX < 10 || rawX > w - 10 || rawY < topSafe - 16 || rawY > botSafe + 16)) {
+        setStyle(st.el, "opacity", "0");
+        setStyle(st.el, "pointerEvents", "none");
+        if (st.leaderEl) setStyle(st.leaderEl, "opacity", "0");
+        st._lx = undefined;
+        st._ly = undefined;
+        continue;
+      }
+      const walkScale = this._walkMode ? (dist < 2.2 ? 0.96 : Math.max(0.64, Math.min(0.92, 2.7 / (dist + 0.7)))) : 1.0;
+      const walkOpacity = this._walkMode ? (dist > 11.0 ? 0.55 : dist > 7.5 ? 0.78 : 0.96) : 1.0;
+      const pw = st._pw * walkScale;
+      const ph = st._ph * walkScale;
       const x = Math.max(pw * 0.5 + sideSafe, Math.min(w - pw * 0.5 - sideSafe, rawX));
       const y = Math.max(topSafe, Math.min(botSafe, rawY));
       const item = st._layout || (st._layout = { st, isCore: st.type === "bot" });
@@ -2996,6 +3111,9 @@ export class OrbitalStudio3D {
       item.anchorY = y;
       item.w = pw;
       item.h = ph;
+      item.scale = walkScale;
+      item.opacity = walkOpacity;
+      item.dist = dist;
       visible.push(item);
     }
 
@@ -3080,8 +3198,9 @@ export class OrbitalStudio3D {
         if (Math.abs(item.x - st._lx) < 0.05) st._lx = item.x;
         if (Math.abs(item.y - st._ly) < 0.05) st._ly = item.y;
       }
-      setStyle(st.el, "transform", `translate(-50%, -50%) translate3d(${st._lx.toFixed(1)}px, ${st._ly.toFixed(1)}px, 0)`);
-      setStyle(st.el, "opacity", "1");
+      const sc = item.scale ?? 1.0;
+      setStyle(st.el, "transform", `translate(-50%, -50%) translate3d(${st._lx.toFixed(1)}px, ${st._ly.toFixed(1)}px, 0) scale(${sc.toFixed(3)})`);
+      setStyle(st.el, "opacity", String(item.opacity ?? 1));
       setStyle(st.el, "pointerEvents", "auto");
 
       if (st.leaderEl) {
@@ -3391,7 +3510,7 @@ export class OrbitalStudio3D {
       const bw = el.offsetWidth || 150;
       const x = (v.x * 0.5 + 0.5) * w;
       const y = (-v.y * 0.5 + 0.5) * h;
-      const visible = !this._focusedCharacter && v.z > -1 && v.z < 1 && x >= 0 && x <= w && y >= 0 && y <= h &&
+      const visible = !this._walkMode && !this._focusedCharacter && v.z > -1 && v.z < 1 && x >= 0 && x <= w && y >= 0 && y <= h &&
         !(this._nySelected && key === "scranton");
       setStyle(el, "opacity", visible ? "1" : "0");
       const cx = Math.max(bw / 2 + 10, Math.min(w - bw / 2 - 10, x));

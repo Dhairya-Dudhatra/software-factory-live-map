@@ -54,7 +54,7 @@ export function installWalkMode(studio) {
   studio._walkVel = new THREE.Vector3();
   studio._walkKeys = new Set();
   studio._walkDrag = null;
-  if (studio._walkTransition) { studio._walkTransition = null; studio.camera.fov = 60; studio.camera.updateProjectionMatrix(); applyWalkCamera(); }
+  if (studio._walkTransition) { studio._walkTransition = null; studio.camera.fov = 32; studio.camera.updateProjectionMatrix(); }
 
   function getColliders() {
     const meta = studio._blueprintMeta;
@@ -136,6 +136,7 @@ export function installWalkMode(studio) {
   }
 
   function updateWalkUI(active) {
+    if (studio._scrantonCeiling) studio._scrantonCeiling.visible = !!active;
     const hint = document.getElementById("walkHintBar");
     if (hint) hint.hidden = !active;
     const walkBtn = document.querySelector('#cameraControls button[data-camera-view="walk"]');
