@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow, noarchive">
+  <meta name="referrer" content="no-referrer">
+  <title>Ticket Board · Software Factory</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="stylesheet" href="./styles.css?v=40">
+  <link rel="stylesheet" href="./board.css?v=40">
+  <link rel="modulepreload" href="./owner.js?v=40">
+  <link rel="modulepreload" href="./board.js?v=40">
+</head>
+<body data-page="board" class="page-sub page-board">
+  <header class="top-overlay">
+    <div class="pill-glass">
+      <span class="brand-word">Software Factory</span>
+      <span id="livePill" class="live-pill"><span class="live-dot"></span>LIVE</span>
+      <span class="meta-divider"></span>
+      <span id="ownerModePill" class="meta-text">Private</span>
+      <span class="meta-divider"></span>
+      <span id="timePill" class="meta-time">PT</span>
+    </div>
+    <div class="top-actions">
+      <button id="ownerButton" type="button" class="owner-button" aria-label="Unlock owner mode" aria-expanded="false"><svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="4" y="9" width="12" height="8" rx="2"/><path d="M7 9V6a3 3 0 0 1 6 0v3"/></svg><span>Owner</span></button>
+      <nav class="nav-pill" aria-label="Views">
+        <a class="nav-link" href="./index.html">Floor</a>
+        <a class="nav-link" href="./constellation.html">Flow</a>
+        <a class="nav-link" href="./list.html">Roster</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="board-main">
+    <div id="boardRoot" aria-busy="true"></div>
+  </main>
+
+  <script type="module" src="./board.js?v=40"></script>
+</body>
+</html>

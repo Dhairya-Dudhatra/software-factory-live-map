@@ -254,5 +254,42 @@ for path in paths:
 print(f"[predeploy] PASS: {len(paths)} feeds checked, 0 leaks, 0 external links.")
 PY
 
+
+echo "[predeploy] Checking public files and status.json for board/ticket/Linear/agent leaks..."
+python3 - "$ROOT_DIR" <<'PY'
+import re, sys
+from pathlib import Path
+
+root = Path(sys.argv[1])
+sys.path.insert(0, str(root / "scripts"))
+from feed_schema import PRIVATE_BRAND_RE
+
+FORBIDDEN = [
+    ("ticket ID", re.compile(r"\bAIOS-\d+\b")),
+    ("Linear URL", re.compile(r"https?://linear\.app/", re.I)),
+    ("Linear issue path", re.compile(r"linear\.app/[A-Za-z0-9_-]+/issue/", re.I)),
+    ("Cursor agent link", re.compile(r"cursor\.com/agents/bc-", re.I)),
+    ("private branding", PRIVATE_BRAND_RE),
+]
+
+scan_targets = []
+for base in (root / "public", root / "api"):
+    if base.is_dir():
+        for p in base.rglob("*"):
+            if p.is_file() and p.suffix.lower() in (".html", ".js", ".mjs", ".css", ".json", ".svg", ".txt"):
+                scan_targets.append(p)
+for extra in (root / "state/status.json", root / "public/status.json"):
+    if extra.is_file() and extra not in scan_targets:
+        scan_targets.append(extra)
+
+for path in scan_targets:
+    text = path.read_text(encoding="utf-8", errors="ignore")
+    for label, pattern in FORBIDDEN:
+        m = pattern.search(text)
+        assert not m, f"{path}: leaked {label} ({m.group(0)!r})"
+
+print(f"[predeploy] PASS: {len(scan_targets)} public/API files checked, 0 ticket/Linear/agent/brand leaks.")
+PY
+
 echo "[predeploy] Running automated 3D scene verification gate..."
 node "$ROOT_DIR/scripts/verify_scene.mjs" --local --version "${VERIFY_VERSION:-local}"

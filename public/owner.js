@@ -16,12 +16,25 @@ function validLink(value, kind) {
     if (u.protocol !== "https:" || u.username || u.password || u.port || u.search || u.hash) return null;
     if (kind === "agent" && u.hostname === "cursor.com" && /^\/agents\/bc-[a-f0-9-]{6,40}$/.test(u.pathname)) return u.href;
     if (kind === "pr" && u.hostname === "github.com" && /^\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/pull\/[0-9]+$/.test(u.pathname)) return u.href;
+    if (kind === "ticket" && u.hostname === "linear.app" && /^\/[A-Za-z0-9_-]+\/issue\/[A-Z]+-[0-9]+(?:\/[A-Za-z0-9_-]+)?$/.test(u.pathname)) return u.href;
   } catch {}
   return null;
 }
 
 export function isOwner() {
   return unlocked;
+}
+
+export function openOwnerDialog() {
+  if (unlocked) return;
+  if (dialog && !dialog.open) {
+    if (errorEl) errorEl.hidden = true;
+    dialog.showModal();
+    if (input) input.focus();
+    renderButton();
+  } else if (button) {
+    button.click();
+  }
 }
 
 export function mergeOwnerFeed(feed) {
@@ -51,6 +64,28 @@ export function ownerLinks(item) {
   return '<div class="owner-links">' + (agent ? link(agent, "Open Agent") : "") + (pr ? link(pr, "Open PR") : "") + "</div>";
 }
 
+function syncBoardNav() {
+  const nav = document.querySelector('nav.nav-pill[aria-label="Views"]');
+  if (!nav) return;
+  const existing = nav.querySelector('[data-owner-nav="board"]');
+  if (!unlocked) {
+    if (existing) existing.remove();
+    return;
+  }
+  if (!existing) {
+    const a = document.createElement("a");
+    a.className = "nav-link nav-link-board";
+    a.href = "./board.html";
+    a.dataset.ownerNav = "board";
+    a.innerHTML = 'Board<svg class="nav-lock-icon" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+    if (document.body?.dataset?.page === "board") {
+      a.classList.add("active");
+      a.setAttribute("aria-current", "page");
+    }
+    nav.appendChild(a);
+  }
+}
+
 function renderButton() {
   if (!button) return;
   button.innerHTML = '<svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="4" y="9" width="12" height="8" rx="2"/>' +
@@ -69,6 +104,7 @@ function setState(data) {
   ownerFeed = nextFeed;
   if (!unlocked && popover) popover.hidden = true;
   renderButton();
+  syncBoardNav();
   if (changed) document.dispatchEvent(new CustomEvent("owner:change"));
 }
 
@@ -79,18 +115,44 @@ export async function refreshOwner() {
     if (!res.ok) throw new Error("Owner request failed");
     let data = await res.json();
     if (data.authenticated && data.fallback?.url) {
-      const blob = await fetch(data.fallback.url, { cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer" });
-      if (!blob.ok) throw new Error("Owner request failed");
-      const envelope = await blob.json();
-      if (current !== epoch) return null;
-      const decrypted = await post({ action: "fallback", envelope });
-      if (!decrypted.res.ok) throw new Error("Owner request failed");
-      data = decrypted.data;
+      try {
+        const blob = await fetch(data.fallback.url, { cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer" });
+        if (blob.ok) {
+          const envelope = await blob.json();
+          if (current !== epoch) return null;
+          const decrypted = await post({ action: "fallback", envelope });
+          if (decrypted.res.ok) data = decrypted.data;
+        }
+      } catch {}
     }
     if (current === epoch) setState(data);
     return data;
   } catch {
     return null;
+  }
+}
+
+export async function fetchOwnerBoard() {
+  const current = epoch;
+  try {
+    const res = await fetch("/api/owner?board=1", { credentials: "same-origin", cache: "no-store" });
+    if (!res.ok) throw new Error("Board request failed");
+    let data = await res.json();
+    if (data.authenticated && data.boardFallback?.url) {
+      const blob = await fetch(data.boardFallback.url, { cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer" });
+      if (!blob.ok) throw new Error("Board blob request failed");
+      const envelope = await blob.json();
+      if (current !== epoch) return { authenticated: unlocked, board: null };
+      const decrypted = await post({ action: "board_fallback", envelope });
+      if (!decrypted.res.ok) throw new Error("Board decrypt failed");
+      data = decrypted.data;
+    }
+    if (current === epoch && Boolean(data.authenticated) !== unlocked) {
+      setState({ authenticated: Boolean(data.authenticated), feed: unlocked ? ownerFeed : null });
+    }
+    return { authenticated: Boolean(data.authenticated), board: data.authenticated ? (data.board || null) : null };
+  } catch {
+    return { authenticated: unlocked, board: null, error: "Could not load ticket board right now." };
   }
 }
 
@@ -120,7 +182,7 @@ function initOwner() {
   dialog.setAttribute("aria-labelledby", "ownerDialogTitle");
   dialog.innerHTML = '<form class="owner-form" method="dialog">' +
     '<div class="owner-dialog-head"><h2 id="ownerDialogTitle">Owner mode</h2><button type="button" class="owner-close" aria-label="Close">×</button></div>' +
-    '<p>Enter your passcode to show your agent and review links in this browser.</p>' +
+    '<p>Enter your passcode to unlock your private ticket board, agent links, and PR links in this browser.</p>' +
     '<label for="ownerPasscode">Passcode</label>' +
     '<input id="ownerPasscode" name="passcode" type="password" autocomplete="current-password" required maxlength="1024" aria-describedby="ownerError">' +
     '<div id="ownerError" class="owner-error" role="alert" hidden></div>' +
@@ -188,82 +250,63 @@ function initOwner() {
 
   form.addEventListener("submit", async (ev) => {
     ev.preventDefault();
-    if (submit.disabled) return;
+    const passcode = input.value;
+    if (!passcode) return;
     submit.disabled = true;
     errorEl.hidden = true;
     input.removeAttribute("aria-invalid");
     try {
-      const { res, data } = await post({ passcode: input.value });
+      const { res, data } = await post({ passcode });
       if (!res.ok || !data.authenticated) {
-        errorEl.textContent = res.status === 403 ? "Incorrect passcode. Please try again." :
-          (data.error || "Unable to unlock owner mode. Please try again.");
+        errorEl.textContent = data.error || "Invalid passcode";
         errorEl.hidden = false;
         input.setAttribute("aria-invalid", "true");
-        input.select();
         input.focus();
-        return;
-      }
-      epoch += 1;
-      const loaded = await refreshOwner();
-      if (!loaded?.authenticated) {
-        errorEl.textContent = "Owner links could not be loaded. Please try again.";
-        errorEl.hidden = false;
+        input.select();
         return;
       }
       closeDialog();
-      channel?.postMessage({ type: "refresh" });
+      epoch += 1;
+      await refreshOwner();
+      if (channel) channel.postMessage({ type: "changed" });
     } catch {
-      errorEl.textContent = "Unable to unlock owner mode. Please try again.";
+      errorEl.textContent = "Could not verify passcode. Try again.";
       errorEl.hidden = false;
     } finally {
       submit.disabled = false;
     }
   });
 
-  const lock = popover.querySelector("#ownerLock");
-  lock.addEventListener("click", async () => {
-    epoch += 1;
-    setState({ authenticated: false });
-    closePopover();
+  const lockBtn = popover.querySelector("#ownerLock");
+  const popError = popover.querySelector(".owner-error");
+  lockBtn.addEventListener("click", async () => {
+    lockBtn.disabled = true;
+    popError.hidden = true;
     try {
       const { res } = await post({ action: "logout" });
-      if (!res.ok) throw new Error("Logout failed");
-      channel?.postMessage({ type: "lock" });
-      button.focus({ preventScroll: true });
+      if (!res.ok) throw new Error("Lock failed");
+      epoch += 1;
+      setState({ authenticated: false });
+      closePopover();
+      if (channel) channel.postMessage({ type: "changed" });
     } catch {
-      // Retry once; keep links hidden locally even if the network is unavailable.
-      try {
-        const { res } = await post({ action: "logout" });
-        if (!res.ok) throw new Error("Logout failed");
-        channel?.postMessage({ type: "lock" });
-      } catch {
-        popover.hidden = false;
-        const message = popover.querySelector(".owner-error");
-        message.textContent = "Could not finish signing out. Check your connection and try again.";
-        message.hidden = false;
-      }
+      popError.textContent = "Could not lock owner mode. Try again.";
+      popError.hidden = false;
+    } finally {
+      lockBtn.disabled = false;
     }
   });
 
-  if ("BroadcastChannel" in window) {
-    channel = new BroadcastChannel("lbm-owner-mode");
-    channel.addEventListener("message", (ev) => {
-      epoch += 1;
-      if (ev.data?.type === "lock") setState({ authenticated: false });
-      else refreshOwner();
-    });
+  if (typeof BroadcastChannel === "function") {
+    try {
+      channel = new BroadcastChannel("lbm-owner-mode");
+      channel.addEventListener("message", () => { epoch += 1; refreshOwner(); });
+    } catch {}
   }
-  window.addEventListener("pageshow", (ev) => {
-    if (ev.persisted) refreshOwner();
-  });
-  setInterval(() => {
-    if (unlocked && !document.hidden) refreshOwner();
-  }, 60000);
+
   renderButton();
+  syncBoardNav();
   refreshOwner();
 }
 
-if (button) {
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", initOwner, { once: true });
-  else initOwner();
-}
+initOwner();

@@ -1,4 +1,4 @@
-import { ownerLinks, mergeOwnerFeed } from "./owner.js?v=34";
+import { ownerLinks, mergeOwnerFeed } from "./owner.js?v=40";
 import { getCastFor } from "./office-cast.js?v=34";
 import { fetchFeed, feedSignature, startPolling, updateLiveClock as updateClock } from "./feed.js?v=34";
 

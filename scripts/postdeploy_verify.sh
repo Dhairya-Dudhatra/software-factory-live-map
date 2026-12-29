@@ -7,3 +7,4 @@ VERSION="${2:-live}"
 
 echo "[postdeploy] Verifying live deployment at $URL (version=$VERSION)..."
 node "$ROOT_DIR/scripts/verify_scene.mjs" --url "$URL" --version "$VERSION"
+node "$ROOT_DIR/scripts/verify_board_privacy.mjs" --url "$URL"
