@@ -2,6 +2,7 @@ import { ownerLinks, mergeOwnerFeed, isOwner } from "./owner.js?v=41";
 import { escapeHtml as esc } from "./factory-inspector.js?v=39";
 import { fetchFeed, feedSignature, formatLivePtClock, pacificDateKey, startPolling, updateLiveClock } from "./feed.js?v=39";
 import { getCastFor } from "./office-cast.js?v=39";
+import { isErrorAgent, isReviewAgent } from "./stage-counts.js?v=perf3";
 import {
   PEOPLE, personFor, plainNode, plainHandoff, plainText, plainTask, plainWorkTitle,
   plainStatus, plainRoutine, builderStatus, FLOOR_HANDOFF_ORDER, FLOOR_EXTRA_HANDOFFS,
@@ -15,10 +16,10 @@ let renderFactoryFlow;
 
 const isFloor = document.body.dataset.page === "floor";
 const [studio, data, inspector, flow, banterModule] = await Promise.all([
-  isFloor ? import("./studio3d.js?v=perf1b-v43") : null,
+  isFloor ? import("./studio3d.js?v=perf3") : null,
   import("./factory-flow-data.js?v=39"),
   import("./factory-inspector.js?v=39"),
-  isFloor ? null : import("./factory-flow.js?v=39"),
+  isFloor ? null : import("./factory-flow.js?v=perf3"),
   isFloor ? import("./office-banter.js?v=perf1-v43") : null,
 ]);
 if (studio) ({ OrbitalStudio3D } = studio);
@@ -114,8 +115,8 @@ function renderHandoffDock() {
   if (countEl) countEl.textContent = String(cloud.length);
 
   const liveRows = cloud.map((a) => {
-    const isReview = a.status === "pr_open" || a.status === "in_review" || a.pr_open;
-    const isErr = a.status === "error" || a.status === "failed";
+    const isReview = isReviewAgent(a);
+    const isErr = isErrorAgent(a);
     const stageLabel = isErr ? "Needs Attention" : (isReview ? "Review" : "Build");
     const route = isErr
       ? "Creed Bratton (PR Reviewer) → Michael Scott (Engineering Lead)"
@@ -500,6 +501,7 @@ async function pollFeed() {
       const next = mergeOwnerFeed(applyOptionalDemoCloudAgents(JSON.parse(text)));
       const signature = feedSignature(next);
       currentFeed = next;
+      lastSig = text;
       window.lbmShell?.publishFeed(text);
       try { sessionStorage.setItem("lbm-feed", JSON.stringify(next)); } catch (e) {}
       if (signature !== lastContentSig) {
@@ -529,6 +531,26 @@ async function pollFeed() {
   }
   feedRetryCount = 0;
 }
+
+// The shell can receive the feed first (direct tab visit or Roster retry).
+// Keep the Floor on that same snapshot so both stage views always agree.
+document.addEventListener("shell:feed", () => {
+  const shell = window.lbmShell;
+  if (!shell?.publicText || shell.publicText === lastSig) return;
+  try {
+    const next = mergeOwnerFeed(applyOptionalDemoCloudAgents(shell.publicFeed));
+    const signature = feedSignature(next);
+    currentFeed = next;
+    lastSig = shell.publicText;
+    if (signature !== lastContentSig) {
+      renderAll();
+      lastContentSig = signature;
+    }
+  } catch (err) {
+    console.warn("[Studio] shared feed invalid:", err);
+  }
+});
+if (window.lbmShell?.publicText) document.dispatchEvent(new CustomEvent("shell:feed"));
 
 document.addEventListener("owner:change", () => {
   if (!isFloor || !currentFeed) return;

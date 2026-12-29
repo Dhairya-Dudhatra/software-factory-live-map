@@ -123,7 +123,7 @@
     if (tab === "floor") return Promise.resolve();
     if (tab === "flow") {
       if (!loaded.has("flow")) {
-        loaded.set("flow", import("/factory-flow.js?v=39").catch((err) => {
+        loaded.set("flow", import("/factory-flow.js?v=perf3").catch((err) => {
           loaded.delete("flow");
           console.error("[Shell] Flow could not load:", err);
           return null;
@@ -135,19 +135,12 @@
         if (feed) m.renderFactoryFlow(displayFeed(feed));
       });
     }
-    if (loaded.has(tab)) {
-      return loaded.get(tab).then((m) => {
-        if (tab === "board" && current === "board" && m?.syncBoard) {
-          // Keep the retained board visible; its own polling refreshes it.
-        }
-        return m;
-      });
-    }
+    if (loaded.has(tab)) return loaded.get(tab);
     let p;
     if (tab === "roster") {
-      p = import("/roster.js?v=perf1");
+      p = import("/roster.js?v=perf3");
     } else if (tab === "board") {
-      p = Promise.all([loadBoardCss(), import("/board.js?v=perf1")]).then((x) => x[1]);
+      p = Promise.all([loadBoardCss(), import("/board.js?v=perf3")]).then((x) => x[1]);
     }
     p = p.catch((err) => {
       loaded.delete(tab);
@@ -193,12 +186,6 @@
         studio.setShellVisible(true);
       }
     }
-    if (previous !== null && previous !== tab) {
-      const schedule = document.getElementById("scheduleDrawer");
-      if (schedule && !schedule.hidden && tab === "floor") {
-        // Keep the shared schedule available across tabs.
-      }
-    }
     if (tab !== "floor") {
       if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => { if (current !== "floor") load(current); }, { once: true });
       else load(tab);
@@ -223,6 +210,90 @@
     displayFeed,
     demoFeed: null,
   };
+
+  // Prefetch only after every initial 3D model has finished, including hovered tabs.
+  const prefetchQueue = ["board", "flow", "roster"];
+  const prefetched = new Set();
+  const priorityPrefetch = [];
+  let prefetchStarted = false;
+  let prefetchScheduled = false;
+
+  function prefetchReady() {
+    const studio = window.__studio3d;
+    if (!window.__GLBS_READY || !studio || studio._pendingModels > 0) return false;
+    if (!studio.ambientCoworkers || !studio.ambientCoworkers.ready) return false;
+    const idle = studio.idleDwight;
+    if (idle && (idle.loading || (idle.active && !idle.loaded))) return false;
+    return Boolean(publicFeed);
+  }
+
+  function idleCallback(fn) {
+    if (typeof window.requestIdleCallback === "function") window.requestIdleCallback(fn, { timeout: 2000 });
+    else setTimeout(fn, 200);
+  }
+
+  function prefetch(tab) {
+    if (!prefetchStarted || !["board", "flow", "roster"].includes(tab)) return Promise.resolve();
+    if (!prefetchReady()) return Promise.resolve();
+    if (prefetched.has(tab) || loaded.has(tab)) {
+      prefetched.add(tab);
+      return loaded.get(tab) || Promise.resolve();
+    }
+    prefetched.add(tab);
+    return Promise.resolve(load(tab));
+  }
+
+  function schedulePrefetch() {
+    if (prefetchScheduled || prefetchQueue.every((tab) => prefetched.has(tab))) return;
+    prefetchScheduled = true;
+    idleCallback(() => {
+      prefetchScheduled = false;
+      if (document.hidden) {
+        document.addEventListener("visibilitychange", function resume() {
+          if (document.hidden) return;
+          document.removeEventListener("visibilitychange", resume);
+          schedulePrefetch();
+        });
+        return;
+      }
+      if (!prefetchReady()) {
+        setTimeout(schedulePrefetch, 500);
+        return;
+      }
+      const tab = prefetchQueue.find((t) => !prefetched.has(t));
+      if (!tab) return;
+      prefetch(tab).catch(() => {}).finally(schedulePrefetch);
+    });
+  }
+
+  function waitForPrefetch() {
+    if (prefetchReady()) {
+      // Give the completed Floor a moment to paint before background work.
+      setTimeout(() => {
+        if (!prefetchReady()) { waitForPrefetch(); return; }
+        prefetchStarted = true;
+        for (const tab of priorityPrefetch) prefetch(tab).catch(() => {});
+        schedulePrefetch();
+      }, 500);
+      return;
+    }
+    setTimeout(waitForPrefetch, 250);
+  }
+  function onPrefetchIntent(ev) {
+    const a = navLink(ev);
+    const tab = tabOf(a);
+    if (!tab || tab === "floor") return;
+    if (prefetchStarted && prefetchReady()) {
+      prefetch(tab).catch(() => {});
+    } else if (!priorityPrefetch.includes(tab)) {
+      priorityPrefetch.push(tab);
+      const i = prefetchQueue.indexOf(tab);
+      if (i >= 0) prefetchQueue.splice(i, 1);
+      prefetchQueue.unshift(tab);
+    }
+  }
+  document.addEventListener("pointerover", onPrefetchIntent, { passive: true });
+  document.addEventListener("focusin", onPrefetchIntent);
 
   function navLink(ev) {
     const target = ev.target instanceof Element ? ev.target : null;
@@ -289,4 +360,5 @@
   }, true);
 
   apply(route(), true);
+  waitForPrefetch();
 })();

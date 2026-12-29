@@ -1,5 +1,6 @@
 import { escapeHtml as e } from "./factory-inspector.js?v=39";
 import { plainTask } from "./floor-copy.js?v=39";
+import { getStageCounts, isErrorAgent, isReviewAgent, stageOfAgent } from "./stage-counts.js?v=perf3";
 
 // v38: calm pipeline view. Chief of Staff -> Engineering Lead -> Builder -> PR Reviewer.
 const STEPS = [
@@ -15,12 +16,12 @@ let selectedId = null;
 
 function tasksOf(feed) {
   return (feed && Array.isArray(feed.cloud_agents) ? feed.cloud_agents : []).map((a, i) => {
-    const review = a.status === "pr_open" || a.pr_status === "open";
-    const error = a.status === "error";
+    const review = isReviewAgent(a);
+    const error = isErrorAgent(a);
     return {
       id: String(a.id || i),
       title: plainTask(a),
-      step: review ? 3 : 2,
+      step: stageOfAgent(a) === "review" ? 3 : 2,
       state: error ? "Needs attention" : review ? "In review" : "Building",
       warn: error,
       updated: a.last_active_pt || "",
@@ -69,7 +70,8 @@ export function renderFactoryFlow(feed) {
   const tasks = tasksOf(latest);
   if (selectedId && !tasks.some((t) => t.id === selectedId)) selectedId = null;
   if (!selectedId && tasks.length) selectedId = tasks[0].id;
-  const counts = [0, 0, tasks.filter((t) => t.step === 2).length, tasks.filter((t) => t.step === 3).length];
+  const sharedCounts = getStageCounts(latest);
+  const counts = STEPS.map((s) => sharedCounts[s.key]);
   const units = ["waiting", "dispatched", "building", "in review"];
   STEPS.forEach((s, i) => {
     const now = root.querySelector('[data-now="' + s.key + '"]');

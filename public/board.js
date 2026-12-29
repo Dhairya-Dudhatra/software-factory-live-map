@@ -222,8 +222,10 @@ function renderBoard(board, errorMsg, linked) {
     '</footer>';
 }
 
-let pollTimer = null;
 let syncSeq = 0;
+let publicBoardUpdatedAt = 0;
+let publicBoardPending = false;
+let reusePrefetchedBoard = false;
 
 async function fetchPublicBoard() {
   try {
@@ -248,12 +250,17 @@ async function syncBoard() {
       return;
     }
   }
+  publicBoardPending = true;
   const pub = await fetchPublicBoard();
   if (seq !== syncSeq) return;
+  publicBoardPending = false;
+  publicBoardUpdatedAt = pub.board && !pub.error ? Date.now() : 0;
   renderBoard(pub.board, pub.error || (!pub.board ? "No board snapshot published yet." : ""), false);
 }
 
 document.addEventListener("owner:change", () => {
+  reusePrefetchedBoard = false;
+  publicBoardPending = false;
   syncBoard();
 });
 
@@ -261,12 +268,17 @@ if (!window.lbmShell) {
   updateClock();
   setInterval(updateClock, 30000);
 }
+reusePrefetchedBoard = Boolean(window.lbmShell && window.lbmShell.tab !== "board");
 syncBoard();
-pollTimer = setInterval(() => {
+setInterval(() => {
   if (!window.lbmShell || (!document.hidden && window.lbmShell.tab === "board")) syncBoard();
 }, 60000);
 if (window.lbmShell) {
   document.addEventListener("shell:change", (ev) => {
-    if (ev.detail.tab === "board" && ev.detail.previous !== null) syncBoard();
+    if (ev.detail.tab !== "board" || ev.detail.previous === null) return;
+    const reuse = reusePrefetchedBoard && !isOwner() &&
+      (publicBoardPending || (publicBoardUpdatedAt > 0 && Date.now() - publicBoardUpdatedAt < 60000));
+    reusePrefetchedBoard = false;
+    if (!reuse) syncBoard();
   });
 }

@@ -1,5 +1,6 @@
 import * as THREE from "https://esm.sh/three@0.170.0";
 import { plainTask, builderStatus } from "./floor-copy.js?v=39";
+import { stageWork, getStageCounts } from "./stage-counts.js?v=perf3";
 
 // v37b: Modern, minimal work-flow UX.
 // - No thick dashed lines, no tube arcs, no white courier boxes.
@@ -304,17 +305,9 @@ export class WorkFlow3D {
   rebuild(feed) { return this.sync(feed); }
 
   sync(feed) {
-    const cloud = (feed && Array.isArray(feed.cloud_agents)) ? feed.cloud_agents : [];
-    const running = cloud.filter((a) => a.status === "running");
-    const prOpen = cloud.filter((a) => a.status === "pr_open" || a.status === "in_review" || a.pr_open);
-    const errored = cloud.filter((a) => a.status === "error" || a.status === "failed");
-
-    const buildN = running.length;
-    const reviewN = prOpen.length + errored.length;
-    const dispatchN = running.length;
-    const planN = (buildN > 0 || reviewN > 0) ? 1 : 0;
-
-    this.stageCounts = { plan: planN, dispatch: dispatchN, build: buildN, review: reviewN };
+    const { running, reviews: prOpen, errored } = stageWork(feed);
+    this.stageCounts = getStageCounts(feed);
+    const { plan: planN, dispatch: dispatchN, build: buildN, review: reviewN } = this.stageCounts;
     this._feedCounts = { ...this.stageCounts };
     this._isIdle = buildN === 0 && reviewN === 0;
 

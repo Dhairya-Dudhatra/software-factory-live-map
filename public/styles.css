@@ -2396,3 +2396,15 @@ body.page-floor #rosterOverlay .insp-close { width: 32px; height: 32px; flex-shr
     padding: 18px;
   }
 }
+
+/* perf3: keep the document and its header fixed; each tab scrolls inside its panel. */
+html:has(> body.page-floor[data-tab]),
+html body.page-floor[data-tab] {
+  overflow: hidden;
+}
+body.page-floor #boardOverlay {
+  position: fixed;
+  inset: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}

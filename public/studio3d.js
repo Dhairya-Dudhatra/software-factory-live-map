@@ -10,7 +10,7 @@ import { IdleDwightController } from "./idle-dwight.js?v=39";
 import { buildBlueprintScranton } from "./blueprint-scranton.js?v=39";
 import { installVerifyHook } from "./verify-hook.js?v=39";
 import { installWalkMode } from "./walk-mode.js?v=perf1b";
-import { WorkFlow3D } from "./work-flow-3d.js?v=39";
+import { WorkFlow3D } from "./work-flow-3d.js?v=perf3";
 import { AmbientCoworkers } from "./ambient-coworkers.js?v=39";
 import { GLTFLoader } from "https://esm.sh/three@0.170.0/examples/jsm/loaders/GLTFLoader.js";
 

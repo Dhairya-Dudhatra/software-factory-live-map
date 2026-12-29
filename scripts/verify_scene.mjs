@@ -59,6 +59,11 @@ function startStaticServer(dir) {
         res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
         return res.end(JSON.stringify({ unlocked: false }));
       }
+      if (urlPath === "/board-data.json" || urlPath === "/api/board") {
+        // The production route is serverless; serve an empty public board locally.
+        res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+        return res.end(JSON.stringify({ schema_version: 1, tickets: [] }));
+      }
       let rel = decodeURIComponent(urlPath === "/" ? "/index.html" : urlPath);
       const filePath = path.resolve(dir, "." + rel);
       if (!filePath.startsWith(dir)) {
