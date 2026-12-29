@@ -217,40 +217,67 @@ export function installWalkMode(studio) {
       targetRing.visible = false;
     }
   }
-
   // v37c: while walking inside one office, hide the other diorama entirely.
+  // Architecture batches and stray meshes share one snapshot of their visibility
+  // before walking. Never record a visibility state already changed by walking.
+  let walkVisibility = null;
+  const hiddenStrays = new Set();
+
+  function setZoneVisible(n, visible) {
+    if (!walkVisibility.has(n)) walkVisibility.set(n, n.visible);
+    n.visible = visible;
+  }
+
   function syncZoneVisibility(active) {
+    if (!active) {
+      if (walkVisibility) {
+        for (const [n, visible] of walkVisibility) {
+          n.visible = visible;
+          if (n.userData.v37cHidden) n.userData.v37cHidden = false;
+        }
+        walkVisibility = null;
+      }
+      hiddenStrays.clear();
+      // Feed and camera state may change while the user is walking.
+      if (studio.idleDwight && studio.idleDwight.root) studio.idleDwight.root.visible = Boolean(studio.idleDwight.active);
+      if (studio._flowV35 && studio._flowV35.root) {
+        studio._flowV35.root.visible = studio._flowV35._activeRoute ? !studio._nySelected : true;
+      }
+      if (studio.renderer) studio.renderer.shadowMap.needsUpdate = true;
+      return;
+    }
+    if (!walkVisibility) walkVisibility = new Map();
     const ny = studio.scene.getObjectByName("New York Corporate HQ");
     const scrantonWalk = active && studio._walkZone !== "ny";
     const nyWalk = active && studio._walkZone === "ny";
-    if (ny) ny.visible = !scrantonWalk;
+    if (ny) setZoneVisible(ny, !scrantonWalk);
     // NY wall meshes are re-parented into cutaway groups, which toggle visibility every frame.
     studio.scene.traverse((n) => {
       if (n.name === "cutaway-ny-left" || n.name === "cutaway-ny-back") {
-        if (scrantonWalk) { n.visible = false; n.userData.v37cHidden = true; }
-        else if (n.userData.v37cHidden) { n.userData.v37cHidden = false; n.visible = true; }
+        if (scrantonWalk) { setZoneVisible(n, false); n.userData.v37cHidden = true; }
+        else if (n.userData.v37cHidden) { n.userData.v37cHidden = false; n.visible = walkVisibility.get(n); }
       }
     });
-    if (studio.cosRig && studio.cosRig.group) studio.cosRig.group.visible = !scrantonWalk;
+    if (studio.cosRig && studio.cosRig.group) setZoneVisible(studio.cosRig.group, !scrantonWalk);
     const bp = studio.scene.getObjectByName("blueprint-scranton");
-    if (bp) bp.visible = !nyWalk;
+    if (bp) setZoneVisible(bp, !nyWalk);
     for (const gname of ["bullpenGroup", "cloudGroup"]) {
-      if (studio[gname]) studio[gname].visible = !nyWalk;
+      if (studio[gname]) setZoneVisible(studio[gname], !nyWalk);
     }
-    if (studio.idleDwight && studio.idleDwight.root) studio.idleDwight.root.visible = !nyWalk;
-    if (studio.ambientCoworkers && studio.ambientCoworkers.group) studio.ambientCoworkers.group.visible = !nyWalk;
-    if (studio.elRig && studio.elRig.group) studio.elRig.group.visible = !nyWalk;
-    if (studio.prrRig && studio.prrRig.group) studio.prrRig.group.visible = !nyWalk;
+    if (studio.idleDwight && studio.idleDwight.root) setZoneVisible(studio.idleDwight.root, !nyWalk);
+    if (studio.ambientCoworkers && studio.ambientCoworkers.group) setZoneVisible(studio.ambientCoworkers.group, !nyWalk);
+    if (studio.elRig && studio.elRig.group) setZoneVisible(studio.elRig.group, !nyWalk);
+    if (studio.prrRig && studio.prrRig.group) setZoneVisible(studio.prrRig.group, !nyWalk);
     const arch = studio.architectureGroup;
     if (arch) {
       for (const ch of arch.children) {
         if (ch.name === "New York Corporate HQ") continue;
-        if (ch.name === "cutaway-ny-left" || ch.name === "cutaway-ny-back") { ch.visible = !scrantonWalk; continue; }
+        if (ch.name === "cutaway-ny-left" || ch.name === "cutaway-ny-back") { setZoneVisible(ch, !scrantonWalk); continue; }
         // v37d: merged NY batches live beside the NY group. Keep them in NY walk, hide them in Scranton walk.
-        ch.visible = isOutsideScranton(ch) ? !scrantonWalk : !nyWalk;
+        setZoneVisible(ch, isOutsideScranton(ch) ? !scrantonWalk : !nyWalk);
       }
     }
-    if (studio._flowV35 && studio._flowV35.root) studio._flowV35.root.visible = !active;
+    if (studio._flowV35 && studio._flowV35.root) setZoneVisible(studio._flowV35.root, !active);
     hideNyStrays(scrantonWalk);
   }
 
@@ -283,18 +310,16 @@ export function installWalkMode(studio) {
       }
       if (!n.userData.v37dOutside) return;
       if (scrantonWalk) {
-        if (!n.userData.v37dHidden) {
-          n.userData.v37dPrevVisible = n.visible;
-          n.userData.v37dHidden = true;
-        }
-        n.visible = false;
-      } else if (n.userData.v37dHidden) {
-        n.visible = n.userData.v37dPrevVisible !== false;
-        n.userData.v37dHidden = false;
+        setZoneVisible(n, false);
+        hiddenStrays.add(n);
+      } else if (hiddenStrays.has(n)) {
+        n.visible = walkVisibility.get(n);
+        hiddenStrays.delete(n);
       }
     });
   }
   studio._syncZoneVisibility = syncZoneVisibility;
+
 
   studio.setWalkMode = function setWalkMode(enabled, opts = {}) {
     const immediate = Boolean(opts.immediate);

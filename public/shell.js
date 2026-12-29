@@ -18,6 +18,14 @@
   let publicFeed = null;
   let resetTimer = null;
   let boardCss = null;
+  let pendingResume = null;
+
+  function cancelFloorResume() {
+    if (!pendingResume) return;
+    cancelAnimationFrame(pendingResume.raf);
+    clearTimeout(pendingResume.timer);
+    pendingResume = null;
+  }
 
   function route() {
     const h = location.hash.replace(/^#\/?/, "");
@@ -163,7 +171,26 @@
     }
 
     const studio = window.__studio3d;
-    if (studio?.setShellVisible) studio.setShellVisible(tab === "floor");
+    if (tab !== "floor") {
+      cancelFloorResume();
+      if (studio?.setShellVisible) studio.setShellVisible(false);
+    } else if (studio?.setShellVisible) {
+      if (previous !== null && studio._shellHidden) {
+        // Let the browser paint the active pill and floor panel before 3D work.
+        const pending = { raf: 0, timer: 0 };
+        pendingResume = pending;
+        pending.raf = requestAnimationFrame(() => {
+          pending.raf = 0;
+          pending.timer = setTimeout(() => {
+            if (pendingResume !== pending) return;
+            pendingResume = null;
+            if (current === "floor") studio.setShellVisible(true);
+          }, 0);
+        });
+      } else {
+        studio.setShellVisible(true);
+      }
+    }
     if (previous !== null && previous !== tab) {
       const schedule = document.getElementById("scheduleDrawer");
       if (schedule && !schedule.hidden && tab === "floor") {
@@ -215,6 +242,10 @@
     if (!tab) return;
     clearTimeout(resetTimer);
     highlight(tab);
+    if (tab === "floor" && current !== "floor" && (!a.target || a.target === "_self")) {
+      navigate("floor");
+      return;
+    }
     // Preload the destination while the pointer is down.
     if (tab !== "floor" && document.readyState !== "loading") load(tab);
   }, true);
