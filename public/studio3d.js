@@ -1621,7 +1621,7 @@ export class OrbitalStudio3D {
           }
         }
       };
-      const p = loadWithRetry().then((gltf) => {
+      const p = loadWithRetry().then(async (gltf) => {
         gltf.scene.traverse((obj) => {
           if (obj.isMesh && obj.material) {
             const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
@@ -1647,6 +1647,9 @@ export class OrbitalStudio3D {
             }
           }
         });
+        // Prepare this model's shaders and textures in short tasks before any copy
+        // is added to the scene, so characters still appear complete in one frame.
+        try { await this._warmModel(gltf.scene); } catch {}
         return gltf.scene;
       });
       this.modelCache.set(url, p);
@@ -1655,6 +1658,51 @@ export class OrbitalStudio3D {
       });
     }
     return this.modelCache.get(url);
+  }
+
+  async _warmModel(root) {
+    const renderer = this.renderer;
+    if (!renderer || !this.scene || !this.camera) return;
+    const pause = () => new Promise((resolve) => setTimeout(resolve, 0));
+    // Office frames are held while a model is prepared, as they were while the
+    // whole preparation ran in one task, so characters are not delayed.
+    this._modelWarmups = (this._modelWarmups || 0) + 1;
+    try {
+      await this._warmModelSteps(root, renderer, pause);
+    } finally {
+      this._modelWarmups -= 1;
+    }
+  }
+
+  async _warmModelSteps(root, renderer, pause) {
+    await pause();
+    // Compile against the real scene so lights and environment match the render.
+    const materials = renderer.compile(root, this.camera, this.scene);
+    renderer.getContext().flush();
+    await pause();
+    const programs = new Set();
+    const textures = new Set();
+    for (const material of materials) {
+      for (const program of renderer.properties.get(material).programs?.values() || []) programs.add(program);
+      for (const value of Object.values(material)) if (value?.isTexture) textures.add(value);
+    }
+    // Work in tasks of about 200 ms: short enough to keep the page responsive,
+    // long enough that interleaved frames do not noticeably delay the characters.
+    let started = performance.now();
+    const step = async () => {
+      if (performance.now() - started >= 200) {
+        await pause();
+        started = performance.now();
+      }
+    };
+    for (const program of programs) {
+      await step();
+      program.getUniforms();
+    }
+    for (const texture of textures) {
+      await step();
+      renderer.initTexture(texture);
+    }
   }
 
   _updateGlbsReadyFlag() {
@@ -2442,6 +2490,7 @@ export class OrbitalStudio3D {
       return;
     }
     this._raf = requestAnimationFrame(this._frame);
+    if (this._modelWarmups > 0) return;
     const dt = Math.min(this.clock.getDelta(), 0.25);
     const t = this.clock.elapsedTime;
 
