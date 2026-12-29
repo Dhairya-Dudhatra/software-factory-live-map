@@ -231,11 +231,54 @@ export function installWalkMode(studio) {
     if (arch) {
       for (const ch of arch.children) {
         if (ch.name === "New York Corporate HQ") continue;
-        if (ch.name === "cutaway-ny-left" || ch.name === "cutaway-ny-back") { ch.visible = !scrantonWalk && !nyWalk; continue; }
-        ch.visible = !nyWalk;
+        if (ch.name === "cutaway-ny-left" || ch.name === "cutaway-ny-back") { ch.visible = !scrantonWalk; continue; }
+        // v37d: merged NY batches live beside the NY group. Keep them in NY walk, hide them in Scranton walk.
+        ch.visible = isOutsideScranton(ch) ? !scrantonWalk : !nyWalk;
       }
     }
     if (studio._flowV35 && studio._flowV35.root) studio._flowV35.root.visible = !active;
+    hideNyStrays(scrantonWalk);
+  }
+
+  // v37d: static batching merges NY props into meshes parented outside the NY group,
+  // so hiding "New York Corporate HQ" leaves them visible above the Scranton back wall.
+  // Hide every mesh whose bounds sit outside the Scranton room while walking Scranton.
+  function isOutsideScranton(n) {
+    if (n.userData.v37dOutside !== undefined) return n.userData.v37dOutside;
+    const halfW = (studio.roomW || 13.8) / 2;
+    const halfD = (studio.roomD || 12.6) / 2;
+    const box = new THREE.Box3().setFromObject(n);
+    if (box.isEmpty()) { n.userData.v37dOutside = false; return false; }
+    const margin = 0.45;
+    n.userData.v37dOutside = box.min.x > halfW + margin || box.max.x < -halfW - margin || box.min.z > halfD + margin || box.max.z < -halfD - margin;
+    return n.userData.v37dOutside;
+  }
+
+  function hideNyStrays(scrantonWalk) {
+    const halfW = (studio.roomW || 13.8) / 2;
+    const halfD = (studio.roomD || 12.6) / 2;
+    studio.scene.updateMatrixWorld(true);
+    studio.scene.traverse((n) => {
+      if (!n.isMesh || !n.geometry) return;
+      if (n.userData.v37dOutside === undefined) {
+        if (!n.geometry.boundingBox) n.geometry.computeBoundingBox();
+        if (!n.geometry.boundingBox) { n.userData.v37dOutside = false; return; }
+        const bb = n.geometry.boundingBox.clone().applyMatrix4(n.matrixWorld);
+        const margin = 0.45;
+        n.userData.v37dOutside = bb.min.x > halfW + margin || bb.max.x < -halfW - margin || bb.min.z > halfD + margin || bb.max.z < -halfD - margin;
+      }
+      if (!n.userData.v37dOutside) return;
+      if (scrantonWalk) {
+        if (!n.userData.v37dHidden) {
+          n.userData.v37dPrevVisible = n.visible;
+          n.userData.v37dHidden = true;
+        }
+        n.visible = false;
+      } else if (n.userData.v37dHidden) {
+        n.visible = n.userData.v37dPrevVisible !== false;
+        n.userData.v37dHidden = false;
+      }
+    });
   }
   studio._syncZoneVisibility = syncZoneVisibility;
 
