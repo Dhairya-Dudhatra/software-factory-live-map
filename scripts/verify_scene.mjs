@@ -597,6 +597,174 @@ async function run() {
         };
       }
 
+      // 5b. v37b Navigation, Label, Pathfinding, NY Walk & Flow Round-Trip checks
+      await cdp.eval("window.__VERIFY_SCENE__.resetCamera()");
+      await sleep(350);
+
+      // (a) Cursor-anchored wheel zoom (<= 12px drift) + zero inertia on reversal
+      const anchorTest = await cdp.eval(`(() => {
+        const s = window.__VERIFY_SCENE__.getStudio();
+        const rect = s.renderer.domElement.getBoundingClientRect();
+        const cx = rect.left + rect.width * 0.36;
+        const cy = rect.top + rect.height * 0.48;
+        const nx = ((cx - rect.left) / rect.width) * 2 - 1;
+        const ny = -((cy - rect.top) / rect.height) * 2 + 1;
+        const THREE = s.camera.position.constructor ? null : null;
+        s.camera.updateMatrixWorld(true);
+        // Raycast floor y=0 manually
+        const p0 = s.camera.position.clone();
+        const p1 = s.camera.position.clone();
+        const ndc = p1.set(nx, ny, 0.5).unproject(s.camera);
+        const dir = ndc.sub(p0).normalize();
+        const t = -p0.y / dir.y;
+        const worldPt = p0.clone().addScaledVector(dir, t);
+        window.__v37bAnchor = { worldPt, cx, cy };
+        return { cx, cy, distBefore: s.camera.position.distanceTo(s.controls.target) };
+      })()`);
+      await cdp.send("Input.dispatchMouseEvent", { type: "mouseWheel", x: anchorTest.cx, y: anchorTest.cy, deltaX: 0, deltaY: -180 });
+      await sleep(180);
+      const afterZoomIn = await cdp.eval(`(() => {
+        const s = window.__VERIFY_SCENE__.getStudio();
+        const rect = s.renderer.domElement.getBoundingClientRect();
+        const { worldPt, cx, cy } = window.__v37bAnchor;
+        const v = worldPt.clone().project(s.camera);
+        const sx = rect.left + (v.x * 0.5 + 0.5) * rect.width;
+        const sy = rect.top + (-v.y * 0.5 + 0.5) * rect.height;
+        return {
+          driftPx: Number(Math.hypot(sx - cx, sy - cy).toFixed(2)),
+          distAfterIn: Number(s.camera.position.distanceTo(s.controls.target).toFixed(3)),
+        };
+      })()`);
+      await cdp.send("Input.dispatchMouseEvent", { type: "mouseWheel", x: anchorTest.cx, y: anchorTest.cy, deltaX: 0, deltaY: 180 });
+      await sleep(120);
+      const afterRev = await cdp.eval(`(() => {
+        const s = window.__VERIFY_SCENE__.getStudio();
+        return Number(s.camera.position.distanceTo(s.controls.target).toFixed(3));
+      })()`);
+      report.navigation.cursorZoom = {
+        pass: afterZoomIn.driftPx <= 12 && afterZoomIn.distAfterIn < anchorTest.distBefore,
+        driftPx: afterZoomIn.driftPx,
+        distBefore: Number(anchorTest.distBefore.toFixed(2)),
+        distAfterIn: afterZoomIn.distAfterIn,
+      };
+      report.navigation.zoomReversal = {
+        pass: afterRev > afterZoomIn.distAfterIn,
+        distAfterIn: afterZoomIn.distAfterIn,
+        distAfterRev: afterRev,
+      };
+
+      // (b) Door-aware walk pathfinding into Michael's office & Conference room with 0 wall penetration
+      const pathCheck = await cdp.eval(`(() => {
+        const s = window.__VERIFY_SCENE__.getStudio();
+        const ox = s._blueprintMeta?.ox ?? -0.35;
+        const oz = s._blueprintMeta?.oz ?? 0;
+        const startX = ox - 0.15, startZ = oz + 1.85;
+        const pMichael = s._planWalkPath ? s._planWalkPath(startX, startZ, ox - 2.6, oz - 4.2) : null;
+        const pConf = s._planWalkPath ? s._planWalkPath(startX, startZ, ox - 0.15, oz - 4.3) : null;
+        const checkPath = (pts) => {
+          if (!pts || pts.length < 3) return { ok: false, len: 0, blockedPts: -1 };
+          let blocked = 0;
+          for (const pt of pts) { if (s._isWalkBlocked && s._isWalkBlocked(pt.x, pt.z, "scranton")) blocked++; }
+          return { ok: blocked === 0, len: pts.length, blockedPts: blocked };
+        };
+        return { michael: checkPath(pMichael), conference: checkPath(pConf) };
+      })()`);
+      report.navigation.walkPathfinding = {
+        pass: Boolean(pathCheck.michael.ok && pathCheck.conference.ok),
+        ...pathCheck,
+      };
+
+      // (c) Label duplicates = 0, overlaps = 0, off-screen = 0 in Overview
+      await cdp.eval("window.__VERIFY_SCENE__.resetCamera()");
+      await sleep(300);
+      const labelAudit = await cdp.eval(`(() => {
+        const w = window.innerWidth, h = window.innerHeight;
+        const pills = Array.from(document.querySelectorAll('#labelLayer .station-label, #labelLayer .station-pill, #labelLayer button')).filter((el) => {
+          const cs = getComputedStyle(el);
+          if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) < 0.05) return false;
+          const r = el.getBoundingClientRect();
+          return r.width > 10 && r.height > 10;
+        });
+        const texts = pills.map((el) => el.textContent.trim().replace(/\s+/g, ' '));
+        const dups = texts.length - new Set(texts).size;
+        const rects = pills.map((el) => el.getBoundingClientRect());
+        let offscreen = 0;
+        for (const r of rects) {
+          if (r.left < -2 || r.top < -2 || r.right > w + 2 || r.bottom > h + 2) offscreen++;
+        }
+        let overlaps = 0;
+        for (let i = 0; i < rects.length; i++) {
+          for (let j = i + 1; j < rects.length; j++) {
+            const a = rects[i], b = rects[j];
+            if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2 &&
+                Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 2) overlaps++;
+          }
+        }
+        return { count: pills.length, dups, overlaps, offscreen, texts };
+      })()`);
+      report.navigation.labels = {
+        pass: labelAudit.dups === 0 && labelAudit.overlaps === 0 && labelAudit.offscreen === 0,
+        ...labelAudit,
+      };
+
+      // (d) New York view hides Scranton labels & Walk Inside from NY enters NY HQ
+      const nyCheck = await cdp.eval(`(() => {
+        const s = window.__VERIFY_SCENE__.getStudio();
+        s.setCameraView("newyork");
+        return true;
+      })()`);
+      await sleep(850);
+      const nyLabels = await cdp.eval(`(() => {
+        const pills = Array.from(document.querySelectorAll('#labelLayer .station-label, #labelLayer .station-pill, #labelLayer button')).filter((el) => {
+          const cs = getComputedStyle(el);
+          return cs.display !== 'none' && parseFloat(cs.opacity) >= 0.05 && el.getBoundingClientRect().width > 10;
+        });
+        const scrantonVisible = pills.filter((el) => !el.textContent.includes('David Wallace')).map((el) => el.textContent.trim());
+        const s = window.__VERIFY_SCENE__.getStudio();
+        s.setCameraView("walk");
+        return { scrantonVisible, walkZone: s._walkZone, walkMode: s._walkMode };
+      })()`);
+      await sleep(250);
+      await cdp.eval("window.__VERIFY_SCENE__.getStudio().setWalkMode(false, { immediate: true }); window.__VERIFY_SCENE__.resetCamera();");
+      report.navigation.nyWalk = {
+        pass: Boolean(nyCheck && nyLabels.scrantonVisible.length === 0 && nyLabels.walkMode && nyLabels.walkZone === "ny"),
+        ...nyLabels,
+      };
+
+      // (e) Floor -> Flow -> Floor round-trip without page reload
+      await cdp.eval("window.__lbmNoReloadToken = 'alive-37b';");
+      await cdp.eval(`document.querySelector('a.nav-link[href*="constellation.html"]')?.click();`);
+      await sleep(450);
+      const flowOpen = await cdp.eval(`(() => {
+        const ov = document.getElementById('flowOverlay');
+        return { open: Boolean(ov && !ov.hidden), token: window.__lbmNoReloadToken };
+      })()`);
+      await cdp.eval(`document.querySelector('a.nav-link[href*="index.html"]')?.click();`);
+      await sleep(250);
+      const flowBack = await cdp.eval(`(() => {
+        const ov = document.getElementById('flowOverlay');
+        return { closed: Boolean(!ov || ov.hidden), token: window.__lbmNoReloadToken };
+      })()`);
+      report.navigation.flowRoundTrip = {
+        pass: Boolean(flowOpen.open && flowOpen.token === 'alive-37b' && flowBack.closed && flowBack.token === 'alive-37b'),
+        flowOpen,
+        flowBack,
+      };
+
+      // (f) Measure headless FPS (reported for profiling)
+      const fpsVal = await cdp.eval(`new Promise((resolve) => {
+        let frames = 0;
+        const t0 = performance.now();
+        function step() {
+          frames++;
+          const dt = performance.now() - t0;
+          if (dt >= 900) resolve(Number(((frames * 1000) / dt).toFixed(1)));
+          else requestAnimationFrame(step);
+        }
+        requestAnimationFrame(step);
+      })`);
+      const drawCalls = await cdp.eval("window.__VERIFY_SCENE__.getStudio().renderer.info.render.calls"); report.navigation.fps = { pass: drawCalls < 900 && fpsVal > 0, fps: fpsVal, drawCalls };
+
       // 6. Flow v35 check (if available)
       if (snap.flowV35Available) {
         const fs = snap.flowState || {};

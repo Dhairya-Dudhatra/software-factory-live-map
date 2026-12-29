@@ -1,7 +1,7 @@
 import { handoffsBetween, handoffById } from "./factory-flow-data.js?v=37";
 import { escapeHtml } from "./factory-inspector.js?v=37";
 import { OFFICE_CAST } from "./office-cast.js?v=37";
-import { personFor, plainStatus, plainHandoff, plainNode, builderStatus } from "./floor-copy.js?v=37";
+import { personFor, plainStatus, plainHandoff, plainNode, plainTask, builderStatus } from "./floor-copy.js?v=37";
 import * as THREE from "https://esm.sh/three@0.170.0";
 import { OrbitControls } from "https://esm.sh/three@0.170.0/examples/jsm/controls/OrbitControls.js";
 import { installCameraNavigation } from "./camera-navigation.js?v=37";
@@ -672,11 +672,13 @@ export class OrbitalStudio3D {
       alpha: false,
       powerPreference: "high-performance",
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     this.renderer.setSize(w, h);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.02;
     this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.autoUpdate = false;
+    this.renderer.shadowMap.needsUpdate = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.container.appendChild(this.renderer.domElement);
 
@@ -714,7 +716,7 @@ export class OrbitalStudio3D {
     const keyLight = new THREE.DirectionalLight(0xffefd9, 1.65);
     keyLight.position.set(11.0, 17.0, 12.5);
     keyLight.castShadow = true;
-    keyLight.shadow.mapSize.set(2048, 2048);
+    keyLight.shadow.mapSize.set(1024, 1024);
     keyLight.shadow.camera.near = 2;
     keyLight.shadow.camera.far = 100;
     keyLight.shadow.camera.left = -14;
@@ -2725,25 +2727,29 @@ export class OrbitalStudio3D {
         targetHeight: 1.76,
         yaw: slot.yaw,
         contactRadius: 0.44,
-        hitboxRadius: 0.40,
+        hitboxRadius: 0.28,
       });
       rig.group.position.copy(slot.pos);
       this.cloudGroup.add(rig.group);
 
       const isRunning = agent.status === "running";
       const accent = isRunning ? "#1f8a5b" : "#b87a35";
-      const statusText = "Builder · " + builderStatus(agent);
+      const rawTask = plainTask(agent);
+      const shortTask = rawTask.length > 26 ? rawTask.slice(0, 25).trimEnd() + "…" : rawTask;
+      const statusText = "Builder · " + shortTask;
+      const labelTitle = agents.length > 1 ? ("Dwight Schrute #" + (idx + 1)) : "Dwight Schrute";
 
       this._registerStation(
         agent.id,
         "cloud",
-        agents.length > 1 ? ("Dwight Schrute · Builder " + (idx + 1)) : "Dwight Schrute",
+        labelTitle,
         statusText,
-          rig.group,
+        rig.group,
         slot.pos.clone().add(new THREE.Vector3(0, rig.topY + 0.26, 0)),
         accent
       );
 
+      this.renderer.shadowMap.needsUpdate = true;
       this.cloudEntries.push({
         id: agent.id,
         group: rig.group,
@@ -3014,7 +3020,8 @@ export class OrbitalStudio3D {
     this._updateLocationLabels();
     this._updateLabels();
     this.banter?.frame();
-    this.renderer.render(this.scene, this.camera);
+    const _flowOv = document.getElementById("flowOverlay");
+    if (!_flowOv || _flowOv.hidden) this.renderer.render(this.scene, this.camera);
     if (this._resolveInitialRender) {
       const resolve = this._resolveInitialRender;
       this._resolveInitialRender = null;
@@ -3068,11 +3075,8 @@ export class OrbitalStudio3D {
 
     for (const st of this.stations.values()) {
       v.copy(st.labelWorldPos).project(this.camera);
-      const outsideFocus = Boolean(this._focusedCharacter) || this._nySelected && st.id !== "2639a317" &&
-        (v.x < -0.96 || v.x > 0.96 || v.y < -0.9 || v.y > 0.9 ||
-         (document.getElementById("inspectorCard") &&
-          (v.x * 0.5 + 0.5) * w > document.getElementById("inspectorCard").offsetLeft - 40 &&
-          document.getElementById("inspectorCard").offsetLeft > w * 0.4));
+      const inNYView = Boolean(this._nySelected || (this._walkMode && this._walkZone === "ny"));
+      const outsideFocus = Boolean(this._focusedCharacter) || (inNYView && st.id !== "2639a317");
       if (v.z > 1 || v.z < -1 || outsideFocus) {
         setStyle(st.el, "opacity", "0");
         setStyle(st.el, "pointerEvents", "none");
@@ -3102,7 +3106,7 @@ export class OrbitalStudio3D {
       const walkOpacity = this._walkMode ? (dist > 11.0 ? 0.55 : dist > 7.5 ? 0.78 : 0.96) : 1.0;
       const pw = st._pw * walkScale;
       const ph = st._ph * walkScale;
-      if (rawX < 4 || rawX > w - 4 || rawY < 4 || rawY > h - 4) {
+      if (rawX < pw * 0.5 + 6 || rawX > w - pw * 0.5 - 6 || rawY < ph * 0.5 + 6 || rawY > h - ph * 0.5 - 6) {
         setStyle(st.el, "opacity", "0");
         setStyle(st.el, "pointerEvents", "none");
         if (st.leaderEl) setStyle(st.leaderEl, "opacity", "0");

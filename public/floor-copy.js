@@ -1,7 +1,7 @@
 // Plain-English presentation for the Floor. Shared feed and Flow data stay unchanged.
 export const PEOPLE = {
   "2639a317": {
-    node: "COS", name: "David Wallace", role: "Project Planner",
+    node: "COS", name: "David Wallace", role: "Chief of Staff",
     intro: "Runs the big picture — takes new requests, sets priorities, and shares daily updates.",
     receives: [
       ["Dhairya", "New ideas and requests"],
@@ -13,7 +13,7 @@ export const PEOPLE = {
     ],
   },
   "7f85b4f3": {
-    node: "EL", name: "Michael Scott", role: "Team Lead",
+    node: "EL", name: "Michael Scott", role: "Engineering Lead",
     intro: "Leads the builders — breaks work into tasks, assigns them out, and keeps everything moving.",
     receives: [
       ["David Wallace", "New projects and final feedback"],
@@ -27,7 +27,7 @@ export const PEOPLE = {
     ],
   },
   "b108bc00": {
-    node: "PRR", name: "Creed Bratton", role: "Quality Checker",
+    node: "PRR", name: "Creed Bratton", role: "PR Reviewer",
     intro: "Quality checker — reviews finished work to catch mistakes before anything goes live.",
     receives: [["Michael Scott", "The plan for new work, then the finished result"]],
     sends: [["Michael Scott", "Approval, or a list of things to fix"]],

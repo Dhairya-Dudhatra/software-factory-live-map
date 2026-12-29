@@ -489,7 +489,23 @@ penTip.rotation.z = -Math.PI / 2;
 box(0.055, 0.005, 0.008, M.metal, -0.04, 0.01, 0, penGrp, false);
 
 // ---------------------------------------------------------------- kitchen & restrooms
-// v37a: removed stray mid-floor kitchen counter/fridge and white restroom pillar.
+// v37b: subtle low-profile Kitchen & Break Room floor zone along east wall (no empty void, no tall clutter)
+const kitchenTileMat = std(0xe5dfd2, 0.92, 0.02);
+const kitchenFloor = new THREE.Mesh(new THREE.PlaneGeometry(2.35, 7.6), kitchenTileMat);
+kitchenFloor.rotation.x = -Math.PI / 2;
+kitchenFloor.position.set(5.55, 0.008, 0.6);
+kitchenFloor.receiveShadow = true;
+root.add(kitchenFloor);
+// Low-profile counter neatly against east wall (x = 6.50)
+box(0.56, 0.84, 2.4, M.oakLight, 6.54, 0.42, -0.4);
+box(0.60, 0.04, 2.46, M.counter, 6.52, 0.86, -0.4);
+// Coffee maker on counter
+box(0.24, 0.28, 0.22, M.charcoal, 6.52, 1.02, -0.95);
+// Small clean break table + 2 muted chairs in lower-right break zone
+cyl(0.46, 0.46, 0.04, M.oakLight, 5.25, 0.72, 2.65);
+cyl(0.05, 0.05, 0.70, M.metal, 5.25, 0.35, 2.65);
+chair(5.25, 1.98, 0, M.fabric);
+chair(5.25, 3.32, Math.PI, M.fabric);
 // Darryl's office (added later) along bottom wall - low stub
 
 // wall art: watercolor + bulletin on back? place on left wall near accounting

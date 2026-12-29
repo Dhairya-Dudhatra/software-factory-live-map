@@ -105,63 +105,59 @@ function setTrayOpen(open) {
 function renderHandoffDock() {
   const tray = document.getElementById("handoffTray");
   const trigger = document.getElementById("handoffTrigger");
-  if (!tray || !trigger || tray.dataset.ready) return;
-  tray.dataset.ready = "true";
+  if (!tray || !trigger) return;
 
-  const primaryIds = FLOOR_HANDOFF_ORDER;
-  const auxIds = FLOOR_EXTRA_HANDOFFS;
+  const cloud = (currentFeed && Array.isArray(currentFeed.cloud_agents)) ? currentFeed.cloud_agents : [];
+  const countEl = trigger.querySelector(".handoff-trigger-count");
+  if (countEl) countEl.textContent = String(cloud.length);
 
-  const primaryHtml = primaryIds
-    .map((id, index) => {
-      const h = handoffById[id];
-      const copy = plainHandoff(id);
-      return [
-        '<button type="button" class="handoff-item" data-strip-handoff="' + esc(id) + '" aria-pressed="false">',
-        '<span class="handoff-item-route"><span class="handoff-step">' + (index + 1) + '</span>' + esc(plainNode(h.source)) + ' → ' + esc(plainNode(h.target)) + '</span>',
-        '<span class="handoff-item-name">' + esc(copy.title) + '</span>',
-        '<span class="handoff-item-description">' + esc(copy.description) + '</span>',
-        '</button>'
-      ].join("");
-    })
-    .join("");
+  const liveRows = cloud.map((a) => {
+    const isReview = a.status === "pr_open" || a.status === "in_review" || a.pr_open;
+    const isErr = a.status === "error" || a.status === "failed";
+    const stageLabel = isErr ? "Needs Attention" : (isReview ? "Review" : "Build");
+    const route = isErr
+      ? "Creed Bratton (PR Reviewer) → Michael Scott (Engineering Lead)"
+      : isReview
+        ? "Dwight Schrute (Builder) → Creed Bratton (PR Reviewer)"
+        : "Michael Scott (Engineering Lead) → Dwight Schrute (Builder)";
+    const taskId = (isErr ? "triage:" : isReview ? "review:" : "task:") + a.id;
+    return '<button type="button" class="handoff-live-row" data-live-task-id="' + esc(taskId) + '">' +
+      '<span class="handoff-live-badge wf-dot-' + (isReview || isErr ? "review" : "build") + '"></span>' +
+      '<span class="handoff-live-main"><strong>' + esc(plainTask(a)) + '</strong>' +
+      '<small>' + esc(route) + '</small></span>' +
+      '<span class="handoff-live-stage">' + esc(stageLabel) + '</span>' +
+      '</button>';
+  }).join("");
 
-  const auxHtml = auxIds
-    .map((id) => {
-      const h = handoffById[id];
-      return '<button type="button" class="handoff-aux-btn" data-strip-handoff="' + esc(id) + '" aria-pressed="false">' +
-        '<span>' + esc(plainNode(h.source)) + ' → ' + esc(plainNode(h.target)) + '</span>' +
-        '<strong>' + esc(plainHandoff(id).title) + '</strong></button>';
-    })
-    .join("");
+  const bodyHtml = liveRows || '<div class="handoff-empty">No active tasks moving through the floor right now. New work flows from David Wallace (Chief of Staff) → Michael Scott (Engineering Lead) → Dwight Schrute (Builder) → Creed Bratton (PR Reviewer).</div>';
 
   tray.innerHTML =
     '<div class="handoff-tray-head"><div>' +
-    '<h2 class="handoff-tray-title">How work moves through the office</h2>' +
-    '<p class="handoff-tray-intro">From a new idea to a finished update, step by step.</p></div>' +
-    '<span class="handoff-tray-hint">Select a step to learn more</span></div>' +
-    '<div class="handoff-tray-grid">' + primaryHtml + '</div>' +
-    '<div class="handoff-tray-aux">' + auxHtml + '</div>';
+    '<h2 class="handoff-tray-title">Live Work Flow</h2>' +
+    '<p class="handoff-tray-intro">Chief of Staff → Engineering Lead → Builder → PR Reviewer</p></div>' +
+    '<span class="handoff-tray-hint">' + (cloud.length ? "Click a task to highlight its route" : "Idle") + '</span></div>' +
+    '<div class="handoff-live-list">' + bodyHtml + '</div>';
 
-  trigger.addEventListener("click", (ev) => {
-    ev.stopPropagation();
-    setTrayOpen(tray.hidden);
-  });
-
-  tray.addEventListener("click", (ev) => {
-    const button = ev.target.closest("[data-strip-handoff]");
-    if (!button) return;
-    const id = button.dataset.stripHandoff;
-    const choices = id === "context_graph_sync" ? [id, "context_review", "context_health"] : [id];
-    setTrayOpen(false);
-    openHandoff(id, choices);
-  });
-
-  document.addEventListener("click", (ev) => {
-    if (tray.hidden) return;
-    if (!ev.target.closest(".bottom-handoff-dock")) {
+  if (!tray.dataset.bound) {
+    tray.dataset.bound = "true";
+    trigger.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      setTrayOpen(tray.hidden);
+    });
+    tray.addEventListener("click", (ev) => {
+      const btn = ev.target.closest("[data-live-task-id]");
+      if (!btn) return;
+      const tid = btn.dataset.liveTaskId;
+      const wf = studio3d && (studio3d.workFlow || studio3d._flowV35); if (wf) wf.selectTask(tid);
       setTrayOpen(false);
-    }
-  });
+    });
+    document.addEventListener("click", (ev) => {
+      if (tray.hidden) return;
+      if (!ev.target.closest(".bottom-handoff-dock")) {
+        setTrayOpen(false);
+      }
+    });
+  }
 }
 
 function workBadge(status) {

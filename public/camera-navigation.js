@@ -167,26 +167,29 @@ export function installCameraNavigation(Studio, THREE) {
 
     setCameraView(name) {
       const card = document.getElementById("inspectorCard");
+      const wasNY = Boolean(this._nySelected || this._activeCameraView === "newyork");
       this._focusedCharacter = null;
       this._inspectorKey = null;
       card?.classList.remove("open");
-      this._updateNYSelection(false);
       if (name === "walk" || name === "scranton") {
         if (this.setWalkMode) {
           const ny = this.nyLayout;
           const t = this.controls && this.controls.target;
           const inNY = Boolean(ny && t && Math.abs(t.x - ny.x) < ny.W / 2 + 1.5 && Math.abs(t.z - ny.z) < ny.D / 2 + 1.5);
-          const zone = name === "walk" && (inNY || this._nySelected) ? "ny" : "scranton";
+          const zone = name === "walk" && (wasNY || inNY) ? "ny" : "scranton";
+          this._updateNYSelection(zone === "ny");
           this.setWalkMode(true, { zone });
           this._updateCameraUI();
           return;
         }
       }
       if (name === "newyork" && this._walkMode && this.setWalkMode) {
+        this._updateNYSelection(true);
         this.setWalkMode(true, { zone: "ny" });
         this._updateCameraUI();
         return;
       }
+      this._updateNYSelection(name === "newyork");
       if (this._walkMode && this.setWalkMode) {
         this.setWalkMode(false, { keepCamera: true });
       }
@@ -390,11 +393,11 @@ export function installCameraNavigation(Studio, THREE) {
             ev.pointerId !== this._dragPointerId && c._pointers?.length > 1) return;
         this._cameraDragging = false;
         this._dragPointerId = null;
-        // Trim residual inertia so camera stops crisply on release.
-        c._panOffset?.multiplyScalar(0.35);
+        // Stop crisply on release with zero residual drift.
+        c._panOffset?.set(0, 0, 0);
         if (c._sphericalDelta) {
-          c._sphericalDelta.theta *= 0.35;
-          c._sphericalDelta.phi *= 0.35;
+          c._sphericalDelta.theta = 0;
+          c._sphericalDelta.phi = 0;
         }
         dom.style.cursor = "grab";
         dom.classList.remove("is-dragging");
@@ -469,8 +472,16 @@ export function installCameraNavigation(Studio, THREE) {
         const nx = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
         const nyCoord = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
 
-        if (!this._wheelAnchor || now - (this._wheelTime || 0) > 160 ||
-            Math.hypot(ev.clientX - this._wheelX, ev.clientY - this._wheelY) > 10) {
+        const sign = Math.sign(amount);
+        const reversed = Boolean(this._lastWheelSign && sign && sign !== this._lastWheelSign);
+        if (reversed) {
+          this._clearCameraInertia();
+          this._wheelAnchor = null;
+        }
+        this._lastWheelSign = sign || this._lastWheelSign;
+
+        if (!this._wheelAnchor || reversed || now - (this._wheelTime || 0) > 140 ||
+            Math.hypot(ev.clientX - (this._wheelX ?? -9999), ev.clientY - (this._wheelY ?? -9999)) > 3) {
           this.camera.updateMatrixWorld(true);
           const ray = new THREE.Raycaster();
           ray.setFromCamera(new THREE.Vector2(nx, nyCoord), this.camera);
@@ -489,15 +500,15 @@ export function installCameraNavigation(Studio, THREE) {
             const floorPlane = new THREE.Plane(UP, 0);
             anchor = ray.ray.intersectPlane(floorPlane, new THREE.Vector3());
           }
-          if (anchor) {
-            anchor = this._clampTarget(anchor);
-          }
           this._wheelAnchor = anchor || c.target.clone();
           this._wheelX = ev.clientX;
           this._wheelY = ev.clientY;
         }
         this._wheelTime = now;
         this._wheelZoom = 0;
+        c._sphericalDelta?.set(0, 0, 0);
+        c._panOffset?.set(0, 0, 0);
+        c._scale = 1;
         this._applyWheelZoomStep(amount);
       }, { capture: true, passive: false });
 
@@ -748,11 +759,12 @@ export function installCameraNavigation(Studio, THREE) {
       make("scranton-back", "z", -hd, 1, -hw - 0.3, hw + 0.3, 0);
       make("ny-left", "x", n.x - n.W / 2, 1, n.z - n.D / 2 - 0.3, n.z + n.D / 2 + 0.3, n.y);
       make("ny-back", "z", n.z - n.D / 2, 1, n.x - n.W / 2 - 0.3, n.x + n.W / 2 + 0.3, n.y);
-      make("michael-right", "x", -hw + 3.48, -1, -hd + 4.05, -hd + 7.75, 0);
-      make("michael-front", "z", -hd + 7.75, -1, -hw, -hw + 3.48, 0);
-      make("michael-back", "z", -hd + 4.05, 1, -hw, -hw + 3.48, 0);
-      make("conference-right", "x", -hw + 5.35, -1, -hd, -hd + 4.05, 0);
-      make("conference-front", "z", -hd + 4.05, -1, -hw + 3.45, -hw + 5.35, 0);
+      const ox = this._blueprintMeta?.ox ?? -0.35;
+      const oz = this._blueprintMeta?.oz ?? 0;
+      make("michael-front", "z", oz - 3.75, -1, ox - 4.75, ox - 1.75, 0);
+      make("michael-right", "x", ox - 1.75, -1, oz - 6.30, oz - 3.75, 0);
+      make("conference-front", "z", oz - 3.75, -1, ox - 1.75, ox + 1.45, 0);
+      make("conference-right", "x", ox + 1.45, -1, oz - 6.30, oz - 3.75, 0);
 
       const meshes = [];
       root.traverse((o) => { if (o.isMesh || o.isSprite) meshes.push(o); });

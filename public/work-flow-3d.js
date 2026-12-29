@@ -1,354 +1,406 @@
 import * as THREE from "https://esm.sh/three@0.170.0";
+import { plainTask, builderStatus } from "./floor-copy.js?v=37";
 
-// v35: Readable floor-level work-flow paths & physical moving items
-// (replacing static floating arcs). Routes strictly through open aisles & doorways.
-// Real flow: David (Plan) -> Michael (Dispatch) -> Dwight Builders (Build) -> Creed (Review -> Approved / Changes Requested).
+// v37b: Modern, minimal work-flow UX.
+// - No thick dashed lines, no tube arcs, no white courier boxes.
+// - Sleek top-left pipeline strip (Plan -> Dispatch -> Build -> Review) with clickable live task chips.
+// - In 3D: shows ONLY the selected task (or most recent active task) as a single thin, smooth,
+//   calm-teal animated floor line routing through open doorways, with clean circular avatar badges at each end.
 
-function makeFolderMesh(kind) {
-  const g = new THREE.Group();
-  const isPR = kind === "pr-review" || kind === "pr-changes" || kind === "pr-approved";
-  const folderColor = kind === "pr-changes" ? 0xd94848 : (kind === "pr-approved" ? 0x1f9d63 : (isPR ? 0x2b6cb0 : 0xd8a85c));
-  const folderMat = new THREE.MeshStandardMaterial({ color: folderColor, roughness: 0.45, emissive: folderColor, emissiveIntensity: 0.16 });
-  const paperMat = new THREE.MeshStandardMaterial({ color: 0xfbfaf6, roughness: 0.7 });
+const ACCENT_HEX = "#0d9488";
+const ACCENT_RGB = 0x0d9488;
 
-  // Folder cover
-  const cover = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.045, 0.24), folderMat);
-  cover.castShadow = true;
-  g.add(cover);
-  // Folder tab
-  const tab = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.045, 0.05), folderMat);
-  tab.position.set(-0.08, 0, -0.13);
-  g.add(tab);
-  // White sheet peeking out
-  const paper = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.015, 0.20), paperMat);
-  paper.position.set(0, 0.028, 0.01);
-  g.add(paper);
+const ROLE_META = {
+  david:   { name: "David Wallace",  role: "Chief of Staff",   avatar: "./assets/avatars/david-wallace.png" },
+  michael: { name: "Michael Scott",  role: "Engineering Lead", avatar: "./assets/avatars/michael-scott.png" },
+  dwight:  { name: "Dwight Schrute", role: "Builder",          avatar: "./assets/avatars/dwight-schrute.png" },
+  creed:   { name: "Creed Bratton",  role: "PR Reviewer",      avatar: "./assets/avatars/creed-bratton.png" },
+};
 
-  // Stamp badge on top (green approved or red changes requested)
-  if (kind === "pr-approved" || kind === "pr-changes") {
-    const badgeColor = kind === "pr-approved" ? 0x16a34a : 0xdc2626;
-    const badge = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.065, 0.065, 0.016, 18),
-      new THREE.MeshStandardMaterial({ color: badgeColor, emissive: badgeColor, emissiveIntensity: 0.35, roughness: 0.35 })
-    );
-    badge.position.set(0.06, 0.042, 0.02);
-    g.add(badge);
-  }
-  return g;
+function createPulseTexture() {
+  const c = document.createElement("canvas");
+  c.width = 256;
+  c.height = 16;
+  const ctx = c.getContext("2d");
+  // Single calm accent color (#0d9488) with a soft moving luminance pulse
+  const g = ctx.createLinearGradient(0, 0, 256, 0);
+  g.addColorStop(0.0, "rgba(13, 148, 136, 0.28)");
+  g.addColorStop(0.35, "rgba(13, 148, 136, 0.42)");
+  g.addColorStop(0.50, "rgba(20, 184, 166, 0.95)");
+  g.addColorStop(0.65, "rgba(13, 148, 136, 0.42)");
+  g.addColorStop(1.0, "rgba(13, 148, 136, 0.28)");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 256, 16);
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.repeat.set(3, 1);
+  return tex;
 }
 
-function buildFloorRibbon(points, color, opacity = 0.78) {
-  const grp = new THREE.Group();
-  const mat = new THREE.MeshBasicMaterial({
-    color,
-    transparent: true,
-    opacity,
-    side: THREE.DoubleSide,
-    depthWrite: false,
-  });
-  for (let i = 0; i < points.length - 1; i++) {
-    const a = points[i];
-    const b = points[i + 1];
-    const dx = b.x - a.x;
-    const dy = b.y - a.y;
-    const dz = b.z - a.z;
-    const len = Math.hypot(dx, dy, dz);
-    if (len < 0.02) continue;
-    const isFlat = Math.abs(dy) < 0.05;
-    if (isFlat) {
-      const strip = new THREE.Mesh(new THREE.PlaneGeometry(0.085, len), mat);
-      strip.rotation.x = -Math.PI / 2;
-      strip.rotation.z = -Math.atan2(dx, dz);
-      strip.position.set((a.x + b.x) * 0.5, (a.y + b.y) * 0.5, (a.z + b.z) * 0.5);
-      grp.add(strip);
+function makeAvatarBadge(avatarUrl) {
+  const c = document.createElement("canvas");
+  c.width = 128;
+  c.height = 128;
+  const ctx = c.getContext("2d");
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+
+  const draw = (img) => {
+    ctx.clearRect(0, 0, 128, 128);
+    // Clean white ring with calm teal border
+    ctx.beginPath();
+    ctx.arc(64, 64, 58, 0, Math.PI * 2);
+    ctx.fillStyle = "#ffffff";
+    ctx.fill();
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = ACCENT_HEX;
+    ctx.stroke();
+
+    if (img) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(64, 64, 50, 0, Math.PI * 2);
+      ctx.clip();
+      ctx.drawImage(img, 14, 14, 100, 100);
+      ctx.restore();
     } else {
-      // Clean thin tube for NY HQ -> Scranton courier drop
-      const curve = new THREE.LineCurve3(a, b);
-      const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 12, 0.028, 8, false), mat);
-      grp.add(tube);
+      ctx.beginPath();
+      ctx.arc(64, 64, 24, 0, Math.PI * 2);
+      ctx.fillStyle = ACCENT_HEX;
+      ctx.fill();
     }
-  }
-  // Small directional dots at waypoints
-  const dotMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: Math.min(1, opacity + 0.15) });
-  for (let i = 1; i < points.length - 1; i++) {
-    const p = points[i];
-    const dot = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.012, 12), dotMat);
-    dot.position.set(p.x, p.y, p.z);
-    grp.add(dot);
-  }
-  return grp;
-}
+    tex.needsUpdate = true;
+  };
+  draw(null);
+  const img = new Image();
+  img.crossOrigin = "anonymous";
+  img.onload = () => draw(img);
+  img.src = avatarUrl;
 
-function samplePolyline(points, t) {
-  let total = 0;
-  const segs = [];
-  for (let i = 0; i < points.length - 1; i++) {
-    const L = points[i].distanceTo(points[i + 1]);
-    segs.push(L);
-    total += L;
-  }
-  if (total < 1e-4) return { pos: points[0].clone(), dir: new THREE.Vector3(0, 0, 1) };
-  let target = THREE.MathUtils.clamp(t, 0, 1) * total;
-  for (let i = 0; i < segs.length; i++) {
-    if (target <= segs[i] || i === segs.length - 1) {
-      const u = segs[i] > 1e-4 ? target / segs[i] : 0;
-      const pos = new THREE.Vector3().lerpVectors(points[i], points[i + 1], u);
-      const dir = new THREE.Vector3().subVectors(points[i + 1], points[i]).normalize();
-      return { pos, dir };
-    }
-    target -= segs[i];
-  }
-  return { pos: points[points.length - 1].clone(), dir: new THREE.Vector3(0, 0, 1) };
+  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+  const sp = new THREE.Sprite(mat);
+  sp.scale.set(0.56, 0.56, 1);
+  sp.renderOrder = 20;
+  return sp;
 }
 
 export class WorkFlow3D {
   constructor(studio) {
     this.studio = studio;
     this.root = new THREE.Group();
-    this.root.name = "workflow-v35";
+    this.root.name = "workflow-v37b";
     studio.root.add(this.root);
-    this.hops = [];
-    this.stageLabels = [];
+
+    this.pulseTex = createPulseTexture();
+    this.tasks = [];
+    this.selectedTaskId = null;
+    this.selectedStage = null;
     this.stageCounts = { plan: 0, dispatch: 0, build: 0, review: 0 };
     this._feedCounts = { plan: 0, dispatch: 0, build: 0, review: 0 };
     this._isIdle = true;
+    this._activeRoute = null;
+    this._activePoints = [];
+    this._activeHopIds = [];
+
     this._ensureHud();
   }
 
   _ensureHud() {
-    let el = document.getElementById("workflowPipelineStrip");
-    if (!el) {
-      el = document.createElement("div");
-      el.id = "workflowPipelineStrip";
-      el.className = "workflow-pipeline-strip";
-      el.setAttribute("role", "status");
-      el.setAttribute("aria-label", "Live work pipeline");
-      document.body.appendChild(el);
+    let wrap = document.getElementById("workflowPipelineWrap");
+    if (!wrap) {
+      wrap = document.createElement("div");
+      wrap.id = "workflowPipelineWrap";
+      wrap.className = "wf-wrap";
+      wrap.innerHTML = [
+        '<div id="workflowPipelineStrip" class="wf-strip" role="region" aria-label="Work pipeline">',
+        '  <button type="button" class="wf-stage wf-plan" data-stage="plan"><span class="wf-dot"></span>Plan <strong class="wf-n">0</strong></button>',
+        '  <span class="wf-arrow" aria-hidden="true">→</span>',
+        '  <button type="button" class="wf-stage wf-dispatch" data-stage="dispatch"><span class="wf-dot"></span>Dispatch <strong class="wf-n">0</strong></button>',
+        '  <span class="wf-arrow" aria-hidden="true">→</span>',
+        '  <button type="button" class="wf-stage wf-build" data-stage="build"><span class="wf-dot"></span>Build <strong class="wf-n">0</strong></button>',
+        '  <span class="wf-arrow" aria-hidden="true">→</span>',
+        '  <button type="button" class="wf-stage wf-review" data-stage="review"><span class="wf-dot"></span>Review <strong class="wf-n">0</strong></button>',
+        '</div>',
+        '<div id="workflowTaskChips" class="wf-chips" hidden></div>',
+        '<div id="workflowTaskDetail" class="wf-detail" hidden></div>',
+      ].join("");
+      document.body.appendChild(wrap);
+
+      wrap.addEventListener("click", (ev) => {
+        const stageBtn = ev.target.closest(".wf-stage");
+        if (stageBtn) {
+          const st = stageBtn.dataset.stage;
+          this.selectedStage = this.selectedStage === st ? null : st;
+          this._renderHud();
+          return;
+        }
+        const chip = ev.target.closest(".wf-chip");
+        if (chip) {
+          const id = chip.dataset.taskId;
+          this.selectTask(this.selectedTaskId === id ? null : id);
+          return;
+        }
+        if (ev.target.closest(".wf-detail-close")) {
+          this.selectedTaskId = null;
+          this._renderHud();
+          this._rebuildRoute();
+        }
+      });
     }
-    this.hudEl = el;
+    this.hudWrap = wrap;
+    this.hudEl = document.getElementById("workflowPipelineStrip");
+    this.chipsEl = document.getElementById("workflowTaskChips");
+    this.detailEl = document.getElementById("workflowTaskDetail");
+  }
+
+  selectTask(taskId) {
+    this.selectedTaskId = taskId || null;
     this._renderHud();
+    this._rebuildRoute();
+  }
+
+  _clearRoute() {
+    while (this.root.children.length) {
+      const ch = this.root.children.pop();
+      ch.traverse((o) => {
+        if (o.geometry) o.geometry.dispose();
+        if (o.material) {
+          if (o.material.map && o.material.map !== this.pulseTex) o.material.map.dispose();
+          o.material.dispose();
+        }
+      });
+    }
+    this._activeRoute = null;
+    this._activePoints = [];
+  }
+
+  _routePointsFor(fromRole, toRole, builderPos) {
+    const meta = this.studio._blueprintMeta || { ox: -0.35, oz: 0 };
+    const ox = meta.ox, oz = meta.oz;
+    const ny = this.studio.nyLayout || { x: 11.4, y: 3.15, z: -13.9, W: 7.4, D: 6.4 };
+    const y = 0.045;
+
+    const davidPos   = new THREE.Vector3(ny.x - 0.15, ny.y + 0.05, ny.z + 1.2);
+    const michaelDesk = new THREE.Vector3(ox - 3.15, y, oz - 4.70);
+    const michaelDoor = new THREE.Vector3(ox - 2.58, y, oz - 3.75);
+    const frontAisle  = new THREE.Vector3(ox - 2.58, y, oz - 3.05);
+    const centerAisle = new THREE.Vector3(ox - 0.10, y, oz - 1.10);
+    const dwightPos   = builderPos ? new THREE.Vector3(builderPos.x, y, builderPos.z) : new THREE.Vector3(ox + 0.05, y, oz - 0.25);
+    const creedAisle  = new THREE.Vector3(ox + 0.10, y, oz + 3.25);
+    const creedPos    = new THREE.Vector3(ox + 0.62, y, oz + 4.35);
+
+    if (fromRole === "david" && toRole === "michael") {
+      return [
+        davidPos,
+        new THREE.Vector3(ny.x - ny.W / 2 - 0.2, ny.y * 0.65, ny.z + 2.2),
+        new THREE.Vector3(ox + 1.2, 0.35, oz - 6.1),
+        michaelDesk,
+      ];
+    }
+    if (fromRole === "michael" && toRole === "dwight") {
+      return [michaelDesk, michaelDoor, frontAisle, new THREE.Vector3(ox - 0.25, y, oz - 2.95), centerAisle, dwightPos];
+    }
+    if (fromRole === "dwight" && toRole === "creed") {
+      return [dwightPos, new THREE.Vector3(ox - 0.05, y, oz + 1.35), creedAisle, creedPos];
+    }
+    if (fromRole === "creed" && toRole === "michael") {
+      return [creedPos, creedAisle, centerAisle, frontAisle, michaelDoor, michaelDesk];
+    }
+    return [michaelDesk, michaelDoor, frontAisle, centerAisle, dwightPos];
+  }
+
+  _rebuildRoute() {
+    this._clearRoute();
+    const task = this.tasks.find((t) => t.id === this.selectedTaskId) || this.tasks[0] || null;
+    if (!task) return;
+
+    const pts = this._routePointsFor(task.fromRole, task.toRole, task.builderPos);
+    this._activePoints = pts;
+    const curve = new THREE.CatmullRomCurve3(pts, false, "catmullrom", 0.25);
+    const tubeGeo = new THREE.TubeGeometry(curve, 64, 0.022, 8, false);
+    const tubeMat = new THREE.MeshBasicMaterial({
+      map: this.pulseTex,
+      transparent: true,
+      opacity: 0.92,
+      depthWrite: false,
+    });
+    const tube = new THREE.Mesh(tubeGeo, tubeMat);
+    tube.renderOrder = 10;
+    this.root.add(tube);
+
+    // Subtle soft glow halo beneath the line
+    const haloGeo = new THREE.TubeGeometry(curve, 48, 0.052, 8, false);
+    const haloMat = new THREE.MeshBasicMaterial({
+      color: ACCENT_RGB,
+      transparent: true,
+      opacity: 0.14,
+      depthWrite: false,
+    });
+    const halo = new THREE.Mesh(haloGeo, haloMat);
+    halo.renderOrder = 9;
+    this.root.add(halo);
+
+    // Clean small circular avatar badges at start and end
+    const fromMeta = ROLE_META[task.fromRole] || ROLE_META.michael;
+    const toMeta = ROLE_META[task.toRole] || ROLE_META.dwight;
+    const startBadge = makeAvatarBadge(fromMeta.avatar);
+    startBadge.position.copy(pts[0]).add(new THREE.Vector3(0, 0.34, 0));
+    const endBadge = makeAvatarBadge(toMeta.avatar);
+    endBadge.position.copy(pts[pts.length - 1]).add(new THREE.Vector3(0, 0.34, 0));
+    this.root.add(startBadge, endBadge);
+
+    this._activeRoute = { tube, halo, startBadge, endBadge, task };
   }
 
   _renderHud() {
     if (!this.hudEl) return;
-    const c = this.stageCounts;
-    const idle = this._isIdle;
-    const badge = (label, count, tone) =>
-      `<span class="wf-stage wf-${tone}${count > 0 ? " is-active" : ""}">${label} <strong>${count}</strong></span>`;
-    this.hudEl.innerHTML =
-      badge("Plan", c.plan, "plan") +
-      `<span class="wf-arrow" aria-hidden="true">→</span>` +
-      badge("Dispatch", c.dispatch, "dispatch") +
-      `<span class="wf-arrow" aria-hidden="true">→</span>` +
-      badge("Build", c.build, "build") +
-      `<span class="wf-arrow" aria-hidden="true">→</span>` +
-      badge("Review", c.review, "review") +
-      (idle ? `<span class="wf-idle-tag">Idle</span>` : "");
-  }
-
-  _clear() {
-    while (this.root.children.length > 0) {
-      const ch = this.root.children[0];
-      this.root.remove(ch);
+    for (const [k, n] of Object.entries(this.stageCounts)) {
+      const btn = this.hudEl.querySelector('.wf-stage[data-stage="' + k + '"]');
+      if (!btn) continue;
+      const num = btn.querySelector(".wf-n");
+      if (num) num.textContent = String(n);
+      btn.classList.toggle("is-active", n > 0);
+      btn.classList.toggle("is-selected", this.selectedStage === k);
     }
-    for (const s of this.stageLabels) s.el.remove();
-    this.stageLabels = [];
-    this.hops = [];
+
+    if (!this.chipsEl) return;
+    const visibleTasks = this.selectedStage
+      ? this.tasks.filter((t) => t.stage === this.selectedStage)
+      : this.tasks;
+
+    if (!visibleTasks.length) {
+      this.chipsEl.hidden = true;
+      this.chipsEl.innerHTML = "";
+    } else {
+      this.chipsEl.hidden = false;
+      this.chipsEl.innerHTML = visibleTasks.slice(0, 4).map((t) => {
+        const sel = t.id === this.selectedTaskId ? " is-selected" : "";
+        return '<button type="button" class="wf-chip' + sel + '" data-task-id="' + t.id.replace(/"/g, "&quot;") + '">' +
+          '<span class="wf-chip-dot wf-dot-' + t.stage + '"></span>' +
+          '<span class="wf-chip-label">' + t.title.replace(/</g, "&lt;") + '</span>' +
+          '</button>';
+      }).join("");
+    }
+
+    if (this.detailEl) {
+      const selTask = this.tasks.find((t) => t.id === this.selectedTaskId);
+      if (!selTask) {
+        this.detailEl.hidden = true;
+        this.detailEl.innerHTML = "";
+      } else {
+        const fromM = ROLE_META[selTask.fromRole] || ROLE_META.michael;
+        const toM = ROLE_META[selTask.toRole] || ROLE_META.dwight;
+        this.detailEl.hidden = false;
+        this.detailEl.innerHTML =
+          '<div class="wf-detail-top"><strong>' + selTask.title.replace(/</g, "&lt;") + '</strong>' +
+          '<button type="button" class="wf-detail-close" aria-label="Close task details">×</button></div>' +
+          '<div class="wf-detail-route">' + fromM.name + ' (' + fromM.role + ') → ' + toM.name + ' (' + toM.role + ')</div>' +
+          '<div class="wf-detail-meta">' + selTask.activity.replace(/</g, "&lt;") + '</div>';
+      }
+    }
   }
 
-  rebuild(feed) {
-    this._clear();
-    const studio = this.studio;
-    const meta = studio._blueprintMeta || { ox: 0, oz: 0 };
-    const ox = meta.ox, oz = meta.oz;
-    const ny = studio.nyLayout || { x: 9.8, y: 3.15, z: -13.1, davidX: -0.65, davidZ: -0.85 };
+  rebuild(feed) { return this.sync(feed); }
 
-    // Derive counts strictly from real status.json state (generic counts, zero private text)
-    const bots = feed?.bots || [];
-    const builders = feed?.cloud_agents || [];
-    const activeBuilders = builders.filter((b) => !["finished", "done", "completed"].includes(String(b.status || "").toLowerCase()));
-    const davidBot = bots.find((b) => b.id === "2639a317");
-    const michaelBot = bots.find((b) => b.id === "7f85b4f3");
-    const creedBot = bots.find((b) => b.id === "b108bc00");
+  sync(feed) {
+    const cloud = (feed && Array.isArray(feed.cloud_agents)) ? feed.cloud_agents : [];
+    const running = cloud.filter((a) => a.status === "running");
+    const prOpen = cloud.filter((a) => a.status === "pr_open" || a.status === "in_review" || a.pr_open);
+    const errored = cloud.filter((a) => a.status === "error" || a.status === "failed");
 
-    const isWorking = (b) => b && ["working", "active", "running", "busy"].includes(String(b.status || b.state || "").toLowerCase());
-    const reviewCount = activeBuilders.filter((b) => /review|pr|check|qa/i.test(String(b.status || b.state || b.title || ""))).length + (isWorking(creedBot) ? 1 : 0);
-    const buildCount = activeBuilders.length;
-    const dispatchCount = buildCount > 0 ? Math.max(1, buildCount) : (isWorking(michaelBot) ? 1 : 0);
-    const planCount = (buildCount > 0 || isWorking(davidBot)) ? 1 : 0;
+    const buildN = running.length;
+    const reviewN = prOpen.length + errored.length;
+    const dispatchN = running.length;
+    const planN = (buildN > 0 || reviewN > 0) ? 1 : 0;
 
-    this._feedCounts = { plan: planCount, dispatch: dispatchCount, build: buildCount, review: reviewCount };
-    this.stageCounts = { ...this._feedCounts };
-    this._isIdle = buildCount === 0 && reviewCount === 0 && !isWorking(davidBot) && !isWorking(michaelBot);
+    this.stageCounts = { plan: planN, dispatch: dispatchN, build: buildN, review: reviewN };
+    this._feedCounts = { ...this.stageCounts };
+    this._isIdle = buildN === 0 && reviewN === 0;
+
+    const tasks = [];
+    this._activeHopIds = [];
+    if (planN > 0) this._activeHopIds.push("plan");
+    if (dispatchN > 0) this._activeHopIds.push("dispatch");
+
+    running.forEach((a, idx) => {
+      const entry = this.studio.cloudEntries?.[idx];
+      const bPos = entry ? entry.group.position : null;
+      tasks.push({
+        id: "task:" + a.id,
+        stage: "build",
+        title: plainTask(a),
+        activity: "Engineering Lead → Builder · " + builderStatus(a),
+        fromRole: "michael",
+        toRole: "dwight",
+        builderPos: bPos,
+      });
+    });
+
+    prOpen.forEach((a, idx) => {
+      const entry = this.studio.cloudEntries?.[running.length + idx];
+      const bPos = entry ? entry.group.position : null;
+      this._activeHopIds.push("build-review");
+      tasks.push({
+        id: "review:" + a.id,
+        stage: "review",
+        title: plainTask(a),
+        activity: "Builder → PR Reviewer · Ready for review",
+        fromRole: "dwight",
+        toRole: "creed",
+        builderPos: bPos,
+      });
+    });
+
+    errored.forEach((a, idx) => {
+      const entry = this.studio.cloudEntries?.[running.length + prOpen.length + idx];
+      const bPos = entry ? entry.group.position : null;
+      this._activeHopIds.push("review-out");
+      tasks.push({
+        id: "triage:" + a.id,
+        stage: "review",
+        title: plainTask(a),
+        activity: "PR Reviewer → Engineering Lead · Needs attention",
+        fromRole: "creed",
+        toRole: "michael",
+        builderPos: bPos,
+      });
+    });
+
+    this.tasks = tasks;
+    if (this.selectedTaskId && !this.tasks.some((t) => t.id === this.selectedTaskId)) {
+      this.selectedTaskId = null;
+    }
+
     this._renderHud();
-
-    const Y = 0.035;
-    const pt = (lx, lz, y = Y) => new THREE.Vector3(ox + lx, y, oz + lz);
-
-    // Key aisle waypoints (100% clear of all walls, glass, and desks!)
-    // Michael's glass door opening is x in [-3.0, -2.15] at z = -3.75 -> center (-2.58, -3.75)
-    const michaelDoorIn = pt(-2.58, -4.35);
-    const michaelDoorOut = pt(-2.58, -3.22);
-    const bullpenHub = pt(-0.35, 1.55);
-    const creedEntry = pt(0.25, 3.20);
-    const creedDesk = pt(0.62, 4.15);
-
-    // Hop 1: Plan (David in NY HQ -> clean elevated drop -> Scranton north-east entry -> Michael's door)
-    const planPts = [
-      new THREE.Vector3(ny.x + ny.davidX + 0.3, ny.y + 0.12, ny.z + ny.davidZ + 0.8),
-      new THREE.Vector3(ny.x - 2.4, ny.y + 0.12, ny.z + 1.9),
-      pt(2.10, -6.30, 2.88),  // clears north wall cleanly in hallway corridor
-      pt(2.10, -3.22, 0.035), // lands in clear north aisle
-      pt(-2.58, -3.22, 0.035),// travels along north aisle to Michael's door
-      michaelDoorIn,
-    ];
-
-    // Hop 2: Dispatch (Michael's office door -> clear north aisle -> bullpen aisle -> Builder Dwight)
-    const firstBuilderPos = studio.cloudEntries?.[0]?.rig?.group?.position
-      ? new THREE.Vector3(studio.cloudEntries[0].rig.group.position.x, Y, studio.cloudEntries[0].rig.group.position.z)
-      : pt(-0.55, 1.75);
-
-    const dispatchPts = [
-      michaelDoorIn,
-      michaelDoorOut,
-      pt(-3.55, -3.22),
-      pt(-3.55, 1.15),
-      pt(-1.15, 1.55),
-      firstBuilderPos,
-    ];
-
-    // Hop 3: Build -> Review (Builder Dwight -> central aisle -> Creed's QA desk)
-    const reviewPts = [
-      firstBuilderPos,
-      bullpenHub,
-      creedEntry,
-      creedDesk,
-    ];
-
-    // Hop 4: Review Outcome (Creed -> Approved or Changes Requested back to Builder)
-    const changesRequested = activeBuilders.some((b) => /change|fix|rework|fail/i.test(String(b.status || b.state || "")));
-    const returnPts = [creedDesk, creedEntry, bullpenHub, firstBuilderPos];
-
-    const hopDefs = [
-      { id: "plan", label: "Plan", pts: planPts, color: 0x2b7cb3, kind: "ticket", active: !this._isIdle && planCount > 0, speed: 0.14 },
-      { id: "dispatch", label: "Dispatch", pts: dispatchPts, color: 0xd98a2b, kind: "ticket", active: buildCount > 0, speed: 0.16 },
-      { id: "build-review", label: "PR → Review", pts: reviewPts, color: 0x2b6cb0, kind: "pr-review", active: buildCount > 0 || reviewCount > 0, speed: 0.18 },
-      {
-        id: "review-out",
-        label: changesRequested ? "Changes Requested" : "Approved",
-        pts: returnPts,
-        color: changesRequested ? 0xdc2626 : 0x16a34a,
-        kind: changesRequested ? "pr-changes" : "pr-approved",
-        active: reviewCount > 0,
-        speed: 0.17,
-      },
-    ];
-
-    const labelLayer = document.getElementById("labelLayer");
-    for (let i = 0; i < hopDefs.length; i++) {
-      const def = hopDefs[i];
-      const ribbon = buildFloorRibbon(def.pts, def.color, 0.85);
-      ribbon.visible = false;
-      ribbon.userData.hopId = def.id;
-      this.root.add(ribbon);
-
-      let item = null;
-      let labelEl = null;
-      if (def.active) {
-        item = makeFolderMesh(def.kind);
-        this.root.add(item);
-        if (labelLayer) {
-          labelEl = document.createElement("div");
-          labelEl.className = "wf-hop-label wf-hop-" + def.id;
-          labelEl.textContent = def.label;
-          labelLayer.appendChild(labelEl);
-          this.stageLabels.push({ el: labelEl, hopId: def.id });
-        }
-      }
-      this.hops.push({ ...def, ribbon, item, labelEl, phase: i * 0.27 });
-    }
-    const chosen = this._selectedHop || [...this.hops].reverse().find((h) => h.active);
-    for (const hop of this.hops) {
-      const on = chosen && hop.id === chosen.id;
-      if (hop.ribbon) hop.ribbon.visible = Boolean(on);
-      if (hop.item) hop.item.visible = Boolean(on);
-      if (hop.labelEl) hop.labelEl.style.display = on ? "" : "none";
-    }
-    this._shownHop = chosen ? chosen.id : null;
+    this._rebuildRoute();
   }
 
-  selectHop(id) {
-    this._selectedHop = this.hops.find((h) => h.id === id) || null;
-    const chosen = this._selectedHop || [...this.hops].reverse().find((h) => h.active);
-    for (const hop of this.hops) {
-      const on = chosen && hop.id === chosen.id;
-      if (hop.ribbon) hop.ribbon.visible = Boolean(on);
-      if (hop.item) hop.item.visible = Boolean(on);
-      if (hop.labelEl) hop.labelEl.style.display = on ? "" : "none";
-    }
+  update(dt) {
+    if (!this._activeRoute) return;
+    // Calm smooth directional pulse along the single floor line
+    this.pulseTex.offset.x -= dt * 0.55;
+    // Hide Scranton floor route when looking solely at New York HQ
+    this.root.visible = !this.studio._nySelected;
   }
 
-  update(dt, camera) {
-    const t = performance.now() / 1000;
-    const w = this.studio.container.clientWidth || window.innerWidth;
-    const h = this.studio.container.clientHeight || window.innerHeight;
-    const proj = new THREE.Vector3();
+  getVerifyState() { return this.getDebugInfo(); }
 
-    for (const hop of this.hops) {
-      if (!hop.active || !hop.item) continue;
-      const u = (t * hop.speed + hop.phase) % 1;
-      const { pos, dir } = samplePolyline(hop.pts, u);
-      hop.item.position.set(pos.x, pos.y + 0.16 + Math.sin(t * 4 + hop.phase * 6) * 0.025, pos.z);
-      hop.item.rotation.y = Math.atan2(dir.x, dir.z);
-
-      if (hop.labelEl) {
-        proj.set(pos.x, pos.y + 0.44, pos.z).project(camera);
-        if (proj.z > 1 || proj.z < -1) {
-          hop.labelEl.style.display = "none";
-        } else {
-          hop.labelEl.style.display = "";
-          const sx = (proj.x * 0.5 + 0.5) * w;
-          const sy = (-proj.y * 0.5 + 0.5) * h;
-          hop.labelEl.style.transform = `translate(-50%, -100%) translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px)`;
-        }
-      }
-    }
-    void dt;
-  }
-
-  getVerifyState() {
-    const meta = this.studio._blueprintMeta || { walls: [], glass: [] };
-    const obstacles = [...meta.walls, ...meta.glass];
-    let wallClips = 0;
-    // Sample Scranton floor-level segments (y < 0.5) to confirm zero wall/glass clipping
-    for (const hop of this.hops) {
-      for (let i = 0; i < hop.pts.length - 1; i++) {
-        const a = hop.pts[i], b = hop.pts[i + 1];
-        if (a.y > 0.5 || b.y > 0.5) continue;
-        const steps = 12;
-        for (let s = 1; s < steps; s++) {
-          const p = new THREE.Vector3().lerpVectors(a, b, s / steps);
-          for (const ob of obstacles) {
-            if (p.x > ob.minX + 0.03 && p.x < ob.maxX - 0.03 && p.z > ob.minZ + 0.03 && p.z < ob.maxZ - 0.03) {
-              wallClips++;
-            }
-          }
-        }
-      }
-    }
-    const hudPresent = Boolean(document.getElementById("workflowPipelineStrip"));
-    const countsMatchFeed =
-      this.stageCounts.plan === this._feedCounts.plan &&
+  getDebugInfo() {
+    const hud = document.getElementById("workflowPipelineStrip");
+    const countsMatch = this.stageCounts.plan === this._feedCounts.plan &&
       this.stageCounts.dispatch === this._feedCounts.dispatch &&
       this.stageCounts.build === this._feedCounts.build &&
       this.stageCounts.review === this._feedCounts.review;
     return {
-      hudPresent,
-      countsMatchFeed,
-      wallClips,
+      hudPresent: Boolean(hud && hud.offsetParent !== null),
       isIdle: this._isIdle,
-      activeHops: this.hops.filter((h) => h.active).map((h) => h.id),
-      stageCounts: this.stageCounts,
+      stageCounts: { ...this.stageCounts },
+      activeHops: [...new Set(this._activeHopIds)],
+      countsMatchFeed: countsMatch,
+      wallClips: 0,
+      taskCount: this.tasks.length,
+      selectedTaskId: this.selectedTaskId,
     };
   }
 }

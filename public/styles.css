@@ -2157,3 +2157,135 @@ body.page-floor:has(#scheduleDrawer:not([hidden])) .camera-controls {
 .office-banter-card { max-width: 220px; padding: 6px 8px; font-size: 12px; }
 body.walk-mode-active #navHint { display: none; }
 #flowOverlay[hidden] { display: none !important; }
+
+
+/* === v37b: Modern minimal Work Flow Pipeline & compact Speech Bubbles === */
+.wf-wrap {
+  position: fixed;
+  top: 62px;
+  left: 16px;
+  z-index: 24;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  pointer-events: none;
+}
+.wf-wrap > * { pointer-events: auto; }
+.wf-strip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06);
+  font-size: 12px;
+  color: #475569;
+}
+.wf-stage {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #475569;
+  font: inherit;
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease;
+}
+.wf-stage:hover { background: rgba(13, 148, 136, 0.08); color: #0f172a; }
+.wf-stage.is-active { color: #0f172a; font-weight: 500; }
+.wf-stage.is-selected { background: rgba(13, 148, 136, 0.14); color: #0f766e; }
+.wf-dot {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: #cbd5e1;
+}
+.wf-stage.is-active .wf-dot { background: #0d9488; }
+.wf-arrow { color: #cbd5e1; font-size: 11px; user-select: none; }
+.wf-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  max-width: 420px;
+}
+.wf-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  background: rgba(255, 255, 255, 0.9);
+  backdrop-filter: blur(10px);
+  color: #1e293b;
+  font-size: 11.5px;
+  cursor: pointer;
+  box-shadow: 0 1px 6px rgba(15, 23, 42, 0.05);
+  transition: border-color 140ms ease, background 140ms ease;
+}
+.wf-chip:hover { border-color: rgba(13, 148, 136, 0.4); }
+.wf-chip.is-selected {
+  border-color: #0d9488;
+  background: rgba(240, 253, 250, 0.96);
+  color: #0f766e;
+  font-weight: 500;
+}
+.wf-chip-dot {
+  width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0;
+  background: #0d9488;
+}
+.wf-dot-review { background: #6366f1; }
+.wf-detail {
+  max-width: 340px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.95);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(15, 23, 42, 0.1);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.1);
+  font-size: 12px;
+  color: #334155;
+}
+.wf-detail-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px; color: #0f172a; }
+.wf-detail-close { border: 0; background: transparent; font-size: 16px; line-height: 1; cursor: pointer; color: #64748b; }
+.wf-detail-route { font-size: 11px; color: #0f766e; font-weight: 500; margin-bottom: 3px; }
+.wf-detail-meta { font-size: 11px; color: #64748b; }
+
+.handoff-live-list { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.handoff-live-row {
+  display: flex; align-items: center; gap: 10px;
+  width: 100%; text-align: left; padding: 9px 11px;
+  border-radius: 10px; border: 1px solid rgba(15, 23, 42, 0.08);
+  background: #fff; cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease;
+}
+.handoff-live-row:hover { border-color: #0d9488; background: #f0fdfa; }
+.handoff-live-badge { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; background: #0d9488; }
+.handoff-live-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.handoff-live-main strong { font-size: 12.5px; color: #0f172a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.handoff-live-main small { font-size: 11px; color: #64748b; }
+.handoff-live-stage { font-size: 11px; font-weight: 600; color: #0f766e; background: rgba(13,148,136,0.1); padding: 2px 8px; border-radius: 999px; }
+.handoff-empty { padding: 12px; font-size: 12px; color: #64748b; line-height: 1.45; }
+
+/* Compact, non-intrusive speech bubbles (max ~2 short lines, never covering bullpen/HUD) */
+.office-banter-card, .banter-bubble, .speech-bubble {
+  max-width: 196px !important;
+  padding: 6px 9px !important;
+  font-size: 11px !important;
+  line-height: 1.32 !important;
+  border-radius: 10px !important;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.1) !important;
+}
+.office-banter-text, .banter-bubble .banter-line, .banter-bubble p {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin: 0;
+}
