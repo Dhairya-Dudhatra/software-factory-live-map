@@ -227,7 +227,7 @@ let syncSeq = 0;
 
 async function fetchPublicBoard() {
   try {
-    const res = await fetch("/api/board", { credentials: "omit", cache: "no-store" });
+    const res = await fetch("/board-data.json", { credentials: "omit", cache: "no-store" });
     const data = await res.json();
     if (!res.ok || !data || !Array.isArray(data.tickets)) {
       return { board: data && Array.isArray(data.tickets) ? data : null, error: "Could not load ticket board right now." };

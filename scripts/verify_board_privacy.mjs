@@ -6,7 +6,7 @@
  *      with zero board/ticket/Linear/agent data.
  *   2. Committed static files /status.json and /board.html contain zero ticket IDs,
  *      zero Linear issue URLs, zero cursor.com/agents/bc- URLs, and zero private brand names.
- *   3. Public GET /api/board returns the on-board tickets but zero links: no "http",
+ *   3. Public GET /board-data.json returns the on-board tickets but zero links: no "http",
  *      linear.app, cursor.com, github.com, bc- agent ids, pr_url/agent_url/ticket_url keys,
  *      "#123" PR refs, or private brand/org names, and only the allowed keys.
  *   4. The public /board.html renders ticket tiles with zero <a> elements inside the board,
@@ -142,7 +142,7 @@ try {
       const t3 = await r3.text();
       const r4 = await fetch("/board.html", { cache: "no-store" });
       const t4 = await r4.text();
-      const r5 = await fetch("/api/board", { credentials: "omit", cache: "no-store" });
+      const r5 = await fetch("/board-data.json", { credentials: "omit", cache: "no-store" });
       const t5 = await r5.text();
       await new Promise((r) => setTimeout(r, 1500));
       const root = document.getElementById("boardRoot");
@@ -167,25 +167,25 @@ try {
     assertClean("/status.json", result.t3);
     assertClean("/board.html", result.t4);
 
-    if (result.s5 !== 200) throw new Error("Public /api/board returned HTTP " + result.s5 + ": " + result.t5);
-    assertNoLinks("/api/board", result.t5);
+    if (result.s5 !== 200) throw new Error("Public /board-data.json returned HTTP " + result.s5 + ": " + result.t5);
+    assertNoLinks("/board-data.json", result.t5);
     const pub = JSON.parse(result.t5);
     const allowedTop = new Set(["schema_version", "generated_at", "tickets"]);
     const allowedTicket = new Set(["ticket", "title", "owner_role", "stage", "updated", "verification"]);
-    for (const k of Object.keys(pub)) if (!allowedTop.has(k)) throw new Error("Public /api/board has unexpected key " + k);
+    for (const k of Object.keys(pub)) if (!allowedTop.has(k)) throw new Error("Public /board-data.json has unexpected key " + k);
     for (const t of pub.tickets || []) {
-      for (const k of Object.keys(t)) if (!allowedTicket.has(k)) throw new Error("Public /api/board ticket has unexpected key " + k);
+      for (const k of Object.keys(t)) if (!allowedTicket.has(k)) throw new Error("Public /board-data.json ticket has unexpected key " + k);
       if (t.verification) for (const k of Object.keys(t.verification)) if (k !== "step" && k !== "result") throw new Error("Public verification has unexpected key " + k);
       if (t.ticket === "AIOS-3922" && t.title !== "Security fix") throw new Error("AIOS-3922 public title is not generalized");
     }
-    if (!(pub.tickets || []).length) throw new Error("Public /api/board returned no tickets");
+    if (!(pub.tickets || []).length) throw new Error("Public /board-data.json returned no tickets");
 
     if (result.mode !== "public") throw new Error("Expected public board mode when locked, got " + result.mode);
     if (result.tileCount !== pub.tickets.length) throw new Error("Public board rendered " + result.tileCount + " tiles, API has " + pub.tickets.length);
     if (result.boardAnchors !== 0) throw new Error("Public board contains " + result.boardAnchors + " link elements");
     assertNoLinks("public board DOM", result.boardText);
     if (!result.boardNavVisible) throw new Error("Board nav tab should be visible without Owner Mode");
-    console.log("[postdeploy-privacy] PASS: public /api/board serves " + pub.tickets.length + " tickets with 0 links; public board renders " + result.tileCount + " tiles with 0 anchors; owner endpoints return nothing without the cookie; static files clean.");
+    console.log("[postdeploy-privacy] PASS: public /board-data.json serves " + pub.tickets.length + " tickets with 0 links; public board renders " + result.tileCount + " tiles with 0 anchors; owner endpoints return nothing without the cookie; static files clean.");
   });
 } finally {
   proc.kill("SIGKILL");

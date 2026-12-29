@@ -36,8 +36,17 @@
     }
   ],
   "functions": {
-    "api/board.js": { "maxDuration": 15 }, "api/owner.js": {
+    "api/board.js": {
+      "maxDuration": 15
+    },
+    "api/owner.js": {
       "maxDuration": 15
     }
-  }
+  },
+  "rewrites": [
+    {
+      "source": "/board-data.json",
+      "destination": "/api/board"
+    }
+  ]
 }
